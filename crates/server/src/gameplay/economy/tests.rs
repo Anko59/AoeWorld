@@ -25,3 +25,71 @@ fn worker_activity_ignores_stale_moving_and_gathering_tasks_without_orders() {
         UnitTask::Moving
     );
 }
+
+#[test]
+fn seat_research_round_trips_in_its_actual_queue_and_completion_age() {
+    use aoe_protocol::{GameplayServerMessage, decode_gameplay_server, encode_gameplay_server};
+    use aoe_simulation::civilisations::{CivilisationPack, TreeKind, imported::Slots};
+    let mut pack: CivilisationPack = serde_json::from_str(include_str!(
+        "../../../../simulation/src/civilisations/default.json"
+    ))
+    .unwrap();
+    let civ = &mut pack.civilisations[0];
+    let node = civ
+        .tree
+        .iter_mut()
+        .find(|node| node.kind == TreeKind::Tech && node.id == 15)
+        .unwrap();
+    node.age = Some(1);
+    node.building = Some(109);
+    let guilds = civ.research.get_mut(&15).unwrap();
+    guilds.locations[0].building = 109;
+    guilds.locations[0].seconds = 0;
+    guilds.locations[0].button = 1;
+    guilds.cost = Default::default();
+    guilds.cost.food = 1;
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(Default::default()).unwrap();
+    world
+        .set_civilisation_rules(owner, civ.compiled(&Slots::default()).unwrap())
+        .unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let center = world
+        .buildings()
+        .find(|b| b.kind == aoe_simulation::BuildingKind::TownCenter)
+        .unwrap()
+        .id;
+    world
+        .issue_research(owner, center, aoe_simulation::Tech::Guilds)
+        .unwrap();
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut world = GameWorld::new(world.config()).unwrap();
+    world
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    for finished in [false, true] {
+        if finished {
+            for _ in 0..=world.config().tick_hz {
+                world.advance();
+            }
+        }
+        let state = player(&world, owner).unwrap();
+        let building = wire_building_state(&world.building(center).unwrap(), Some(owner));
+        assert_eq!(building.production_queue.is_empty(), finished);
+        assert_eq!(state.age, Age::Dark);
+        assert_eq!(state.researched & Tech::Guilds.bit() != 0, finished);
+        let message = GameplayServerMessage::Tick {
+            revision: 2,
+            tick: world.tick(),
+            changed_units: vec![],
+            removals: vec![],
+            changed_players: vec![state],
+            changed_buildings: vec![building],
+            building_removals: vec![],
+        };
+        let bytes = encode_gameplay_server(&message).unwrap();
+        assert_eq!(decode_gameplay_server(&bytes).unwrap(), message);
+    }
+}

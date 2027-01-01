@@ -2,7 +2,7 @@ use super::{BuildingRecord, GameWorld, WorldSnapshot};
 use crate::game_world::parallel::par_map_each;
 use crate::{BuildingKind, ConstructionState, ProductionKind, VILLAGE_RULES};
 use aoe_core::REFERENCE_HZ;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 impl GameWorld {
     pub(super) fn snapshot_buildings(&self) -> Vec<BuildingRecord> {
@@ -37,14 +37,17 @@ impl WorldSnapshot {
     }
 
     pub(super) fn production_is_valid(&self) -> bool {
-        let mut technologies = BTreeSet::new();
+        let mut technologies = BTreeMap::new();
         self.buildings.iter().all(|building| {
             self.valid_queue(building)
                 && building.production_queue.iter().all(|entry| {
-                    entry
-                        .kind
-                        .technology()
-                        .is_none_or(|tech| technologies.insert((building.player, tech as u8)))
+                    entry.kind.technology().is_none_or(|tech| {
+                        let owner = building.player;
+                        let queued = technologies.entry(owner).or_insert(0_u128);
+                        let valid = *queued & tech.bit() == 0;
+                        *queued |= tech.bit();
+                        valid
+                    })
                 })
         }) && self
             .building_memory

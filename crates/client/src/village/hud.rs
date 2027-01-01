@@ -229,37 +229,31 @@ pub(in super::super) fn actors(client: &Client, css_viewport: [i32; 2]) {
         // Only the selection panel reads combat stats. The marker stream
         // still carries each visible actor's health, task, load and owner.
         let [attack, melee, pierce, capacity, range] = if selected {
-            let rules = crate::building_ui::content::rules();
             let player = client
                 .village
                 .players
                 .iter()
                 .find(|p| p.player == unit.player);
             let researched = player.map_or(0, |p| p.researched);
-            let base = crate::unit_visuals::display_combat(unit.player, unit.kind, researched);
-            let stats = aoe_simulation::apply_research_stats(
-                base,
-                player.is_some_and(|p| p.age >= aoe_protocol::Age::Feudal),
-                researched,
-            );
+            let stats = crate::unit_visuals::display_combat(unit.player, unit.kind, researched);
             if selection.len() == 1 {
+                let base = crate::unit_visuals::display_combat(unit.player, unit.kind, 0);
                 header::combat(&mut values, base.attack, stats);
             }
-            let loom = researched & 1 != 0 && unit.kind == UnitKind::Villager;
             let capacity = if unit.kind == UnitKind::FishingShip {
-                15
+                header::fishing_capacity(unit.player == owner, researched)
             } else {
-                let capacity = rules.villager_capacity(researched)
-                    + u16::from(
-                        unit.task == UnitTask::Farming
-                            && researched & aoe_protocol::Tech::HeavyPlow.bit() != 0,
-                    );
-                capacity.max(unit.carried.map_or(0, |load| load.amount))
-            };
+                header::carry_capacity(
+                    unit.player == owner,
+                    researched,
+                    unit.task == UnitTask::Farming,
+                )
+            }
+            .max(unit.carried.map_or(0, |load| load.amount));
             [
                 f64::from(stats.attack),
-                f64::from(stats.melee_armour) + flag(loom),
-                f64::from(stats.pierce_armour) + 2.0 * flag(loom),
+                f64::from(stats.melee_armour),
+                f64::from(stats.pierce_armour),
                 f64::from(capacity),
                 f64::from(stats.range),
             ]

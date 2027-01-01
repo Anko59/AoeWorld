@@ -1,12 +1,11 @@
-use super::{imported::unit, *};
+use super::*;
 use aoe_simulation::UnitKind;
 
 #[test]
 fn the_team_research_timer_applies_to_mutual_allies_without_speeding_up_training() {
     use aoe_core::{DiplomaticStance, PlayerId, Seed, TileCoord, WorldConfig};
 
-    let mut civ = invented(1, "Northlanders", true);
-    civ.tree.push(unit(83, "Villager", 1, None, None));
+    let mut civ = with_loom(invented(1, "Northlanders", true));
     civ.team = vec![(1, 86, 0, -1, 0.8)];
     let catalog = catalog_for(vec![civ]);
     let config = WorldConfig::new(100, 100, Seed(1)).unwrap();

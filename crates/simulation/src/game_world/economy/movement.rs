@@ -280,9 +280,15 @@ impl GameWorld {
             (
                 u64::from(VILLAGE_RULES.villager_speed_numerator)
                     * FIXED_SUBUNITS_PER_TILE as u64
-                    * u64::from(crate::game_world::research::villager_speed_percent(
-                        researched,
-                    )),
+                    * economy.map_or(100, |p| {
+                        crate::civilisation::native_stat_value(
+                            self.stock_unit_effects(p.player, kind),
+                            crate::civilisation::NativeUnitStat::Speed,
+                            researched,
+                            100,
+                        )
+                        .max(0) as u64
+                    }),
                 u64::from(VILLAGE_RULES.villager_speed_denominator)
                     * u64::from(self.config.tick_hz)
                     * 100,

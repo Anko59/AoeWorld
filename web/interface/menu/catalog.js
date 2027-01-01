@@ -21,7 +21,7 @@ export const techKinds = words(`
   Fervor Sanctity HerbalMedicine Theocracy Illumination BlockPrinting Atonement
   Redemption Heresy Conscription Hoardings Sappers Spies Caravan Guilds Banking
   Coinage TreadmillCrane FishingLines Gillnets Careening DryDock Shipwright
-  ClinkerConstruction CarvelHull Siphons Incendiaries HeavyWarships DemolitionShip
+  ClinkerConstruction CarvelHull Incendiaries HeavyWarships DemolitionShip
   HeavyDemolitionShip EliteCannonGalleon Chemistry HeavyCavalryArcher HeavyCamelRider
   HeavyScorpion SiegeOnager
 `);
@@ -32,7 +32,7 @@ export const portraitIds = {
   ...Object.fromEntries(buildings.map(([, kind, , portrait]) => [kind, portrait])),
   ...Object.fromEntries(animals.map(([kind, , object]) => [kind, object])),
 };
-export const techIds = [22,8,101,202,14,55,278,213,222,67,74,81,199,211,102,207,197,100,98,254,249,280,68,76,82,200,212,13,203,182,50,93,322,34,103,217,264,429,237,209,265,428,96,255,257,75,77,80,201,219,12,221,279,215,602,875,437,436,435,39,51,377,380,608,194,140,63,46,45,252,231,441,438,233,230,319,316,439,315,379,321,408,48,15,17,23,54,906,65,374,375,373,908,907,909,910,35,905,244,376,47,218,236,239,320];
+export const techIds = [22,8,101,202,14,55,278,213,222,67,74,81,199,211,102,207,197,100,98,254,249,280,68,76,82,200,212,13,203,182,50,93,322,34,103,217,264,429,237,209,265,428,96,255,257,75,77,80,201,219,12,221,279,215,602,875,437,436,435,39,51,377,380,608,194,140,63,46,45,252,231,441,438,233,230,319,316,439,315,379,321,408,48,15,17,23,54,906,65,374,375,373,908,907,910,35,905,244,376,47,218,236,239,320];
 
 const readable = kind => kind.replace(/([a-z])([A-Z])/g, '$1 $2');
 export const id = kind => readable(kind).toLowerCase().replaceAll(' ', '-');
@@ -86,7 +86,7 @@ export const buildingRule = (kind, rules) => rules[structures.get(kind)] ?? nati
 export const unitCommandRules = (kind, unitRules) => unitRules[kind] ?? native[0].get(actors.get(kind));
 
 /** Every technology code, built in or imported (Rust: Tech::CODE_COUNT). */
-export const techCodes = 127;
+export const techCodes = 128;
 let listedTechs = new Map();
 export const techTitle = code => listedTechs.get(code)?.name ??
   (techKinds[code] ? techName(techKinds[code]) : 'Civilisation upgrade');
@@ -95,11 +95,11 @@ export const techArt = code => listedTechs.get(code)?.art ?? techIds[code] ?? -1
 /** The seat's technologies from the rows Rust sends, built in and imported alike:
  *  code, site, card cell, four costs, an imported one's name, art and effect, then seconds. */
 export function listTechs(rows) {
-  const techs = Array.from(rows, ([index, site, cell, food, wood, gold, stone, imported, art, effect, seconds]) => {
+  const techs = Array.from(rows, ([index, site, cell, food, wood, gold, stone, imported, art, effect, seconds, spiesService]) => {
     const kind = techKinds[index], name = kind ? techName(kind) : imported ?? 'Civilisation upgrade';
     const cost = [food, wood, gold, stone];
     return { index, site, cell, cost, name, art: art ?? techIds[index] ?? -1,
-      effect: effect ?? undefined, seconds,
+      effect: effect ?? undefined, seconds, spiesService,
       id: 'research-' + (kind ? id(kind) : id(name) + '-' + index),
       label: [name, price(cost)].filter(Boolean).join(' · ') };
   });

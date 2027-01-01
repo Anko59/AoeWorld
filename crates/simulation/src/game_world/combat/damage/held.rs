@@ -132,13 +132,10 @@ impl GameWorld {
         let Some(building) = self.building(target) else {
             return 0;
         };
-        let mut armour = table::age_armour(building.kind, building.age);
+        let mut armour = *table::building_combat(self.site_actor(building.player, building.kind));
         if let Some(base) = self.building_baseline(building.player, building.kind) {
-            let generic = table::age_armour(building.kind, building.kind.rules().age);
-            armour.melee_armour = base.melee_armour + armour.melee_armour - generic.melee_armour;
-            armour.pierce_armour = (i32::from(base.pierce_armour) + i32::from(armour.pierce_armour)
-                - i32::from(generic.pierce_armour))
-            .clamp(0, i32::from(u16::MAX)) as u16;
+            armour.melee_armour = base.melee_armour;
+            armour.pierce_armour = base.pierce_armour;
         }
         let researched = self
             .player_economy(building.player)
@@ -167,22 +164,13 @@ impl GameWorld {
                 )
                 .clamp(0, i32::from(u16::MAX)) as u16;
         }
-        let masonry = self.building_has_masonry(&building);
-        let (research_melee, research_pierce) = crate::game_world::research::building_armour_bonus(
-            building.kind,
-            self.building_modifiers(building.player, building.kind, researched),
-        );
-        let melee = armour
-            .melee_armour
-            .saturating_add(i16::from(masonry) + research_melee);
-        let pierce = armour
-            .pierce_armour
-            .saturating_add(u16::from(masonry) + research_pierce);
+        let melee = armour.melee_armour;
+        let pierce = armour.pierce_armour;
         self.class_damage(
             attacker_player,
             target,
             power,
-            TargetClasses::Building(building.player, building.kind, masonry, effects, researched),
+            TargetClasses::Building(building.player, building.kind, effects, researched),
             melee,
             pierce,
         )

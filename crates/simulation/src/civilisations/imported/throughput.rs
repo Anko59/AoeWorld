@@ -1,8 +1,8 @@
 use super::{
     Civilisation, CivilisationRules, CivilisationTreeNode, Slots, Tech, TreeKind, bindings,
 };
+use crate::civilisation::CreationTarget;
 use crate::civilisations::NativeEffectCommand;
-use aoe_simulation::civilisation::CreationTarget;
 
 fn targets<'a>(
     civ: &'a Civilisation,
@@ -10,22 +10,22 @@ fn targets<'a>(
     slots: &'a Slots,
 ) -> impl Iterator<Item = (CreationTarget, u16, i16)> + 'a {
     active.iter().filter_map(|node| {
-        let row = civ.objects.get(&node.id)?;
+        let row = civ.objects.get(&node.id);
         let target = match node.kind {
             TreeKind::Building => {
                 let site = slots.building(node.id)?;
                 // Farms produce food using a separate clock.
-                if site == aoe_simulation::BuildingKind::Farm {
+                if site == crate::BuildingKind::Farm {
                     return None;
                 }
                 CreationTarget::Site(site)
             }
-            TreeKind::Unit if row.locations.iter().any(|site| site.seconds > 0) => {
+            TreeKind::Unit if row?.locations.iter().any(|site| site.seconds > 0) => {
                 CreationTarget::Unit(slots.unit(node.id)?)
             }
             _ => return None,
         };
-        Some((target, node.id, row.unit_class))
+        Some((target, node.id, row.map_or(-1, |r| r.unit_class)))
     })
 }
 
@@ -65,7 +65,7 @@ fn starting_site_factors(
     id: u16,
     class: i16,
 ) -> impl Iterator<Item = (Option<Tech>, u32)> + '_ {
-    use aoe_simulation::BuildingKind::{Dock, TownCenter};
+    use crate::BuildingKind::{Dock, TownCenter};
 
     // The DAT uses age-specific records for these operating buildings.
     // The simulation keeps one building identity across ages.
@@ -98,27 +98,12 @@ fn starting_site_factors(
         })
 }
 
-pub(super) fn has_target(
-    civ: &Civilisation,
-    active: &[&CivilisationTreeNode],
-    slots: &Slots,
-    commands: &[NativeEffectCommand],
-) -> bool {
-    targets(civ, active, slots).any(|(target, id, class)| {
-        commands.iter().any(|&command| {
-            multiplier(target, id, class, command)
-                .and_then(permyriad)
-                .is_some()
-        })
-    })
-}
-
 pub(super) fn compile(
     civ: &Civilisation,
     active: &[&CivilisationTreeNode],
     slots: &Slots,
     rules: &mut CivilisationRules,
-    technology: impl Fn(u16) -> Option<Tech>,
+    commands: &super::commands::Commands,
 ) {
     for (target, id, class) in targets(civ, active, slots) {
         let starting = starting_site_factors(civ, target, id, class);
@@ -126,10 +111,10 @@ pub(super) fn compile(
             .map(Some)
             .into_iter()
             .zip(&civ.age_passive);
-        let research = civ.research.iter().filter_map(|(&id, row)| {
-            let tech = technology(id)?;
-            tech.is_imported().then_some((Some(tech), &row.commands))
-        });
+        let research = commands
+            .throughput
+            .iter()
+            .map(|(tech, row)| (Some(*tech), row));
         let researched = age.chain(research).flat_map(|(tech, commands)| {
             commands.iter().filter_map(move |&cmd| {
                 Some((tech, permyriad(multiplier(target, id, class, cmd)?)?))

@@ -18,7 +18,7 @@ const HULCHE: u16 = 485;
 const SKIRMISHER: u16 = 2999;
 
 fn catalogue(commands: Vec<NativeEffectCommand>) -> Catalog {
-    let mut civ = invented(1, "Northlanders", true);
+    let mut civ = with_castle_age(invented(1, "Northlanders", true));
     civ.objects.insert(SKIRMISHER, row(30));
     civ.tree.push(unit(SKIRMISHER, "Javelineer", 3, None, None));
     civ.tree.push(CivilisationTreeNode {

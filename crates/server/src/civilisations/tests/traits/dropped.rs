@@ -99,6 +99,8 @@ fn example(kind: Kind) -> Vec<Dropped> {
         (_, BuildingAttribute(id)) => (4, CASTLE, -1, id, 4.0),
         (_, Resource(id)) => (1, id, 1, -1, 4.0),
         (_, Operation(2)) => (2, ANIMAL, 0, -1, 0.0),
+        // A visible pair is now rejected at load. Only an absent successor is dropped.
+        (Source::Age | Source::Technology, Operation(3)) => (3, HOUSE, INVENTED, -1, 0.0),
         (_, Operation(3)) => (3, HOUSE, CASTLE, -1, 0.0),
         (_, Operation(102)) => (102, -1, -1, -1, 22.0),
         (_, Operation(op @ (8 | 101 | 103))) => (op, 22, 0, -1, 4.0),
@@ -117,6 +119,9 @@ fn example(kind: Kind) -> Vec<Dropped> {
         Source::Team => civ.team = vec![command],
         Source::Technology => {
             civ = researching(vec![(4, ANIMAL, -1, 109, 15.0), command]);
+            if kind.what == Operation(102) {
+                civ.research.get_mut(&MAGHREBI).unwrap().locations.clear();
+            }
             // Some otherwise supported changes are on an ordinary research
             // row without a card or a trigger in the playable tree.
             if matches!(

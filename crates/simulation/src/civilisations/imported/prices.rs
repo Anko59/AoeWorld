@@ -1,30 +1,17 @@
 use super::{Civilisation, CivilisationRules, CivilisationTreeNode, Slots, TreeKind, bindings};
 use crate::civilisations::{NativeEffectCommand, NativeObject};
-use aoe_core::ResourceKind;
-use aoe_simulation::{
+use crate::{
     BuildingKind, Tech,
     civilisation::{NativePriceEffect, NativeStatChange, PriceTarget},
 };
-
-pub(super) fn has_target(
-    civ: &Civilisation,
-    active: &[&CivilisationTreeNode],
-    slots: &Slots,
-    commands: &[NativeEffectCommand],
-) -> bool {
-    targets(civ, active, slots).any(|(_, id, row)| {
-        commands
-            .iter()
-            .any(|&cmd| change(id, row.unit_class, cmd).is_some())
-    })
-}
+use aoe_core::ResourceKind;
 
 pub(super) fn compile(
     civ: &Civilisation,
     active: &[&CivilisationTreeNode],
     slots: &Slots,
     rules: &mut CivilisationRules,
-    technology: impl Fn(u16) -> Option<Tech>,
+    commands: &super::commands::Commands,
 ) {
     let mut factor = 1.0;
     let mut factors = [0; 4];
@@ -40,10 +27,7 @@ pub(super) fn compile(
     let ages = [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
         .into_iter()
         .zip(&civ.age_passive);
-    let research = civ
-        .research
-        .iter()
-        .filter_map(|(&id, row)| Some((technology(id)?, &row.commands)));
+    let research = commands.prices.iter().map(|(tech, row)| (*tech, row));
     for (target, id, row) in targets(civ, active, slots) {
         let effects = ages
             .clone()

@@ -1,13 +1,13 @@
 use super::{Civilisation, NativeEffectCommand, NativeObject, TreeKind};
-use aoe_simulation::{Age, Stockpile, VILLAGE_RULES, civilisation::CivilisationRules};
+use crate::{Age, Stockpile, VILLAGE_RULES, civilisation::CivilisationRules};
 use std::collections::BTreeSet;
 
 const BUILDERS: [i16; 2] = [118, 212];
 
-mod gather;
+pub(super) mod gather;
 
 impl Civilisation {
-    pub(super) fn apply_passive_objects(&mut self) -> Result<(), String> {
+    pub fn apply_passive_objects(&mut self) -> Result<(), String> {
         if self.passive.len() > 4096
             || self.team.len() > 256
             || self
@@ -164,7 +164,7 @@ impl Civilisation {
         }
     }
 
-    pub(super) fn apply_passive_economy(&self, rules: &mut CivilisationRules) {
+    pub fn apply_passive_economy(&self, rules: &mut CivilisationRules) {
         let mut starting = VILLAGE_RULES.starting_stockpile;
         for &(op, id, mode, _, value) in &self.passive {
             // The four starting balances use the stockpile resource order.

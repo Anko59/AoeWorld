@@ -32,69 +32,76 @@ fn has_site(sites: &Sites, kind: BuildingKind) -> bool {
 }
 
 pub fn step(ctx: &mut Context<'_>) -> Done {
-    let (Some(eco), Some(center)) = (ctx.economy.clone(), ctx.center.clone()) else {
+    let Some(eco) = &ctx.economy else {
         return Ok(());
     };
     let stage = buildorder::stage(ctx);
-    if stage == Stage::ImperialAdvance && center.queued_technologies.is_empty() {
-        // Everything for the age stands: hold villagers and soldiers until it
-        // is bought, then resume while it researches.
-        ctx.saving_castle = true;
-        ctx.hold_military_training = true;
-        ctx.hold_town_center = true;
-        if !research(ctx, Tech::ImperialAge, &center)? {
-            ctx.reserve(ctx.research_price(Tech::ImperialAge));
+    match stage {
+        Stage::ImperialAdvance => research(ctx, Tech::ImperialAge)?,
+        Stage::CastleAdvance => research(ctx, Tech::CastleAge)?,
+        Stage::Advance => research(ctx, Tech::FeudalAge)?,
+        _ if buildorder::wants_castle_food(ctx) => {
+            ctx.hold_town_center = true;
+            ctx.saving_castle |= ctx.config.castle_first;
+            return Ok(());
         }
-        return Ok(());
-    }
-    if stage == Stage::CastleAdvance {
-        ctx.saving_castle = true;
-        ctx.hold_town_center = true;
-        research(ctx, Tech::CastleAge, &center)?;
-        return Ok(());
-    }
-    if buildorder::wants_castle_food(ctx) {
-        // The Feudal army may keep growing, but villagers and optional
-        // upgrades must not consume the age's food reserve meanwhile.
-        ctx.hold_town_center = true;
-        if ctx.config.castle_first {
-            ctx.saving_castle = true; // no soldiers until the age is bought
+        _ if !eco.has_researched(Tech::Loom) && buildorder::wants_loom(ctx) => {
+            research(ctx, Tech::Loom)?
         }
-        return Ok(());
+        _ => {}
     }
-    if stage == Stage::Advance {
-        // Everything for the age is standing. Villagers keep training until
-        // the food is within reach of the price: then the town saves for it.
-        research(ctx, Tech::FeudalAge, &center)?;
-    } else if !eco.has_researched(Tech::Loom) && buildorder::wants_loom(ctx) {
-        research(ctx, Tech::Loom, &center)?;
-    }
-    if ctx.feudal() {
+    if ctx.feudal() && !ctx.saving_castle {
         upgrades(ctx)?;
     }
     Ok(())
 }
 
-fn research(ctx: &mut Context<'_>, tech: Tech, building: &Building) -> Done<bool> {
-    if ctx.civilisation().is_some()
-        && !ctx
-            .technologies()
-            .iter()
-            .any(|row| row.tech == tech && ctx.meets_technology_prerequisite(row))
-    {
-        return Ok(false);
-    }
-    let key = format!("research:{tech:?}");
-    if ctx
+fn queued(ctx: &Context<'_>) -> (Vec<Tech>, BTreeSet<u32>) {
+    let mut pending = BTreeSet::new();
+    let mut list: Vec<_> = ctx
         .buildings
         .iter()
-        .any(|b| b.queued_technologies.contains(&tech))
-        || !building.queued_technologies.is_empty()
-        || ctx.board.cooling(&key, ctx.tick)
-    {
-        return Ok(false);
+        .flat_map(|b| b.queued_technologies.iter().copied())
+        .collect();
+    for entry in ctx.board.tracked.values() {
+        if let Order::Research { tech, building } = &entry.order {
+            list.push(*tech);
+            pending.insert(building.0);
+        }
+    }
+    (list, pending)
+}
+
+fn research(ctx: &mut Context<'_>, tech: Tech) -> Done {
+    let Some(row) = ctx.technologies().iter().find(|row| row.tech == tech) else {
+        return Ok(());
+    };
+    if !ctx.meets_technology_prerequisite(row) {
+        return Ok(());
+    }
+    let Some(building) = ctx
+        .buildings
+        .iter()
+        .filter(|b| b.complete && b.kind == row.building && b.queued_technologies.is_empty())
+        .min_by_key(|b| (b.queue_length, b.id))
+        .cloned()
+    else {
+        return Ok(());
+    };
+    let key = format!("research:{tech:?}");
+    let (mut committed, _) = queued(ctx);
+    if let Some(eco) = &ctx.economy {
+        committed.extend_from_slice(&eco.researched);
+    }
+    if committed.contains(&tech) || ctx.board.cooling(&key, ctx.tick) {
+        return Ok(());
     }
     let cost = ctx.research_price(tech);
+    if matches!(tech, Tech::CastleAge | Tech::ImperialAge) {
+        ctx.saving_castle = true;
+        ctx.hold_town_center = true;
+        ctx.hold_military_training |= tech == Tech::ImperialAge;
+    }
     if ctx.can_afford(cost) {
         if building.queue_length == 0 {
             ctx.spend(cost)?;
@@ -106,21 +113,20 @@ fn research(ctx: &mut Context<'_>, tech: Tech, building: &Building) -> Done<bool
             ctx.draining.insert(building.id);
             let wait = 3 * ctx.hz();
             ctx.board.cool(&key, ctx.tick, wait);
-            return Ok(true);
+            return Ok(());
         }
         // Affordable but the queue is busy: stop feeding it so it drains.
+        ctx.draining.insert(building.id);
         if building.kind == BuildingKind::TownCenter {
             ctx.hold_town_center = true;
         }
-    } else if tech == Tech::FeudalAge {
-        // Everything stands but the food. The offices train a villager with every 50 food they
-        // see, so waiting until half the price was in hand never got there (#2413): stop the
-        // villagers now and keep the food
-        // from other spending until the age is bought.
+    }
+    if matches!(tech, Tech::FeudalAge | Tech::ImperialAge) {
+        // Offices spend each 50 food on villagers. Reserve food immediately (#2413).
         ctx.hold_town_center = true;
         ctx.reserve(cost);
     }
-    Ok(false)
+    Ok(())
 }
 
 fn upgrades(ctx: &mut Context<'_>) -> Done {
@@ -128,18 +134,7 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
         return Ok(());
     };
     let researched = &eco.researched;
-    let mut active: Vec<Tech> = ctx
-        .buildings
-        .iter()
-        .flat_map(|b| b.queued_technologies.iter().copied())
-        .collect();
-    let mut pending_buildings = BTreeSet::new();
-    for tracked in ctx.board.tracked.values() {
-        if let Order::Research { building, tech } = &tracked.order {
-            active.push(*tech);
-            pending_buildings.insert(building.0);
-        }
-    }
+    let (active, pending_buildings) = queued(ctx);
     // Most buildings are houses, farms and walls, which research nothing: only
     // the kinds a technology is researched at are kept as sites.
     let mut schools: Vec<BuildingKind> = Vec::new();
@@ -167,12 +162,15 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
             researching_kinds.push(building.kind);
         }
     }
+    let started: Vec<Tech> = active.iter().chain(researched).copied().collect();
     let candidates: Vec<&Technology> = ctx
         .technologies()
         .iter()
         .filter(|row| {
             !AGE_TECHS.contains(&row.tech)
-                && !researched.contains(&row.tech)
+                && (!researched.contains(&row.tech)
+                    || (row.tech == Tech::Spies
+                        && ctx.civilisation().is_none_or(|civ| civ.spies_service())))
                 && !active.contains(&row.tech)
                 && has_site(&sites, row.building)
                 && age_rank(row.age) <= age_rank(eco.age)
@@ -193,11 +191,8 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
     }
     let fielded = ctx.combat_lines().clone();
     let castle_opening = ctx.castle() && !ctx.imperial() && stat(ctx, "castle_units_peak") == 0;
-    if castle_opening {
-        let started: Vec<Tech> = active.iter().chain(researched).copied().collect();
-        if first_castle_upgrade(ctx, &candidates, &started, &sites, &fielded)? {
-            return Ok(());
-        }
+    if castle_opening && first_castle_upgrade(ctx, &candidates, &started, &sites, &fielded)? {
+        return Ok(());
     }
 
     let reserve = funding_reserve(ctx);

@@ -34,18 +34,6 @@ pub(crate) const fn blast_hundredths(kind: UnitKind) -> u32 {
     }
 }
 
-/// DE accuracy against units. Older roster units keep the historical
-/// always-hit rule; the new missile units use their DAT accuracy.
-pub(crate) const fn accuracy_percent(kind: UnitKind) -> u64 {
-    match kind {
-        UnitKind::CavalryArcher => 50,
-        UnitKind::HeavyCavalryArcher => 80,
-        UnitKind::HandCannoneer => 75,
-        UnitKind::TrebuchetUnpacked => 15,
-        _ => 100,
-    }
-}
-
 impl GameWorld {
     /// Deterministic accuracy roll for a projectile hitting a unit.
     pub(super) fn projectile_misses(&self, p: &Projectile) -> bool {
@@ -53,8 +41,7 @@ impl GameWorld {
             return false;
         };
         let researched = p.native.map_or(0, |(_, _, techs)| techs);
-        let accuracy =
-            self.native_accuracy_at(p.player, source, researched, accuracy_percent(source));
+        let accuracy = self.native_accuracy_at(p.player, source, researched);
         if accuracy >= 100 || self.unit(p.target).is_none() {
             return false;
         }

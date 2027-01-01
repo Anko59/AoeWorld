@@ -16,7 +16,7 @@ use aoe_protocol::{
     GameplayPlayerState, GameplayUnitState, HitState, MAX_SUBSCRIBED_UNITS, ProductionKind,
     ProductionState, ResourceKind, Stockpile, Tech, TradeResource, UnitKind, UnitTask,
 };
-use aoe_simulation::{GameUnit, GameWorld};
+use aoe_simulation::{GameUnit, GameWorld, ProductionKind as Job};
 pub(super) use kinds::{native_building, native_kind, native_tech, wire_kind};
 use kinds::{wire_building, wire_market_prices, wire_tech};
 #[cfg(test)]
@@ -405,12 +405,8 @@ pub(super) fn wire_building_state(
             .map(|entry| ProductionState {
                 id: entry.id,
                 kind: match entry.kind {
-                    aoe_simulation::ProductionKind::Unit(unit) => {
-                        ProductionKind::Unit(wire_kind(unit))
-                    }
-                    aoe_simulation::ProductionKind::Technology(tech) => {
-                        ProductionKind::Technology(wire_tech(tech))
-                    }
+                    Job::Unit(unit) => ProductionKind::Unit(wire_kind(unit)),
+                    Job::Technology(tech) => ProductionKind::Technology(wire_tech(tech)),
                 },
                 progress_ticks: entry.progress_ticks,
                 total_ticks: entry.total_ticks,

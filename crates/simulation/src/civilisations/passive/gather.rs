@@ -1,7 +1,7 @@
 use super::{Civilisation, CivilisationRules, NativeEffectCommand, matches_object};
+use crate::Age;
+use crate::civilisation::GatherSource;
 use aoe_core::ResourceKind;
-use aoe_simulation::Age;
-use aoe_simulation::civilisation::GatherSource;
 
 const BASE: u32 = 10_000;
 const FARM_OBJECTS: [i16; 2] = [50, 1187];
@@ -9,7 +9,7 @@ const FARM_CLASS: i16 = 49;
 
 /// The native job is paired across villager graphics. Prefer the
 /// profession-specific resource when the DAT also sets general food yield.
-const SOURCES: [(GatherSource, [i16; 2], &[i16]); 9] = [
+pub(in crate::civilisations) const SOURCES: [(GatherSource, [i16; 2], &[i16]); 9] = [
     (
         GatherSource::Resource(ResourceKind::Food),
         [120, 354],
@@ -45,7 +45,7 @@ pub(super) fn compile(civ: &Civilisation, rules: &mut CivilisationRules) {
     }
     // Imported amounts are against the unscaled base; the simulation
     // scales the stored override by FISH_TRAP_FOOD_PERCENT.
-    let standard_trap = f64::from(aoe_simulation::BASE_FISH_TRAP_FOOD);
+    let standard_trap = f64::from(crate::BASE_FISH_TRAP_FOOD);
     let trap = resource_amount(&civ.passive, 88, standard_trap);
     if trap != standard_trap {
         rules.set_fish_trap_food(trap.round() as u16);
@@ -147,7 +147,7 @@ fn profession(
     }
 }
 
-pub(super) fn work_rate(
+pub(in crate::civilisations) fn work_rate(
     commands: &[NativeEffectCommand],
     workers: [i16; 2],
     class: i16,

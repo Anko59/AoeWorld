@@ -50,7 +50,8 @@ pub(super) fn report<'a>(
     ];
     let none = [availability::Availability::Unavailable.number(), -1.0];
     let mut research = [none; Tech::CODE_COUNT];
-    for r in &building_ui::content::menu_rules().techs {
+    let rules = building_ui::content::menu_rules();
+    for r in &rules.techs {
         let duplicate = researching & (1_u128 << r.tech) != 0;
         if let Some(b) = candidate[usize::from(r.building)] {
             let code = availability::research(b, player, owner, completed, duplicate, r).number();

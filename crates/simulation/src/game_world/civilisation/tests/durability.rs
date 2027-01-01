@@ -33,7 +33,7 @@ fn native_building_durability_updates_existing_and_new_structures() {
             projectile: None,
         },
     );
-    let tech = Tech::from_imported_slot(0).unwrap();
+    let tech = Tech::from_imported_slot(1).unwrap();
     rules.add_imported_research(
         tech,
         ImportedResearch {
@@ -86,10 +86,7 @@ fn native_building_durability_updates_existing_and_new_structures() {
     world.building_mut(house).unwrap().hp -= 10;
     world.complete_research(player, Tech::FeudalAge, &mut Vec::new());
     let h = world.building(house).unwrap();
-    assert_eq!(
-        h.max_hp,
-        BuildingKind::House.age_stats(Age::Feudal).0 * 6 / 5
-    );
+    assert_eq!(h.max_hp, BuildingKind::House.rules().max_hp * 6 / 5);
     assert_eq!(h.hp, h.max_hp - 10);
 
     let post = place(&mut world, imported, 20);
@@ -132,7 +129,7 @@ fn native_fortification_research_extends_live_sight_and_modifies_only_own_weapon
     let owner = PlayerId(0);
     let kind = BuildingKind::WatchTower;
     let mut rules = CivilisationRules::new(1);
-    let tech = Tech::from_imported_slot(0).unwrap();
+    let tech = Tech::from_imported_slot(1).unwrap();
     rules.add_imported_research(
         tech,
         ImportedResearch {
@@ -176,4 +173,219 @@ fn native_fortification_research_extends_live_sight_and_modifies_only_own_weapon
         before.period_centiseconds * 3 / 4
     );
     assert_eq!(world.building_attack(PlayerId(1), kind), Some(before));
+}
+
+#[test]
+fn public_commands_reach_building_hp_and_naval_speed_in_order() {
+    let kind = BuildingKind::Barracks;
+    let base = 1800_u32;
+    let hp = crate::building_max_hp(
+        kind,
+        Age::Imperial,
+        Tech::Masonry.bit() | Tech::Architecture.bit(),
+    );
+    assert_eq!(u32::from(hp), (base * 121 + 50) / 100);
+    let effects = CivilisationRules::public().building_durability(kind);
+    assert_eq!(
+        native_stat_value(
+            effects,
+            NativeUnitStat::Armour(11),
+            Tech::Masonry.bit() | Tech::Architecture.bit(),
+            0
+        ),
+        300
+    );
+    let cog = Catalogue(None).unit(UnitKind::TradeCog).unwrap();
+    let naval = Tech::ClinkerConstruction.bit() | Tech::CarvelHull.bit();
+    assert_eq!(cog.combat_at(naval).speed_hundredths, Some(199));
+    assert_eq!(
+        cog.combat_at(naval | Tech::Caravan.bit()).speed_hundredths,
+        Some(238)
+    );
+}
+
+#[test]
+fn public_commands_reach_siege_armour_once() {
+    fn damage(researched: bool) -> u16 {
+        let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(19)).unwrap()).unwrap();
+        let owner = PlayerId(0);
+        let mut rules = CivilisationRules::new(7);
+        rules.set_building_durability(
+            BuildingKind::Barracks,
+            vec![NativeUnitEffect {
+                tech: Tech::Masonry,
+                stat: NativeUnitStat::Armour(11),
+                change: NativeStatChange::Add(300),
+            }],
+        );
+        world.set_civilisation_rules(owner, rules).unwrap();
+        let target = world
+            .insert_building(
+                owner,
+                BuildingKind::Barracks,
+                TileRect::from_xywh(30, 30, 3, 3),
+                true,
+            )
+            .unwrap();
+        if researched {
+            world.complete_research(owner, Tech::Masonry, &mut Vec::new());
+        }
+        let ram = world
+            .spawn_kind(PlayerId(1), UnitKind::BatteringRam, position(29, 30))
+            .unwrap();
+        let initial = world.building(target).unwrap().hp;
+        world.issue_attack(PlayerId(1), ram, target).unwrap();
+        for _ in 0..100 {
+            world.advance();
+            let hp = world.building(target).unwrap().hp;
+            if hp < initial {
+                return initial - hp;
+            }
+        }
+        panic!("no ram strike");
+    }
+    assert_eq!(damage(false) - damage(true), 3);
+}
+
+#[test]
+fn age_armour_comes_only_from_compiled_commands() {
+    fn damage(bonus: Option<i32>, advance: bool) -> u16 {
+        let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(19)).unwrap()).unwrap();
+        let owner = PlayerId(0);
+        let mut rules = CivilisationRules::new(7);
+        if let Some(amount) = bonus {
+            rules.set_building_durability(
+                BuildingKind::House,
+                vec![NativeUnitEffect {
+                    tech: Tech::FeudalAge,
+                    stat: NativeUnitStat::Armour(4),
+                    change: NativeStatChange::Add(amount),
+                }],
+            );
+        }
+        world.set_civilisation_rules(owner, rules).unwrap();
+        let target = world
+            .insert_building(
+                owner,
+                BuildingKind::House,
+                TileRect::from_xywh(30, 30, 2, 2),
+                true,
+            )
+            .unwrap();
+        if advance {
+            world.complete_research(owner, Tech::FeudalAge, &mut Vec::new());
+        }
+        let knight = world
+            .spawn_kind(PlayerId(1), UnitKind::Knight, position(29, 30))
+            .unwrap();
+        let initial = world.building(target).unwrap().hp;
+        world.issue_attack(PlayerId(1), knight, target).unwrap();
+        for _ in 0..100 {
+            world.advance();
+            let hp = world.building(target).unwrap().hp;
+            if hp < initial {
+                return initial - hp;
+            }
+        }
+        panic!("no knight strike");
+    }
+    let base = damage(None, false);
+    assert_eq!(damage(None, true), base - 1);
+    assert_eq!(damage(Some(0), true), base);
+    assert_eq!(damage(Some(200), true), base - 2);
+}
+
+#[test]
+fn discounts_match_native_research_across_seat_slots() {
+    let mut world = GameWorld::new(WorldConfig::new(128, 128, Seed(21)).unwrap()).unwrap();
+    let first = Tech::from_imported_slot(1).unwrap();
+    let second = Tech::from_imported_slot(2).unwrap();
+    for player in [PlayerId(0), PlayerId(1)] {
+        let mut rules = CivilisationRules::new(player.0 + 1);
+        for (slot, native_id) in [(first, 3000 + player.0), (second, 3001 - player.0)] {
+            rules.add_imported_research(
+                slot,
+                ImportedResearch {
+                    native_id,
+                    name: format!("Test {native_id}"),
+                    site: BuildingKind::TownCenter,
+                    age: Age::Dark,
+                    baseline: ResearchBaseline {
+                        cost: Stockpile::default(),
+                        seconds: 1,
+                        requirement: None,
+                    },
+                    upgrades: vec![],
+                },
+            );
+        }
+        world.set_civilisation_rules(player, rules).unwrap();
+        world
+            .initialize_village(player, TileCoord::new(30 + 60 * i32::from(player.0), 30))
+            .unwrap();
+    }
+    world.complete_research(PlayerId(1), first, &mut Vec::new());
+    world.refresh_diffusion();
+    assert_eq!(world.research_diffusion_percent(PlayerId(0), first), 0);
+    assert_eq!(world.research_diffusion_percent(PlayerId(0), second), 6);
+    assert_eq!(
+        world.research_diffusion_discounts(PlayerId(0)),
+        vec![(second, 6)]
+    );
+}
+
+#[test]
+fn a_dock_keeps_its_service_index_but_regenerates_only_as_its_current_actor() {
+    use BuildingKind::{Dock, Mill};
+    let mut rules = CivilisationRules::new(1);
+    rules.add_building_upgrade(BuildingUpgrade {
+        from: Dock,
+        to: Mill,
+        tech: Tech::Loom,
+    });
+    for (actor, tech) in [(Dock, Tech::TownWatch), (Mill, Tech::Forging)] {
+        rules.set_building_durability(
+            actor,
+            vec![NativeUnitEffect {
+                tech,
+                stat: NativeUnitStat::Regeneration,
+                change: NativeStatChange::Add(6000),
+            }],
+        );
+    }
+    let heals = |bits| {
+        rules
+            .regenerating_buildings(bits)
+            .any(|(service, _)| service == Dock)
+    };
+    assert!(heals(Tech::TownWatch.bit()));
+    assert!(!heals(Tech::Forging.bit()));
+    assert!(!heals(Tech::Loom.bit() | Tech::TownWatch.bit()));
+    assert!(heals(Tech::Loom.bit() | Tech::Forging.bit()));
+}
+
+#[test]
+fn construction_research_leaves_the_last_work_unit_for_the_builder() {
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let house = world
+        .insert_building(
+            owner,
+            BuildingKind::House,
+            TileRect::from_xywh(50, 50, 2, 2),
+            false,
+        )
+        .unwrap();
+    let b = world.economy.buildings.get_mut(&house).unwrap();
+    b.work_total = 601;
+    b.work_done = 600;
+    world.complete_research(owner, Tech::TreadmillCrane, &mut Vec::new());
+    let b = world.building(house).unwrap();
+    assert!(b.work_total < 601);
+    assert_eq!(b.work_done, b.work_total - 1);
+    assert!(!b.is_complete());
+    assert!(b.progress_permille() < 1000);
 }

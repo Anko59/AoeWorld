@@ -226,7 +226,6 @@ macro_rules! define_technology_kinds {
                 Shipwright,
                 ClinkerConstruction,
                 CarvelHull,
-                Siphons,
                 Incendiaries,
                 HeavyWarships,
                 DemolitionShip,
@@ -261,6 +260,8 @@ macro_rules! define_technology_kinds {
                 Imported019,
                 Imported020,
                 Imported021,
+                Imported022,
+                Imported023,
             ]
         );
     };
@@ -274,12 +275,12 @@ macro_rules! define_technology_kinds {
         $crate::serialise_economy_kind!(Tech: u8; $($builtin,)* $($imported,)*);
 
         impl Tech {
-            pub const ALL: [Self; 105] = [$(Self::$builtin,)*];
+            pub const ALL: [Self; 104] = [$(Self::$builtin,)*];
             /// Every technology code, built in or imported; per-code tables hold this many rows.
-            pub const CODE_COUNT: usize = 127;
+            pub const CODE_COUNT: usize = u128::BITS as usize;
             const CODES: [Self; Self::CODE_COUNT] =
                 [$(Self::$builtin,)* $(Self::$imported,)*];
-            const IMPORTED_SLOTS: [Self; 22] = [$(Self::$imported,)*];
+            const IMPORTED_SLOTS: [Self; 24] = [$(Self::$imported,)*];
 
             pub fn from_imported_slot(slot: usize) -> Option<Self> {
                 Self::IMPORTED_SLOTS.get(slot).copied()

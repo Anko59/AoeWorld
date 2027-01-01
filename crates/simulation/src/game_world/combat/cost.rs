@@ -10,23 +10,19 @@ impl GameWorld {
         unit_combat(kind).training
     }
 
-    /// What `player` pays and waits for `kind`: Shipwright takes 20% off the
-    /// wood of every ship and builds it 50% faster (help string 28377).
+    /// Order price and base duration. The queue applies site and unit rates.
     pub fn player_unit_training(&self, player: PlayerId, kind: UnitKind) -> Option<UnitTraining> {
         let mut training = self.base_unit_stats(player, kind).training?;
         let researched = self
             .player_economy(player)
             .map_or(0, |state| state.researched);
         training.cost = crate::civilisation::unit_production_price(
-            self.civilisation_rules(player).map(|rules| rules.prices()),
+            Some(self.research_rules(player).prices()),
             kind,
             researched,
             training.cost.into(),
         )
         .into();
-        if kind.is_naval() && researched & crate::Tech::Shipwright.bit() != 0 {
-            training.seconds = (training.seconds * 2).div_ceil(3);
-        }
         Some(training)
     }
 

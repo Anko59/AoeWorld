@@ -1,7 +1,7 @@
 //! Compile each DAT object once. Project rules supply defaults for missing
 //! attributes and explicit service choices, including non-attacking units.
 use super::{NativeCombat, NativeObject};
-use aoe_simulation::{
+use crate::{
     BuildingAttack, BuildingKind, DamageKind, Stockpile, UnitCombat, UnitCost, UnitKind,
     UnitTraining,
     civilisation::{BuildingBaseline, CivilisationRules, NativeDamage},
@@ -14,7 +14,7 @@ pub(super) fn unit(
     training: Option<u32>,
     hp: u16,
 ) -> UnitCombat {
-    let mut stat = *aoe_simulation::unit_combat(kind);
+    let mut stat = *crate::unit_combat(kind);
     let unbound = stat.hp == 0;
     stat.hp = hp;
     stat.los = tiles(row.los_hundredths);
@@ -62,7 +62,7 @@ pub(super) fn building(
     hp: u16,
 ) -> BuildingBaseline {
     let base = kind.rules();
-    let armour = aoe_simulation::building_combat(kind);
+    let armour = crate::building_combat(kind);
     let native = row.combat.as_ref();
     if let Some(combat) = native {
         rules.set_building_damage(kind, damage(combat));

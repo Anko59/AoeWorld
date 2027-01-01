@@ -2,26 +2,21 @@
 //! whose effect is applied on completion. Work per tick is bounded by the
 //! building count (`WorldLimits::buildings`); only buildings that research are
 //! touched.
-use super::{EconomyError, GameWorld, ProductionKind, UnitCost, UnitKind, VILLAGE_RULES};
+use super::{EconomyError, GameWorld, ProductionKind, UnitCost, VILLAGE_RULES};
 use aoe_core::{EntityId, PlayerId};
 
-mod castle;
 mod cells;
 pub use cells::{research_cells, research_shares_line};
-mod content;
+pub(crate) mod content;
 mod diffusion;
 pub(crate) use diffusion::DiffusionCache;
 pub use diffusion::{DIFFUSION_NEIGHBOURS, DIFFUSION_PERCENT_PER_NEIGHBOUR, diffused_price};
 mod effects;
 mod era_price;
-mod generic;
 mod generic_effects;
-pub(crate) use generic_effects::researched_building_kind;
-mod gunpowder;
-mod imperial;
-mod navy;
-mod rule_effect;
-mod table;
+pub(crate) const BASE_TRIBUTE: u16 = 3000;
+
+pub(crate) mod table;
 mod upgrades;
 
 pub use content::{BrowserBuilding, BrowserContent, BrowserTech, BrowserUnit};
@@ -29,21 +24,28 @@ pub use content::{BrowserBuilding, BrowserContent, BrowserTech, BrowserUnit};
 pub use content::{browser_content, browser_content_for, browser_research_tooltips};
 
 pub use effects::villager_capacity;
-pub(crate) use effects::{carry_capacity, villager_speed_percent};
-pub use generic_effects::{
-    build_speed_percent, building_max_hp, market_commission_permyriad, trade_speed_percent,
-    training_speed_percent, tribute_fee_permyriad,
-};
-pub(crate) use generic_effects::{
-    building_armour_bonus, building_hp_from_base, tower_attack, unit_hp_bonus, unit_speed_percent,
-};
-pub use rule_effect::{ArmorClass, AttackBonus, BuildingGroup, ConversionTarget, RuleEffect};
+
+pub use generic_effects::building_max_hp;
+
 pub use table::{
     Age, FEUDAL_BUILDINGS, TECH_RULES, Tech, TechEffect, TechMask, TechRequirement, TechRules,
-    TechTarget,
 };
 
 impl GameWorld {
+    pub(crate) fn has_ability(
+        &self,
+        player: PlayerId,
+        tech: Tech,
+        unit: Option<crate::UnitKind>,
+        site: Option<crate::BuildingKind>,
+    ) -> bool {
+        self.player_economy(player).is_some_and(|p| {
+            self.research_rules(player)
+                .targeted_ability(tech, p.researched, unit, site)
+                .is_some()
+        })
+    }
+
     pub(crate) fn require_age(&self, player: PlayerId, age: Age) -> Result<(), EconomyError> {
         if self.player_economy(player).is_some_and(|p| p.age >= age) {
             return Ok(());
@@ -88,7 +90,7 @@ impl GameWorld {
         if site.kind != rules.building || profile.is_some_and(|rules| !rules.tech_available(tech)) {
             return Err(EconomyError::NotResearchable);
         }
-        if self.has_researched(player, tech) {
+        if !rules.spies_service && self.has_researched(player, tech) {
             return Err(EconomyError::AlreadyResearched);
         }
         let baseline = rules.baseline(profile);
@@ -120,7 +122,7 @@ impl GameWorld {
         let diffusion = self.research_diffusion_percent(player, tech);
         let mut need = diffused_price(need, diffusion);
         let mut purchase = None;
-        if tech == Tech::Spies {
+        if rules.spies_service {
             let (gold, targets) = self.spies_offer(player);
             if targets.is_empty() {
                 return Err(EconomyError::NotResearchable);
@@ -236,20 +238,19 @@ impl GameWorld {
                 finished.push((id, player, tech));
                 building.production_queue.pop_front();
                 self.stop_production_head(id);
-                if tech == Tech::Spies {
+                if tech == Tech::Spies && self.research_rules(player).spies_service() {
                     self.finish_spies(player);
                 }
-                self.release_production_reservation(player, ProductionKind::Technology(tech));
             } else {
                 self.sleep_research(id);
             }
         }
         self.economy.queues.research.tick = self.tick.0;
         let mut training_next = Vec::new();
+        // Earlier completions can unlock automatic rivals of later paid orders.
         for (id, player, tech) in finished {
-            if tech != Tech::Spies {
-                self.complete_research(player, tech, changed);
-            }
+            self.release_production_reservation(player, ProductionKind::Technology(tech));
+            self.complete_research(player, tech, changed);
             if self
                 .economy
                 .buildings
@@ -265,20 +266,9 @@ impl GameWorld {
         training_next
     }
 
-    /// Maximum hit points a new unit of `kind` starts with for `player`.
-    pub(crate) fn researched_hp_bonus(&self, player: PlayerId, kind: UnitKind) -> u16 {
-        self.villager_bonus(player, kind).0
-            + unit_hp_bonus(
-                kind,
-                self.player_economy(player).map_or(0, |p| p.researched),
-            )
-    }
-
     /// Melee and pierce armour of a living unit, technologies included.
     pub fn unit_armour(&self, id: EntityId) -> Option<(i16, u16)> {
-        let unit = self.unit(id)?;
         let base = self.unit_stats(id)?;
-        let (_, melee, pierce) = self.villager_bonus(unit.player, unit.kind);
-        Some((base.melee_armour + melee, base.pierce_armour + pierce))
+        Some((base.melee_armour, base.pierce_armour))
     }
 }

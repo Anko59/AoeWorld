@@ -1,16 +1,19 @@
 //! Bind tree identity and card locations to command codes once, including
 //! units that use a different producer in a different era.
 use super::*;
-use aoe_simulation::civilisation::{BuildingBinding, Catalogue, UnitBinding};
+use crate::civilisation::{BuildingBinding, Catalogue, UnitBinding};
 
 impl Civilisation {
     pub(super) fn bind_roster(
         &self,
         slots: &Slots,
         rules: &mut CivilisationRules,
-        technology: impl Fn(u16) -> Option<Tech>,
+        projection: &Projection,
+        commands: &commands::Commands,
     ) {
-        for node in self.tree.iter().filter(|n| n.available) {
+        let technology = |id| projection.cards.get(&id).copied();
+        let active: Vec<_> = self.tree.iter().filter(|n| n.available).collect();
+        for &node in &active {
             let Some(row) = self.objects.get(&node.id) else {
                 continue;
             };
@@ -20,6 +23,7 @@ impl Civilisation {
                 rules.bind_building(
                     kind,
                     BuildingBinding {
+                        required: commands.building_gate(node.id, row),
                         name: node.name.clone(),
                         native_id: node.id,
                         button: row
@@ -39,6 +43,7 @@ impl Civilisation {
             let Some(entry) = Catalogue(Some(rules)).unit(kind) else {
                 continue;
             };
+            let alternate = alternate_castle_site(&active, node, commands);
             let mut sites = entry.sites.to_vec();
             if rules.imported_unit(kind).is_none() && entry.combat.training.is_some() {
                 let locations = training_sites(row, slots, None);
@@ -93,6 +98,21 @@ impl Civilisation {
                     }
                 }
             }
+            let replacement = rules.replacements().find_map(|step| {
+                let need = step.requirement;
+                if step.upgrade.to == kind
+                    && need.required == 1
+                    && need.technologies.count_ones() == 1
+                {
+                    Tech::from_code(need.technologies.trailing_zeros() as u8)
+                } else {
+                    None
+                }
+            });
+            let counted_replacement = rules.replacements().find_map(|step| {
+                (step.upgrade.to == kind && step.requirement.technologies.count_ones() > 1)
+                    .then_some(step.requirement)
+            });
             rules.bind_unit(
                 kind,
                 UnitBinding {
@@ -102,12 +122,29 @@ impl Civilisation {
                     age: node.age.map_or(entry.age, |_| age(node)),
                     // A shared command code can represent a rank reached
                     // through a different research card in another era.
+                    counted: node
+                        .trigger_tech
+                        .filter(|&id| technology(id).is_none())
+                        .and_then(|id| projection.need(id))
+                        .filter(|need| need.technologies.count_ones() > 1)
+                        .or_else(|| {
+                            (node.trigger_tech.is_none()
+                                && alternate.is_none()
+                                && !row.enabled
+                                && entry.required.is_none()
+                                && replacement.is_none()
+                                && !commands.gates.contains_key(&node.id))
+                            .then(|| {
+                                counted_replacement
+                                    .or_else(|| commands.counted.get(&node.id).copied())
+                            })
+                            .flatten()
+                        }),
                     required: node
                         .trigger_tech
                         .and_then(|id| {
                             technology(id).or_else(|| {
-                                let row = self.research.get(&id)?;
-                                let requirement = prerequisites(row, &technology)?;
+                                let requirement = projection.need(id)?;
                                 (requirement.technologies.count_ones() == 1)
                                     .then(|| {
                                         Tech::from_code(
@@ -117,7 +154,13 @@ impl Civilisation {
                                     .flatten()
                             })
                         })
-                        .or(entry.required),
+                        .or(entry.required)
+                        .or(replacement.filter(|_| !row.enabled))
+                        .or_else(|| {
+                            (!row.enabled && alternate.is_none() && !kind.is_imported())
+                                .then(|| commands.gates.get(&node.id).copied())
+                                .flatten()
+                        }),
                     sites,
                     buttons,
                 },
@@ -130,27 +173,28 @@ impl Civilisation {
 /// building from merely needing that building as a prerequisite. Keep
 /// services, wall segments and production queues on their original site.
 pub(super) fn building_upgrades(
-    civ: &Civilisation,
-    active: &[&CivilisationTreeNode],
     rules: &mut CivilisationRules,
-    slots: &Slots,
-    technology: impl Fn(u16) -> Option<Tech>,
+    edges: &[crate::civilisation::BuildingUpgrade],
 ) {
-    for node in active.iter().filter(|n| n.kind == TreeKind::Tech) {
-        let (Some(tech), Some(row)) = (technology(node.id), civ.research.get(&node.id)) else {
-            continue;
-        };
-        for (from, to) in row.upgrades() {
-            let (Some(from), Some(&to)) = (slots.building(from), slots.buildings.get(&to)) else {
-                continue;
-            };
-            if rules.building_binding(from).is_some() && rules.building_binding(to).is_some() {
-                rules.add_building_upgrade(aoe_simulation::civilisation::BuildingUpgrade {
-                    from,
-                    to,
-                    tech,
-                });
-            }
+    // A later rank may upgrade both its predecessor and every earlier
+    // actor. Keep the adjacent edge when the predecessor is mandatory.
+    for &edge in edges {
+        let shortcut = edges.iter().any(|first| {
+            first.from == edge.from
+                && first.to != edge.to
+                && edges.iter().any(|last| {
+                    last.from == first.to && last.to == edge.to && last.tech == edge.tech
+                })
+                && rules
+                    .tech(edge.tech)
+                    .and_then(|r| r.requirement)
+                    .is_some_and(|need| {
+                        need.technologies & first.tech.bit() != 0
+                            && need.technologies.count_ones() == u32::from(need.required)
+                    })
+        });
+        if !shortcut {
+            rules.add_building_upgrade(edge);
         }
     }
 }

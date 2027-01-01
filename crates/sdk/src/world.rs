@@ -379,7 +379,7 @@ impl World {
             return;
         }
         if let Some(old) = &self.economy {
-            for tech in Tech::ALL {
+            for tech in (0..Tech::CODE_COUNT as u8).filter_map(Tech::from_code) {
                 if player.researched & tech.bit() != 0 && old.researched & tech.bit() == 0 {
                     events.push(Event::ResearchCompleted { tech });
                 }

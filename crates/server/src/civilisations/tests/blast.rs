@@ -14,7 +14,7 @@ const ENEMY: PlayerId = PlayerId(1);
 const NATIVE_TECH: u16 = 1401;
 
 fn battle(native_id: u16, stock_kind: Option<UnitKind>, researched: bool) -> (GameWorld, UnitKind) {
-    let mut civ = invented(1, "Northlanders", true);
+    let mut civ = with_castle_age(invented(1, "Northlanders", true));
     let tree_unit = if stock_kind == Some(UnitKind::TrebuchetUnpacked) {
         331
     } else {

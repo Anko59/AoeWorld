@@ -1,6 +1,6 @@
 use super::{Civilisation, NativeObject};
 use crate::civilisations::NativeEffectCommand;
-use aoe_simulation::{
+use crate::{
     Tech,
     civilisation::{NativeStatChange, NativeTraits, NativeUnitEffect, NativeUnitStat},
 };
@@ -9,18 +9,26 @@ pub(super) fn unit_effects(
     civ: &Civilisation,
     id: u16,
     unit: &NativeObject,
-    technology: impl Fn(u16) -> Option<Tech>,
+    commands: &super::commands::Commands,
 ) -> Vec<NativeUnitEffect> {
-    civ.research
+    let mut effects: Vec<_> = commands
+        .stats
         .iter()
-        .filter_map(|(&id, row)| Some((technology(id)?, row)))
-        .flat_map(|(tech, row)| {
-            row.commands
-                .iter()
+        .flat_map(|&(tech, ref row)| {
+            row.iter()
                 .filter_map(move |&command| attribute_effect(tech, id, unit.unit_class, command))
         })
         .chain(age_unit_effects(civ, id, unit))
-        .collect()
+        .collect();
+    // Age changes establish the base for research multipliers. Keep the
+    // catalogue's order within each stage, including repeated commands.
+    effects.sort_by_key(|effect| match effect.tech {
+        Tech::FeudalAge => 0,
+        Tech::CastleAge => 1,
+        Tech::ImperialAge => 2,
+        _ => 3,
+    });
+    effects
 }
 
 fn age_unit_effects(
@@ -44,6 +52,10 @@ fn attribute_effect(
     unit_class: i16,
     command: NativeEffectCommand,
 ) -> Option<NativeUnitEffect> {
+    // Monk recovery is consumed by conversion, never by weapon cooldown.
+    if tech == Tech::Illumination && id == 125 && command.0 == 5 && command.3 == 10 {
+        return None;
+    }
     let (stat, change) = attribute_change(id, unit_class, command)
         .or_else(|| blast_change(id, unit_class, command))?;
     Some(NativeUnitEffect { tech, stat, change })

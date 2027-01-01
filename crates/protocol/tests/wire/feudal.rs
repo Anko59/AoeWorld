@@ -3,7 +3,7 @@ use aoe_core::Tick;
 use aoe_protocol::*;
 
 #[test]
-fn dark_players_cannot_claim_feudal_techs_and_wheelbarrow_loads_round_trip() {
+fn seat_specific_research_and_wheelbarrow_loads_round_trip() {
     let player = GameplayPlayerState {
         reserve: Default::default(),
         stockpile: Stockpile::default(),
@@ -18,7 +18,8 @@ fn dark_players_cannot_claim_feudal_techs_and_wheelbarrow_loads_round_trip() {
         players: vec![player],
         buildings: vec![],
     };
-    assert!(encode_gameplay_server(&snapshot).is_err());
+    let bytes = encode_gameplay_server(&snapshot).unwrap();
+    assert_eq!(decode_gameplay_server(&bytes).unwrap(), snapshot);
     let GameplayServerMessage::Snapshot { units, players, .. } = &mut snapshot else {
         unreachable!()
     };

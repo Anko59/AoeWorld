@@ -152,9 +152,7 @@ pub(super) fn resolve(
             if c.amount == 0 {
                 return Err("tribute must be positive");
             }
-            let fee = u64::from(aoe_simulation::tribute_fee_permyriad(
-                w.player_economy(p).ok_or("no treasury")?.researched,
-            ));
+            let fee = u64::from(w.tribute_rate(p));
             let amount = u64::from(c.amount);
             cost[index] = u32::try_from(amount + (amount * fee).div_ceil(10_000))
                 .map_err(|_| "tribute too large")?;
@@ -181,7 +179,7 @@ pub(super) fn resolve(
                 return Err("threshold not reached");
             }
             if c.buy {
-                cost[2] = aoe_simulation::MARKET_RULES.buy_cost_with(price, economy.researched);
+                cost[2] = w.player_market(p).buy_cost(price);
             } else {
                 cost[index] = 100;
             }

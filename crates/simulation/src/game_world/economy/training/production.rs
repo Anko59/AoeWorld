@@ -134,14 +134,14 @@ impl GameWorld {
             return Ok(());
         };
         let kind = site.production_queue[index].kind;
-        if batch && matches!(kind, ProductionKind::Unit(_)) {
+        if batch && kind.unit().is_some() {
             let mut matches = site
                 .production_queue
                 .iter()
                 .enumerate()
                 .skip(1)
                 .rev()
-                .filter(|(_, entry)| entry.kind == kind)
+                .filter(|(_, entry)| entry.kind.unit() == kind.unit())
                 .map(|(index, _)| index);
             let matching: [_; SHIFT_CANCEL_BATCH_SIZE] = std::array::from_fn(|_| matches.next());
             for index in matching.into_iter().flatten() {
@@ -170,6 +170,9 @@ impl GameWorld {
             self.cancel_general_recruit(building);
             self.cancel_captain_recruit(building);
             self.start_production_head(building);
+        }
+        if matches!(entry.kind, ProductionKind::Technology(_)) {
+            self.recheck_automatic_research(player);
         }
         self.mark_building_changed(building);
     }

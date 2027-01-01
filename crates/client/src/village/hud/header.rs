@@ -106,3 +106,21 @@ pub(super) fn income(deliveries: [u64; 4]) -> [f64; 4] {
 #[cfg(test)]
 #[path = "header_tests.rs"]
 mod tests;
+
+pub(super) fn carry_capacity(owned: bool, researched: u128, farmer: bool) -> u16 {
+    use crate::building_ui::content;
+    if owned {
+        content::menu_rules().carry_capacity(researched, farmer)
+    } else {
+        content::rules().carry_capacity(researched, farmer)
+    }
+}
+
+pub(super) fn fishing_capacity(owned: bool, researched: u128) -> u16 {
+    use crate::building_ui::content;
+    if owned {
+        content::menu_rules().fishing_capacity(researched)
+    } else {
+        content::rules().fishing_capacity(researched)
+    }
+}

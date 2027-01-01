@@ -1,4 +1,4 @@
-use aoe_simulation::{
+use crate::{
     Stockpile,
     civilisation::{ImportedProjectile, NativeBlast},
 };
@@ -70,6 +70,8 @@ pub struct NativeObject {
     pub speed_hundredths: Option<i32>,
     pub cost: Stockpile,
     pub locations: Vec<NativeLocation>,
+    /// DAT research initiated on building creation, despite the pack field name.
+    /// The extractor does not follow this reference when collecting tree cards.
     pub required_tech: Option<u16>,
     pub combat: Option<NativeCombat>,
 }
@@ -109,11 +111,11 @@ pub struct NativeResearch {
 }
 
 impl NativeResearch {
-    pub(super) fn upgrades(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
+    pub fn upgrades(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
         upgrade_pairs(&self.commands)
     }
 
-    pub(super) fn enables(&self) -> impl Iterator<Item = u16> + '_ {
+    pub fn enables(&self) -> impl Iterator<Item = u16> + '_ {
         self.commands.iter().filter_map(|&(op, id, enabled, _, _)| {
             (op == 2 && enabled == 1)
                 .then(|| u16::try_from(id).ok())

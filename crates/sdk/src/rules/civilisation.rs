@@ -1,7 +1,6 @@
 //! Static rules for the seated player's own civilisation. No world state is
 //! needed to project the roster, and no other seat's rules are consulted.
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::OnceLock;
 
 use aoe_simulation::{
     self as sim,
@@ -42,18 +41,10 @@ impl Civilisation {
                 training.insert(BuildingKind::CODES[site.kind as usize], kinds);
             }
         }
-        let shared = planning_technologies();
         let mut technologies: Vec<_> = catalogue
             .technologies()
             .filter(|row| rules.tech_available(row.tech))
-            .filter_map(|row| {
-                let mut card = shared
-                    .get(row.tech as usize)
-                    .cloned()
-                    .or_else(|| super::technology_card(row))?;
-                card.seconds = row.seconds;
-                Some(card)
-            })
+            .filter_map(super::technology_card)
             .collect();
         bind_technology_units(&rules, &units, &mut technologies);
         Self {
@@ -119,6 +110,10 @@ impl Civilisation {
             research_mask(researched),
             cost,
         ))
+    }
+
+    pub fn spies_service(&self) -> bool {
+        self.rules.spies_service()
     }
 
     pub fn tech_cost(&self, tech: Tech, researched: &[Tech]) -> Stockpile {
@@ -249,6 +244,33 @@ impl Civilisation {
     }
 }
 
+fn seat_rules(seat: Option<&Civilisation>) -> &CivilisationRules {
+    match seat {
+        Some(civ) => &civ.rules,
+        None => CivilisationRules::public(),
+    }
+}
+
+/// Resources debited for tribute, including the seat's rounded fee.
+pub fn tribute_cost(seat: Option<&Civilisation>, researched: &[Tech], amount: u32) -> u64 {
+    seat_rules(seat).tribute_cost(research_mask(researched), amount)
+}
+
+/// Quote one lot using the research visible to the buyer or seller.
+pub fn market_quote_for(
+    seat: Option<&Civilisation>,
+    researched: &[Tech],
+    price: u16,
+    buy: bool,
+) -> u32 {
+    let market = seat_rules(seat).market_rules(research_mask(researched));
+    if buy {
+        market.buy_cost(price)
+    } else {
+        market.sell_proceeds(price)
+    }
+}
+
 fn research_mask(researched: &[Tech]) -> u128 {
     researched
         .iter()
@@ -272,24 +294,21 @@ fn bind_technology_units(
     cards: &mut [Technology],
 ) {
     let roster: Vec<_> = Catalogue(Some(rules)).units().collect();
-    let triggers = rules
-        .replacements()
-        .fold(0, |mask, step| mask | step.requirement.technologies);
     for card in cards {
         let tech = native_tech(card.tech);
-        let upgrades = !card.upgrades.is_empty() || triggers & tech.bit() != 0;
-        card.upgrades.clear();
-        card.unlocks.clear();
-        card.improves.retain(|kind| units.contains_key(kind));
+        for source in rules.upgraded_sources(tech) {
+            if let Some((profile, _)) = units.get(&public_unit(source))
+                && !card.upgrades.contains(&profile.line)
+            {
+                card.upgrades.push(profile.line);
+            }
+        }
         for row in &roster {
             let kind = public_unit(row.kind);
-            if upgrades && rules.upgrade_unit(row.kind, tech.bit()) != row.kind {
-                let line = units[&kind].0.line;
-                if !card.upgrades.contains(&line) {
-                    card.upgrades.push(line);
-                }
-            }
             if row.required == Some(tech)
+                || row
+                    .counted
+                    .is_some_and(|need| need.technologies & tech.bit() != 0)
                 || row.sites.iter().any(|site| site.required == Some(tech))
             {
                 card.unlocks.push(kind);
@@ -310,27 +329,6 @@ fn bind_technology_units(
             }
         }
     }
-}
-
-/// Project the standard Blacksmith and other shared combat effects once for
-/// native planners that rank research by the kinds it benefits.
-fn planning_technologies() -> &'static [Technology] {
-    static ROWS: OnceLock<Vec<Technology>> = OnceLock::new();
-    ROWS.get_or_init(|| {
-        let mut rows = super::technologies();
-        for row in &mut rows {
-            for kind in UnitKind::ALL {
-                let base = *sim::unit_combat(native_unit(kind));
-                if sim::apply_research_stats(base, true, native_tech(row.tech).bit())
-                    != sim::apply_research_stats(base, true, 0)
-                    && !row.improves.contains(&kind)
-                {
-                    row.improves.push(kind);
-                }
-            }
-        }
-        rows
-    })
 }
 
 fn unit_profiles(rules: &CivilisationRules) -> BTreeMap<UnitKind, (UnitProfile, [f64; 4])> {

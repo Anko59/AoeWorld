@@ -11,7 +11,7 @@ fn imperial_skirmishers_replace_fielded_queued_and_new_orders_and_keep_their_kil
     let base = UnitKind::Skirmisher;
     let elite = UnitKind::EliteSkirmisher;
     let imperial = UnitKind::from_imported_land(319).unwrap();
-    let upgrade = Tech::from_imported_slot(0).unwrap();
+    let upgrade = Tech::from_imported_slot(1).unwrap();
     let site = BuildingKind::ArcheryRange;
     let mut combat = *crate::unit_combat(elite);
     combat.kind = imperial;
@@ -121,7 +121,7 @@ fn replacing_a_dock_arms_the_existing_site_and_keeps_its_queue() {
     let owner = PlayerId(0);
     let dock = BuildingKind::Dock;
     let harbour = BuildingKind::from_imported_slot(0).unwrap();
-    let upgrade = Tech::from_imported_slot(0).unwrap();
+    let upgrade = Tech::from_imported_slot(1).unwrap();
     let mut profile = CivilisationRules::new(1);
     let attack = BuildingAttack {
         attack: 6,
@@ -158,6 +158,7 @@ fn replacing_a_dock_arms_the_existing_site_and_keeps_its_queue() {
         profile.bind_building(
             kind,
             BuildingBinding {
+                required: None,
                 native_id,
                 name: name.to_owned(),
                 button: 5,
@@ -178,6 +179,42 @@ fn replacing_a_dock_arms_the_existing_site_and_keeps_its_queue() {
             },
             upgrades: vec![],
         },
+    );
+    let port = BuildingKind::from_imported_slot(1).unwrap();
+    let mut last = profile.imported_building(harbour).unwrap().clone();
+    last.native_id = 3203;
+    last.name = "Fortified harbour".into();
+    last.baseline.hp = 3000;
+    last.baseline.los = 12;
+    profile.add_imported_building(port, last);
+    profile.bind_building(
+        port,
+        BuildingBinding {
+            required: None,
+            native_id: 3203,
+            name: "Fortified harbour".into(),
+            button: 5,
+        },
+    );
+    profile.add_building_upgrade(BuildingUpgrade {
+        from: harbour,
+        to: port,
+        tech: Tech::Shipwright,
+    });
+    profile.set_building_durability(
+        harbour,
+        vec![
+            NativeUnitEffect {
+                tech: Tech::Masonry,
+                stat: NativeUnitStat::HitPoints,
+                change: NativeStatChange::Add(1000),
+            },
+            NativeUnitEffect {
+                tech: Tech::Architecture,
+                stat: NativeUnitStat::HitPoints,
+                change: NativeStatChange::Add(2000),
+            },
+        ],
     );
     profile.add_building_upgrade(BuildingUpgrade {
         from: dock,
@@ -206,10 +243,11 @@ fn replacing_a_dock_arms_the_existing_site_and_keeps_its_queue() {
         .issue_train(owner, site, UnitKind::FishingShip)
         .unwrap();
     assert_eq!(world.building_attack(owner, dock), None);
+    world.complete_research(owner, Tech::Masonry, &mut Vec::new());
     world.complete_research(owner, upgrade, &mut Vec::new());
     let building = world.building(site).unwrap();
     assert_eq!(building.kind, dock);
-    assert_eq!(building.max_hp, 2345);
+    assert_eq!(building.max_hp, 2355);
     assert_eq!(building.los, 10);
     assert_eq!(
         building.production_queue[0].kind.unit(),
@@ -221,6 +259,180 @@ fn replacing_a_dock_arms_the_existing_site_and_keeps_its_queue() {
     let second = world
         .insert_building(owner, dock, TileRect::from_xywh(60, 60, 3, 3), true)
         .unwrap();
-    assert_eq!(world.building(second).unwrap().max_hp, 2345);
+    assert_eq!(world.building(second).unwrap().max_hp, 2355);
+    world.complete_research(owner, Tech::Architecture, &mut Vec::new());
+    assert_eq!(world.building(site).unwrap().max_hp, 2375);
+    assert_eq!(world.building(second).unwrap().max_hp, 2375);
     assert_eq!(world.building_arrow_count(second), 1);
+    let edge = TileCoord::new(40, 51);
+    assert_ne!(
+        world.visibility(owner, edge),
+        crate::TileVisibility::Visible
+    );
+    world.complete_research(owner, Tech::Shipwright, &mut Vec::new());
+    assert_eq!(
+        world.visibility(owner, edge),
+        crate::TileVisibility::Visible
+    );
+    let third = world
+        .insert_building(owner, dock, TileRect::from_xywh(70, 60, 3, 3), true)
+        .unwrap();
+    assert_eq!(
+        world.visibility(owner, TileCoord::new(82, 61)),
+        crate::TileVisibility::Visible
+    );
+    for id in [site, second, third] {
+        let building = world.building(id).unwrap();
+        assert_eq!(
+            (building.kind, building.max_hp, building.los),
+            (dock, 3000, 12)
+        );
+    }
+}
+
+#[test]
+fn public_commands_reach_only_eligible_targets_after_final_assignments() {
+    use crate::civilisations::{CivilisationPack, bindings, imported::Slots};
+    let mut pack: CivilisationPack =
+        serde_json::from_str(include_str!("../../../civilisations/default.json")).unwrap();
+    let civ = &mut pack.civilisations[0];
+    let id = |tech| bindings::TECHS.iter().find(|row| row.0 == tech).unwrap().1;
+    let native = |name: &str| civ.tree.iter().find(|node| node.name == name).unwrap().id as i16;
+    for (tech, commands) in [
+        (
+            Tech::Ballistics,
+            vec![
+                (0, native("Archer"), -1, 19, 1.),
+                (0, native("Archer"), -1, 19, 0.),
+                (0, native("Mangonel"), -1, 19, 1.),
+                (0, native("FireShip"), -1, 19, 1.),
+            ],
+        ),
+        (Tech::HerbalMedicine, vec![(5, native("Farm"), -1, 108, 3.)]),
+        (
+            Tech::Atonement,
+            vec![(1, 27, 0, -1, 1.), (1, 27, 0, -1, 0.)],
+        ),
+    ] {
+        civ.research.get_mut(&id(tech)).unwrap().commands = commands;
+    }
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    for tech in [Tech::Ballistics, Tech::HerbalMedicine, Tech::Atonement] {
+        assert!(rules.ability(tech, tech.bit()).is_none(), "{tech:?}");
+    }
+    civ.research
+        .get_mut(&id(Tech::Wheelbarrow))
+        .unwrap()
+        .commands = vec![(5, -1, 4, 14, 0.)];
+    assert!(civ.compiled(&Slots::default()).is_err());
+}
+
+#[test]
+fn public_commands_reach_only_explicit_successors_and_net_bonuses() {
+    use crate::civilisations::{CivilisationPack, bindings, imported::Slots};
+    let mut pack: CivilisationPack =
+        serde_json::from_str(include_str!("../../../civilisations/default.json")).unwrap();
+    let civ = &mut pack.civilisations[0];
+    let id = |tech| bindings::TECHS.iter().find(|row| row.0 == tech).unwrap().1;
+    let tech = Tech::Crossbowman;
+    let successor = civ
+        .tree
+        .iter_mut()
+        .find(|node| {
+            node.name == "Crossbowman" && node.kind == crate::civilisations::TreeKind::Unit
+        })
+        .unwrap();
+    successor.link = Some(4);
+    successor.link_kind = Some("Unit".into());
+    successor.trigger_tech = Some(id(tech));
+    civ.research.get_mut(&id(Tech::Gillnets)).unwrap().commands = vec![
+        (4, 13, -1, 14, 5.),
+        (4, 13, -1, 14, -5.),
+        (4, 214, -1, 14, 5.),
+        (4, 214, -1, 14, -5.),
+        (1, 69, 1, -1, 5.),
+        (1, 69, 1, -1, -5.),
+    ];
+    for (commands, expected) in [
+        (vec![], UnitKind::Archer),
+        (vec![(3, 4, 7, -1, 0.)], UnitKind::Skirmisher),
+    ] {
+        civ.research.get_mut(&id(tech)).unwrap().commands = commands;
+        let rules = civ.compiled(&Slots::default()).unwrap();
+        assert_eq!(rules.upgrade_unit(UnitKind::Archer, tech.bit()), expected);
+        let target = Catalogue(Some(&rules)).unit(UnitKind::Skirmisher).unwrap();
+        assert!(target.unlocked(target.sites[0], 0));
+        assert!(rules.tech_available(Tech::Gillnets));
+        assert_eq!(rules.outcomes(Tech::Gillnets.bit()).count(), 0);
+    }
+}
+
+#[test]
+fn public_commands_reach_the_available_site_and_a_trigger_only_building() {
+    use crate::civilisations::{CivilisationPack, TreeKind, imported::Slots};
+    let mut pack: CivilisationPack =
+        serde_json::from_str(include_str!("../../../civilisations/default.json")).unwrap();
+    let civ = &mut pack.civilisations[0];
+    civ.tree.retain(|node| {
+        !matches!(
+            (node.kind, node.id),
+            (TreeKind::Tech, 140) | (TreeKind::Building, 82)
+        )
+    });
+    let tower = civ
+        .tree
+        .iter_mut()
+        .find(|node| node.kind == TreeKind::Building && node.id == 234)
+        .unwrap();
+    tower.trigger_tech = Some(140);
+    tower.age = Some(3);
+    let row = civ.research.get_mut(&140).unwrap();
+    let mut first = row.locations[0].clone();
+    first.building = 82;
+    first.seconds = 999;
+    row.locations.insert(0, first);
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let card = Catalogue(Some(&rules))
+        .technology(Tech::GuardTower)
+        .unwrap();
+    assert_eq!(card.building, BuildingKind::University);
+    assert_ne!(card.seconds, 999);
+    assert!(rules.tech_available(Tech::GuardTower));
+    civ.research.get_mut(&140).unwrap().locations.truncate(1);
+    let absent = civ.compiled(&Slots::default()).unwrap();
+    assert!(!absent.tech_available(Tech::GuardTower));
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world.set_civilisation_rules(owner, rules).unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    let site = world
+        .insert_building(
+            owner,
+            BuildingKind::WatchTower,
+            TileRect::from_xywh(50, 50, 2, 2),
+            true,
+        )
+        .unwrap();
+    world.complete_research(owner, Tech::GuardTower, &mut Vec::new());
+    assert_eq!(world.building(site).unwrap().kind, BuildingKind::GuardTower);
+}
+
+#[test]
+fn a_missing_tower_cannot_be_a_paid_successor() {
+    use crate::civilisations::{CivilisationPack, imported::Slots};
+    let mut pack: CivilisationPack =
+        serde_json::from_str(include_str!("../../../civilisations/default.json")).unwrap();
+    let civ = &mut pack.civilisations[0];
+    civ.tree.retain(|node| {
+        node.name != "GuardTower" || node.kind != crate::civilisations::TreeKind::Building
+    });
+    civ.research.get_mut(&65).unwrap().commands = vec![(3, 79, 234, -1, 0.)];
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(rules.tech_available(Tech::Gillnets));
+    assert_eq!(
+        rules.current_building(BuildingKind::WatchTower, u128::MAX),
+        BuildingKind::WatchTower
+    );
 }

@@ -22,13 +22,27 @@ impl Default for BuildingDurability {
 }
 
 impl CivilisationRules {
-    pub fn set_building_durability(&mut self, kind: BuildingKind, effects: Vec<NativeUnitEffect>) {
+    pub fn set_building_durability(
+        &mut self,
+        kind: BuildingKind,
+        mut effects: Vec<NativeUnitEffect>,
+    ) {
+        for row in &mut effects {
+            if row.tech.advances_to().is_some()
+                && row.stat == NativeUnitStat::HitPoints
+                && let super::NativeStatChange::Add(amount) = &mut row.change
+            {
+                *amount =
+                    self.building_age_hp_delta(kind, i64::from(*amount))
+                        .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+            }
+        }
         if !effects.is_empty() {
             self.building_durability.entry(kind).or_default().effects = effects;
         }
     }
 
-    /// Scale the generic age HP increase by the match-start HP multiplier, in parts per 10,000.
+    /// Scale additive age HP commands by the match-start HP multiplier, in parts per 10,000.
     pub fn set_building_age_hp_factor(&mut self, kind: BuildingKind, factor: u32) {
         if factor != UNCHANGED_HP_FACTOR {
             self.building_durability
@@ -57,7 +71,15 @@ impl CivilisationRules {
                         && researched & effect.tech.bit() != 0
                 })
             })
-            .map(|(&kind, row)| (kind, row.effects.as_slice()))
+            // The dropoff index keeps the service kind for replacements
+            // that preserve a queue. Only the current actor supplies effects.
+            .flat_map(move |(&actor, row)| {
+                BuildingKind::CODES
+                    .iter()
+                    .copied()
+                    .filter(move |&service| self.current_building(service, researched) == actor)
+                    .map(move |service| (service, row.effects.as_slice()))
+            })
     }
 
     pub fn building_durability(&self, kind: BuildingKind) -> &[NativeUnitEffect] {
@@ -73,18 +95,19 @@ impl GameWorld {
         player: PlayerId,
         kind: BuildingKind,
     ) -> &[NativeUnitEffect] {
-        self.civilisation_rules(player)
-            .map_or(&[], |rules| rules.building_durability(kind))
+        self.research_rules(player)
+            .building_durability(self.site_actor(player, kind))
     }
 
     pub(crate) fn native_building_sight_changes(&self, player: PlayerId, tech: Tech) -> bool {
-        self.civilisation_rules(player).is_some_and(|rules| {
+        {
+            let rules = self.research_rules(player);
             rules.building_durability.values().any(|row| {
                 row.effects
                     .iter()
                     .any(|effect| effect.tech == tech && effect.stat == NativeUnitStat::LineOfSight)
             })
-        })
+        }
     }
 
     pub(crate) fn native_hp_targets(
@@ -92,21 +115,14 @@ impl GameWorld {
         player: PlayerId,
         tech: Tech,
     ) -> impl Iterator<Item = BuildingKind> {
-        self.civilisation_rules(player)
-            .into_iter()
-            .flat_map(move |rules| {
-                rules
-                    .building_durability
-                    .iter()
-                    .filter_map(move |(&kind, row)| {
-                        row.effects
-                            .iter()
-                            .any(|effect| {
-                                effect.tech == tech && effect.stat == NativeUnitStat::HitPoints
-                            })
-                            .then_some(kind)
-                    })
-            })
+        let rules = self.research_rules(player);
+        BuildingKind::CODES.into_iter().filter(move |&service| {
+            let actor = self.site_actor(player, service);
+            rules
+                .building_durability(actor)
+                .iter()
+                .any(|effect| effect.tech == tech && effect.stat == NativeUnitStat::HitPoints)
+        })
     }
 
     pub(crate) fn building_hp_with_research(
@@ -116,8 +132,7 @@ impl GameWorld {
         base: u16,
         researched: u128,
     ) -> u16 {
-        let bonuses = self.building_modifiers(player, kind, researched);
-        let hp = crate::game_world::research::building_hp_from_base(kind, base, bonuses);
+        let hp = base;
         if researched == 0 {
             return hp;
         }

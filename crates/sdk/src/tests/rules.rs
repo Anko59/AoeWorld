@@ -114,6 +114,7 @@ fn a_civilisations_unit_is_found_by_its_real_name() {
             native_id: 9002,
             class: 0,
             age: aoe_simulation::Age::Castle,
+            counted: None,
             required: None,
             sites: vec![],
             buttons: vec![],
@@ -127,4 +128,131 @@ fn a_civilisations_unit_is_found_by_its_real_name() {
             .any(|(kind, row)| kind == found && row.name == "Bog-hunter")
     );
     assert_eq!(civ.unit_named("Nobody"), None);
+}
+
+#[test]
+fn seat_market_quotes_use_the_same_commission_as_the_game() {
+    use aoe_simulation::{
+        self as sim,
+        civilisations::{CivilisationPack, imported::Slots},
+    };
+    let mut pack: CivilisationPack = serde_json::from_str(include_str!(
+        "../../../simulation/src/civilisations/default.json"
+    ))
+    .unwrap();
+    let civ = &mut pack.civilisations[0];
+    civ.research.get_mut(&15).unwrap().commands = vec![(1, 78, 0, -1, 0.07), (1, 46, 0, -1, 0.125)];
+    let native = civ.compiled(&Slots::default()).unwrap();
+    let market = native.market_rules(sim::Tech::Guilds.bit());
+    let seat = rules::Civilisation::from_rules(native);
+    assert_eq!(
+        rules::tribute_cost(Some(&seat), &[crate::Tech::Guilds], 100),
+        113
+    );
+    assert_eq!(rules::tribute_cost(Some(&seat), &[], 100), 130);
+    let quote = |buy| rules::market_quote_for(Some(&seat), &[crate::Tech::Guilds], 100, buy);
+    assert_eq!((quote(true), quote(false)), (107, 93));
+    assert_eq!(
+        (quote(true), quote(false)),
+        (market.buy_cost(100), market.sell_proceeds(100))
+    );
+    assert_eq!(rules::market_quote_for(Some(&seat), &[], 100, true), 130);
+    let public =
+        sim::civilisation::CivilisationRules::public().market_rules(sim::Tech::Guilds.bit());
+    assert_eq!(
+        rules::market_quote_for(None, &[crate::Tech::Guilds], 100, true),
+        public.buy_cost(100)
+    );
+}
+
+#[test]
+fn shared_successors_are_listed_by_both_research_choices() {
+    use aoe_simulation::{
+        Tech as T, UnitKind as U,
+        civilisation::{CivilisationRules, ResearchPrerequisites, TriggeredUpgrade, UnitUpgrade},
+    };
+    let mut native = CivilisationRules::new(1);
+    native.add_triggered_upgrade(TriggeredUpgrade {
+        requirement: ResearchPrerequisites {
+            technologies: T::EliteSkirmisher.bit(),
+            required: 1,
+        },
+        upgrade: UnitUpgrade {
+            from: U::Skirmisher,
+            to: U::Crossbowman,
+        },
+    });
+    let civ = rules::Civilisation::from_rules(native);
+    for tech in [crate::Tech::Crossbowman, crate::Tech::EliteSkirmisher] {
+        let card = civ
+            .technologies()
+            .iter()
+            .find(|row| row.tech == tech)
+            .unwrap();
+        assert!(card.unlocks.contains(&crate::UnitKind::Crossbowman));
+    }
+}
+
+#[test]
+fn imported_research_reports_an_imported_prerequisite() {
+    use aoe_simulation::civilisations::{CivilisationPack, imported::Slots};
+    let mut pack: CivilisationPack = serde_json::from_str(include_str!(
+        "../../../simulation/src/civilisations/default.json"
+    ))
+    .unwrap();
+    let civ = &mut pack.civilisations[0];
+    for (old, new) in [(906, 3000), (65, 3001)] {
+        let mut node = civ
+            .tree
+            .iter()
+            .find(|node| {
+                node.id == old && node.kind == aoe_simulation::civilisations::TreeKind::Tech
+            })
+            .unwrap()
+            .clone();
+        node.id = new;
+        civ.tree.push(node);
+        let mut row = civ.research[&old].clone();
+        if new == 3001 {
+            row.prerequisites = vec![3000];
+        }
+        civ.research.insert(new, row);
+    }
+    let seat = rules::Civilisation::from_rules(civ.compiled(&Slots::default()).unwrap());
+    let card = seat
+        .technologies()
+        .iter()
+        .find(|card| card.tech == crate::Tech::Imported002)
+        .unwrap();
+    assert_eq!(card.prerequisite, Some(crate::Tech::Imported001));
+}
+
+#[test]
+fn counted_promotion_is_attributed_to_each_required_card() {
+    use aoe_simulation::{
+        Tech as T, UnitKind as U,
+        civilisation::{CivilisationRules, ResearchPrerequisites, TriggeredUpgrade, UnitUpgrade},
+    };
+    let mut native = CivilisationRules::new(1);
+    native.add_triggered_upgrade(TriggeredUpgrade {
+        requirement: ResearchPrerequisites {
+            technologies: T::Loom.bit() | T::TownWatch.bit(),
+            required: 2,
+        },
+        upgrade: UnitUpgrade {
+            from: U::Archer,
+            to: U::Skirmisher,
+        },
+    });
+    let civ = rules::Civilisation::from_rules(native);
+    for tech in [crate::Tech::Loom, crate::Tech::TownWatch] {
+        assert!(
+            civ.technologies()
+                .iter()
+                .find(|r| r.tech == tech)
+                .unwrap()
+                .upgrades
+                .contains(&crate::UnitKind::Archer)
+        );
+    }
 }

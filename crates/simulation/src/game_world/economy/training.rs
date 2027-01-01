@@ -18,7 +18,8 @@ impl GameWorld {
         kind: UnitKind,
     ) -> Result<(), EconomyError> {
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let kind = self.upgrade_unit_kind(player, kind, researched);
+        let kind = self.research_rules(player).upgrade_unit(kind, researched);
+
         let building = self
             .economy
             .buildings
@@ -92,9 +93,7 @@ impl GameWorld {
         site_seconds: Option<u32>,
     ) -> u64 {
         let seconds = site_seconds.unwrap_or(base_seconds);
-        let percent = crate::training_speed_percent(building, researched);
-        let total_ticks =
-            (u64::from(self.config.tick_hz) * u64::from(seconds) * 100 / percent).max(1);
+        let total_ticks = (u64::from(self.config.tick_hz) * u64::from(seconds)).max(1);
         let total_ticks = self
             .economy
             .team_bonuses
@@ -132,7 +131,7 @@ impl GameWorld {
             let Some(entry) = building.production_queue.front_mut() else {
                 continue;
             };
-            let ProductionKind::Unit(kind) = entry.kind else {
+            let Some(kind) = entry.kind.unit() else {
                 continue;
             };
             let completed = entry.progress_ticks == entry.total_ticks;
@@ -144,6 +143,7 @@ impl GameWorld {
                 self.sleep_training(id, false);
                 continue;
             }
+
             let entry = entry.id;
             let mut rally = building.rally_point;
             let footprint = building.footprint;
@@ -306,8 +306,6 @@ impl GameWorld {
             let Ok(position) = position(tile) else {
                 continue;
             };
-            let researched = self.player_economy(player).map_or(0, |p| p.researched);
-            let kind = self.upgrade_unit_kind(player, kind, researched);
             self.economy.generals.commissioning_successor = kind == UnitKind::Captain
                 && self
                     .economy

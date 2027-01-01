@@ -84,6 +84,17 @@ pub struct ImportedResearch {
 }
 
 impl ImportedUnit {
+    pub(super) fn reach(&self, researched: u128) -> i64 {
+        let maximum = effects::value(
+            &self.stat_effects,
+            NativeUnitStat::Range,
+            researched,
+            i64::from(self.range_hundredths[1]),
+        )
+        .clamp(0, 6400);
+        if maximum == 0 { 100 } else { maximum }
+    }
+
     pub(crate) fn researched_combat(&self, researched: u128) -> UnitCombat {
         effects::project(self.combat, &self.stat_effects, researched)
     }
@@ -147,15 +158,8 @@ impl crate::GameWorld {
             self.imported_unit_with_research(player, stats.kind, researched())
         {
             let tile = i64::from(TILE);
-            let [minimum, maximum] = native.range_hundredths.map(i64::from);
-            let maximum = effects::value(
-                &native.stat_effects,
-                NativeUnitStat::Range,
-                researched,
-                maximum,
-            )
-            .clamp(0, 6400);
-            let maximum = if maximum == 0 { 100 } else { maximum };
+            let minimum = i64::from(native.range_hundredths[0]);
+            let maximum = native.reach(researched);
             return (minimum * tile / 100, maximum * tile / 100);
         }
         (

@@ -137,15 +137,21 @@ impl GameWorld {
                 .iter()
                 .filter_map(|other| self.economy.players.get(other))
                 .fold(0_u128, |mask, state| mask | state.researched);
-            let entries: Vec<(Tech, u8)> = (0..127_u8)
-                .filter(|code| union & (1_u128 << code) != 0)
+            // Only public codes are shared between seats. A neighbour may
+            // have completed the same native research in a different slot.
+            let mut candidates = union;
+            if union >> Tech::ALL.len() != 0 {
+                candidates |= self
+                    .research_rules(player)
+                    .imported_technologies()
+                    .fold(0, |mask, (tech, _)| mask | tech.bit());
+            }
+            let entries: Vec<_> = (0..Tech::CODE_COUNT as u8)
+                .filter(|code| candidates & (1_u128 << code) != 0)
                 .filter_map(Tech::from_code)
                 .filter_map(|tech| {
-                    let count = near
-                        .iter()
-                        .filter(|&&other| self.has_researched(other, tech))
-                        .count();
-                    (count > 0).then_some((tech, count as u8 * DIFFUSION_PERCENT_PER_NEIGHBOUR))
+                    let percent = self.research_diffusion_percent(player, tech);
+                    (percent > 0).then_some((tech, percent))
                 })
                 .collect();
             if !entries.is_empty() {
@@ -178,10 +184,24 @@ impl GameWorld {
     /// Percent off `tech` for a new research order by `player`. Reads the
     /// cache: `refresh_diffusion` must have run since the last event.
     pub fn research_diffusion_percent(&self, player: PlayerId, tech: Tech) -> u8 {
+        let native = if tech.is_imported() {
+            let Some(row) = self.research_rules(player).imported_research(tech) else {
+                return 0;
+            };
+            Some(row.native_id)
+        } else {
+            None
+        };
         let count = self
             .nearest_town_players(player)
             .iter()
-            .filter(|&&other| self.has_researched(other, tech))
+            .filter(|&&other| match native {
+                None => self.has_researched(other, tech),
+                Some(id) => self
+                    .research_rules(other)
+                    .imported_technologies()
+                    .any(|(slot, row)| row.native_id == id && self.has_researched(other, slot)),
+            })
             .count();
         (count as u8) * DIFFUSION_PERCENT_PER_NEIGHBOUR
     }
