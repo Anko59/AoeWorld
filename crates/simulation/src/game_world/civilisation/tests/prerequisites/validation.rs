@@ -3,6 +3,8 @@ use super::*;
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "promotion before destination age on unavailable advance",
+        "cyclic or overlong automatic chain",
         "promotion before destination age",
         "unreachable dependency cycle",
         "hidden rank with counted secondary site",
@@ -33,6 +35,27 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         let key = id(Tech::Loom);
         let row = civ.research.get_mut(&key).unwrap();
         match reason {
+            "promotion before destination age on unavailable advance" => {
+                civ.tree
+                    .iter_mut()
+                    .find(|n| n.kind == TreeKind::Tech && n.id == id(Tech::CastleAge))
+                    .unwrap()
+                    .available = false;
+            }
+            "cyclic or overlong automatic chain" => {
+                let mut marker = row.clone();
+                marker.locations.clear();
+                marker.commands.clear();
+                marker.cost = Default::default();
+                marker.required_count = 1;
+                marker.prerequisites = vec![key, 3101];
+                civ.research.insert(3100, marker.clone());
+                marker.prerequisites = vec![3100];
+                civ.research.insert(3101, marker);
+                let card = civ.research.get_mut(&id(Tech::TownWatch)).unwrap();
+                card.prerequisites = vec![3100];
+                card.required_count = 1;
+            }
             "promotion before destination age" => {
                 let mut rank = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
                 rank.locations.clear();

@@ -2,6 +2,16 @@ use super::imported::{row, unit};
 use super::*;
 use aoe_simulation::{UnitKind, civilisation::CivilisationRules};
 
+pub(super) fn advance(civ: &mut Civilisation, id: u16) {
+    let mut card = technology(id, "Advance");
+    card.age = Some((id - 100) as u8);
+    card.building = Some(109);
+    civ.tree.push(card);
+    let mut data = research(vec![]);
+    data.locations[0].building = 109;
+    civ.research.insert(id, data);
+}
+
 fn technology(id: u16, name: &str) -> CivilisationTreeNode {
     CivilisationTreeNode {
         id,
@@ -120,7 +130,11 @@ fn a_hidden_follow_on_upgrades_a_standard_line() {
         .push(unit(75, "Marsh guard", 2, Some(74), Some(1500)));
     civ.objects.insert(74, row(40));
     civ.objects.insert(75, row(50));
-    civ.research.insert(22, research(vec![]));
+    advance(&mut civ, 101);
+    let mut loom = research(vec![]);
+    loom.prerequisites = vec![101];
+    loom.required_count = 1;
+    civ.research.insert(22, loom);
     let mut automatic = research(vec![(3, 4, 75, -1, 0.0), (3, 74, 75, -1, 0.0)]);
     automatic.locations.clear();
     automatic.cost = Default::default();

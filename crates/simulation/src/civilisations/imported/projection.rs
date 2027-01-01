@@ -143,7 +143,7 @@ impl Projection {
                 } else {
                     Age::Dark
                 };
-                let need = gate(id, age, &rows, &cards, &mut budget, 0)
+                let need = gate(id, age, &rows, &cards, &mut budget, 0, &mut BTreeSet::new())
                     .map_err(|why| format!("civilisation {} research row {id}: {why}", civ.id))?;
                 needs.insert(id, need);
             }
@@ -182,8 +182,9 @@ fn gate(
     cards: &BTreeMap<u16, Tech>,
     budget: &mut usize,
     depth: usize,
+    path: &mut BTreeSet<u16>,
 ) -> Result<Option<ResearchPrerequisites>, &'static str> {
-    if depth > Tech::CODE_COUNT {
+    if depth > Tech::CODE_COUNT || !path.insert(id) {
         return Err("cyclic or overlong automatic chain");
     }
     *budget = budget
@@ -205,10 +206,14 @@ fn gate(
                 technologies: t.bit(),
                 required: 1,
             });
-        } else if let Some(child) = gate(key, age, rows, cards, budget, depth + 1)? {
-            groups.push(child);
         } else {
-            needed -= 1;
+            let child = gate(key, age, rows, cards, budget, depth + 1, path)?;
+            path.remove(&key);
+            if let Some(child) = child {
+                groups.push(child);
+            } else {
+                needed -= 1;
+            }
         }
     }
     if needed == 0 {

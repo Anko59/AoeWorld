@@ -158,14 +158,14 @@ impl CivilisationRules {
             .into_iter()
             .find(|t| t.advances_to() == Some(unit.age));
             if let Some(age) = advance
-                && self.tech_available(age)
-                && !self.necessarily_after(
-                    step.requirement,
-                    crate::civilisation::ResearchPrerequisites {
-                        technologies: age.bit(),
-                        required: 1,
-                    },
-                )
+                && (!self.tech_available(age)
+                    || !self.necessarily_after(
+                        step.requirement,
+                        crate::civilisation::ResearchPrerequisites {
+                            technologies: age.bit(),
+                            required: 1,
+                        },
+                    ))
             {
                 return Err(format!(
                     "civilisation {} unit row {}: promotion before destination age",
