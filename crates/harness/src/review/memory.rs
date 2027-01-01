@@ -31,12 +31,12 @@ pub(super) fn plan(memory: Option<&Memory>, head: &str) -> Result<Plan, String> 
         return Ok(Plan::Full);
     };
     match (memory.report.passed(), memory.head == head) {
+        (false, _) if memory.checks >= CHECKS => Err(format!(
+            "{CHECKS} checks of the fixes did not settle this change: split it into smaller branches"
+        )),
         (false, true) => Err(format!(
             "this change has open findings, commit the fixes first:\n{}",
             memory.report.markdown()
-        )),
-        (false, false) if memory.checks >= CHECKS => Err(format!(
-            "{CHECKS} checks of the fixes did not settle this change: split it into smaller branches"
         )),
         _ => Ok(Plan::Since(memory.head.clone())),
     }
@@ -85,6 +85,17 @@ impl Memory {
             .and_then(|()| fs::rename(path.with_extension("new"), &path))
             .map_err(|e| format!("{}: {e}", path.display()))
     }
+}
+
+/// One review of a branch at a time: held until the returned file is dropped.
+pub(super) fn hold(root: &Path, branch: &str) -> Result<fs::File, String> {
+    let path = path(root, branch)?.with_extension("lock");
+    let lock = || {
+        fs::create_dir_all(path.parent().unwrap_or(root))?;
+        let file = fs::File::create(&path)?;
+        file.lock().map(|()| file)
+    };
+    lock().map_err(|e: std::io::Error| format!("{}: {e}", path.display()))
 }
 
 fn path(root: &Path, branch: &str) -> Result<PathBuf, String> {

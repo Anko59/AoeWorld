@@ -63,7 +63,9 @@ fn a_branch_is_read_once_and_its_fixes_at_most_three_times() {
         assert_eq!(plan(Some(&memory), head), Ok(Plan::Since(since.into())));
         memory = Memory::next(Some(&memory), head, report(MAJOR, ""));
     }
-    assert!(plan(Some(&memory), "h4").unwrap_err().contains("split"));
+    for head in ["h3", "h4"] {
+        assert!(plan(Some(&memory), head).unwrap_err().contains("split"));
+    }
     let passed = judged(vec![], &[report("", "")]).0;
     memory = Memory::next(Some(&memory), "h4", passed);
     assert_eq!(plan(Some(&memory), "h5"), Ok(Plan::Since("h4".into())));

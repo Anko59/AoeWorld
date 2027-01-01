@@ -105,6 +105,7 @@ pub(crate) fn review(
     body: &str,
 ) -> Result<Report, String> {
     let head = subject.head.as_str();
+    let _held = memory::hold(root, &subject.branch)?;
     let previous = Memory::load(root, &subject.branch)?;
     let (scope, open) = match memory::plan(previous.as_ref(), head)? {
         Plan::Full => (format!("Review `git diff {base} {head}`."), Vec::new()),
