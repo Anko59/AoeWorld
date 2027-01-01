@@ -386,7 +386,8 @@ test("trainer tabs follow living owned captains across selections", async ({
     };
     const { aoeCaptain } = window as unknown as { aoeCaptain: Panel };
     const choose = document.getElementById("captain-trainer");
-    const select = (id: number) => aoeCaptain.update([id, ...Array(16).fill(0)]);
+    const select = (id: number) =>
+      aoeCaptain.update([id, ...Array(16).fill(0)]);
     const mode = () => document.getElementById("captain-panel")?.dataset.mode;
     select(11);
     choose?.click();
