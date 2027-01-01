@@ -347,3 +347,18 @@ fn ballistics_leads_a_moving_target_from_a_garrisoned_town_center() {
     }
     assert!(aim(true) > aim(false));
 }
+
+#[test]
+fn guard_tower_villagers_share_bow_research_but_not_tower_attack() {
+    let (mut world, tower) = shelter(BuildingKind::GuardTower);
+    enter(&mut world, tower, UnitKind::Villager);
+    assert_eq!(world.building_arrow_count(tower), 1);
+    for _ in 0..3 {
+        enter(&mut world, tower, UnitKind::Villager);
+    }
+    assert_eq!(world.building_arrow_count(tower), 3);
+    world.complete_research(PlayerId(0), crate::Tech::Fletching, &mut Vec::new());
+    assert_eq!(world.building_arrow_count(tower), 4);
+    world.complete_research(PlayerId(0), crate::Tech::Arrowslits, &mut Vec::new());
+    assert_eq!(world.building_arrow_count(tower), 3);
+}

@@ -66,11 +66,24 @@ impl GameWorld {
             return (base as usize + bonus as usize + archers).min(maximum as usize) as u8;
         }
         // All current eligible reload periods divide 600 centiseconds exactly.
+        // Villagers fire a five-point bow. Only the shared blacksmith
+        // upgrades apply to it, while the divisor uses the full tower attack.
+        let villager_power = std::cell::OnceCell::new();
         let power: u32 = b
             .garrison
             .iter()
             .map(|g| match g.unit.kind {
-                crate::UnitKind::Villager => 3 * u32::from(arrow.attack),
+                crate::UnitKind::Villager => *villager_power.get_or_init(|| {
+                    use crate::Tech;
+                    let bows = Tech::Fletching.bit() | Tech::BodkinArrow.bit() | Tech::Bracer.bit();
+                    let attack = crate::civilisation::native_stat_value(
+                        self.building_durability(b.player, b.kind),
+                        crate::civilisation::NativeUnitStat::Attack(3),
+                        researched & bows,
+                        500,
+                    );
+                    3 * (attack / 100).clamp(0, i64::from(u16::MAX)) as u32
+                }),
                 crate::UnitKind::Archer
                 | crate::UnitKind::Skirmisher
                 | crate::UnitKind::Crossbowman
