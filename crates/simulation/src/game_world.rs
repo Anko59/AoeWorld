@@ -110,6 +110,8 @@ pub struct GameUnit {
     pub planning: bool,
     pub facing: Facing,
     pub kind: UnitKind,
+    /// Original order for a line with competing rank replacements.
+    pub upgrade_origin: Option<UnitKind>,
     pub task: UnitTask,
     pub carried: Option<CarriedResource>,
     /// Derived from the sparse relic carrier index on restore.

@@ -353,6 +353,16 @@ fn competing_orders_keep_field_queue_and_new_units_on_the_same_rank() {
                 to: UnitKind::Skirmisher,
             },
         });
+        rules.add_triggered_upgrade(TriggeredUpgrade {
+            requirement: ResearchPrerequisites {
+                technologies: Tech::TownWatch.bit(),
+                required: 1,
+            },
+            upgrade: UnitUpgrade {
+                from: UnitKind::Militia,
+                to: UnitKind::Skirmisher,
+            },
+        });
         world.set_civilisation_rules(player, rules).unwrap();
         world
             .initialize_village(player, TileCoord::new(30, 30))
@@ -365,24 +375,52 @@ fn competing_orders_keep_field_queue_and_new_units_on_the_same_rank() {
                 true,
             )
             .unwrap();
-        let state = world.economy.players.get_mut(&player).unwrap();
-        state.age = Age::Imperial;
-        state.population_cap = 50;
-        state.stockpile.wood = 900;
-        state.stockpile.gold = 900;
-        let soldier = world.spawn_kind(player, from, position(42, 43)).unwrap();
-        world.issue_train(player, range, from).unwrap();
-        for tech in order {
+        let other_line = world
+            .spawn_kind(player, UnitKind::Militia, position(41, 40))
+            .unwrap();
+        for tech in [
+            Tech::FeudalAge,
+            Tech::CastleAge,
+            Tech::ImperialAge,
+            Tech::TownWatch,
+        ] {
             world.complete_research(player, tech, &mut Vec::new());
         }
+        let state = world.economy.players.get_mut(&player).unwrap();
+
+        state.stockpile.wood = 900;
+        state.stockpile.gold = 900;
+        state.stockpile.food = 900;
+        let unrelated = world
+            .spawn_kind(player, UnitKind::Skirmisher, position(44, 46))
+            .unwrap();
+        world
+            .issue_train(player, range, UnitKind::Skirmisher)
+            .unwrap();
+        let soldier = world.spawn_kind(player, from, position(42, 43)).unwrap();
+        world.issue_train(player, range, from).unwrap();
+        world.complete_research(player, order[0], &mut Vec::new());
+        let snapshot = world.snapshot([0; 32]).unwrap();
+        let mut world = GameWorld::new(world.config()).unwrap();
+        world
+            .restore_snapshot(&snapshot, [0; 32], &|| false)
+            .unwrap();
+        world.complete_research(player, order[1], &mut Vec::new());
+        assert_eq!(world.unit(other_line).unwrap().kind, UnitKind::Skirmisher);
         world.issue_train(player, range, from).unwrap();
         assert_eq!(world.unit(soldier).unwrap().kind, UnitKind::Crossbowman);
+        assert_eq!(world.unit(unrelated).unwrap().kind, UnitKind::Skirmisher);
         let building = world.building(range).unwrap();
-        assert_eq!(building.production_queue.len(), 2);
+        assert_eq!(building.production_queue.len(), 3);
+        assert_eq!(
+            building.production_queue[0].kind.unit(),
+            Some(UnitKind::Skirmisher)
+        );
         assert!(
             building
                 .production_queue
                 .iter()
+                .skip(1)
                 .all(|job| job.kind.unit() == Some(UnitKind::Crossbowman))
         );
     }

@@ -18,7 +18,10 @@ impl GameWorld {
         kind: UnitKind,
     ) -> Result<(), EconomyError> {
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        let ordered = kind;
         let kind = self.upgrade_unit_kind(player, kind, researched);
+        let origin =
+            (kind != ordered && self.research_rules(player).has_fork(ordered)).then_some(ordered);
         let building = self
             .economy
             .buildings
@@ -72,7 +75,7 @@ impl GameWorld {
         self.enqueue_production(
             center,
             player,
-            ProductionKind::Unit(kind),
+            ProductionKind::trained(origin, kind),
             total_ticks,
             training.cost,
         )?;
@@ -130,7 +133,7 @@ impl GameWorld {
             let Some(entry) = building.production_queue.front_mut() else {
                 continue;
             };
-            let ProductionKind::Unit(kind) = entry.kind else {
+            let Some(kind) = entry.kind.unit() else {
                 continue;
             };
             let completed = entry.progress_ticks == entry.total_ticks;
@@ -142,6 +145,7 @@ impl GameWorld {
                 self.sleep_training(id, false);
                 continue;
             }
+            let ordered = entry.kind.origin().unwrap_or(kind);
             let entry = entry.id;
             let mut rally = building.rally_point;
             let footprint = building.footprint;
@@ -305,7 +309,7 @@ impl GameWorld {
                 continue;
             };
             let researched = self.player_economy(player).map_or(0, |p| p.researched);
-            let kind = self.upgrade_unit_kind(player, kind, researched);
+            let kind = self.upgrade_unit_kind(player, ordered, researched);
             self.economy.generals.commissioning_successor = kind == UnitKind::Captain
                 && self
                     .economy
@@ -321,6 +325,10 @@ impl GameWorld {
             };
             self.economy.generals.commissioning_successor = false;
             if let Ok(unit) = spawned {
+                if ordered != kind && self.research_rules(player).has_fork(ordered) {
+                    let at = self.lookup[&unit];
+                    self.units[at].state.upgrade_origin = Some(ordered);
+                }
                 if kind == UnitKind::Captain {
                     self.bind_captain_castle(unit, id);
                 }

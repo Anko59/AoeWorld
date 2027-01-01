@@ -77,12 +77,34 @@ impl UnitKind {
         }
     }
 }
+impl CivilisationRules {
+    pub(crate) fn has_fork(&self, source: UnitKind) -> bool {
+        let mut targets = self
+            .replacements()
+            .filter(|step| step.upgrade.from == source)
+            .map(|step| step.upgrade.to);
+        targets
+            .next()
+            .is_some_and(|first| targets.any(|to| to != first))
+    }
+}
 impl GameWorld {
     pub(crate) fn upgrade_units(
         &mut self,
         player: PlayerId,
         from: UnitKind,
         to: UnitKind,
+        changed: &mut Vec<EntityId>,
+    ) {
+        self.replace_rank(player, from, to, None, changed);
+    }
+
+    fn replace_rank(
+        &mut self,
+        player: PlayerId,
+        from: UnitKind,
+        to: UnitKind,
+        branch: Option<UnitKind>,
         changed: &mut Vec<EntityId>,
     ) {
         if self
@@ -92,16 +114,21 @@ impl GameWorld {
             return;
         }
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
+        let remember = self.research_rules(player).has_fork(from).then_some(from);
+        let matches = |origin: Option<UnitKind>| branch.is_none() || branch == origin;
         let mut upgraded = 0;
         let maximum = self.unit_max_hit_points(player, to);
         let training = self.player_unit_training(player, to);
         let mut vision = Vec::new();
-        let touched = self.units.matching(player, |s| s.kind == from && s.hp > 0);
+        let touched = self.units.matching(player, |s| {
+            s.kind == from && s.hp > 0 && matches(s.upgrade_origin)
+        });
         for at in touched {
             if self.units[at].deserting {
                 continue;
             }
             let s = &mut self.units[at].state;
+            s.upgrade_origin = s.upgrade_origin.or(remember);
             s.kind = to;
             upgraded += 1 + self.ranks.count(s.id);
             crate::civilisation::set_unit_max_hp(s, maximum);
@@ -109,7 +136,8 @@ impl GameWorld {
             vision.push(s.id);
         }
         self.refresh_sheltered_units(player, |unit| {
-            if unit.kind == from {
+            if unit.kind == from && matches(unit.upgrade_origin) {
+                unit.upgrade_origin = unit.upgrade_origin.or(remember);
                 unit.kind = to;
                 crate::civilisation::set_unit_max_hp(unit, maximum);
                 upgraded += 1;
@@ -132,21 +160,25 @@ impl GameWorld {
             // The first item may be a Captain's prepaid recruit. The army
             // indexes its current kind for admission and ratio checks.
             if b.training_head()
-                .is_some_and(|head| head.kind.unit() == Some(from))
+                .is_some_and(|head| head.kind.unit() == Some(from) && matches(head.kind.origin()))
                 && let Some(captain) = self.economy.captains.recruits.get(&id)
                 && let Some(army) = self.economy.captains.armies.get_mut(captain)
             {
                 army.pending.insert(id, to);
             }
             for e in &mut b.production_queue {
-                if e.kind.unit() == Some(from) {
-                    e.kind = crate::ProductionKind::Unit(to);
-                    if let Some(training) = training {
-                        let seconds = crate::civilisation::Catalogue(profile)
-                            .unit(to)
-                            .filter(|entry| entry.sites.len() > 1)
-                            .and_then(|entry| entry.site(b.kind))
-                            .map_or(training.seconds, |site| site.seconds);
+                if e.kind.unit() == Some(from) && matches(e.kind.origin()) {
+                    // Preserve the prepaid order and its timing when the new
+                    // actor is made elsewhere. Delivery resolves the rank.
+                    let Some(site) = crate::civilisation::Catalogue(profile)
+                        .unit(to)
+                        .and_then(|row| row.site(b.kind))
+                    else {
+                        continue;
+                    };
+                    e.kind = crate::ProductionKind::trained(e.kind.origin().or(remember), to);
+                    if training.is_some() {
+                        let seconds = site.seconds;
                         let total = u64::from(seconds) * u64::from(self.config.tick_hz);
                         let total =
                             team.map_or(total, |team| team.training_ticks(to, b.kind, total));
@@ -198,7 +230,7 @@ impl GameWorld {
             // Another branch may already have converted the field and the
             // queue. Keep both in step with orders issued after this choice.
             if previous != from && previous != to {
-                self.upgrade_units(player, previous, to, changed);
+                self.replace_rank(player, previous, to, Some(from), changed);
             }
             if from != to {
                 self.upgrade_units(player, from, to, changed);

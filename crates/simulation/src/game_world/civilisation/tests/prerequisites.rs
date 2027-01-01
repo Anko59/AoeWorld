@@ -97,3 +97,125 @@ fn a_fee_assignment_can_restore_the_default_in_either_code_order() {
         }
     }
 }
+
+#[test]
+fn mutually_exclusive_choices_cannot_satisfy_two_required_cards() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let choices = [Tech::Loom, Tech::FishingLines, Tech::TownWatch].map(id);
+    for &source in &choices {
+        civ.research.get_mut(&source).unwrap().commands = choices
+            .iter()
+            .filter(|&&other| other != source)
+            .map(|&other| (102, -1, -1, -1, f32::from(other)))
+            .collect();
+    }
+    let row = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
+    row.prerequisites = choices.into();
+    row.required_count = 2;
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(!rules.tech_available(Tech::Gillnets));
+    assert!(!rules.tech_available(Tech::FishingLines));
+}
+
+#[test]
+fn a_hidden_two_part_rank_gates_direct_orders_and_field_replacements() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let mut hidden = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
+    hidden.locations.clear();
+    hidden.prerequisites = vec![id(Tech::Loom), id(Tech::TownWatch)];
+    hidden.required_count = 2;
+    civ.research.insert(3000, hidden);
+    civ.tree
+        .iter_mut()
+        .find(|row| row.name == "Crossbowman" && row.kind == TreeKind::Unit)
+        .unwrap()
+        .trigger_tech = Some(3000);
+    let player = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world
+        .set_civilisation_rules(player, civ.compiled(&Slots::default()).unwrap())
+        .unwrap();
+    world
+        .initialize_village(player, TileCoord::new(32, 32))
+        .unwrap();
+    let range = world
+        .insert_building(
+            player,
+            BuildingKind::ArcheryRange,
+            aoe_core::TileRect::from_xywh(50, 50, 3, 3),
+            true,
+        )
+        .unwrap();
+    let state = world.economy.players.get_mut(&player).unwrap();
+    state.age = Age::Castle;
+    state.stockpile.wood = 900;
+    state.stockpile.gold = 900;
+    let soldier = world
+        .spawn_kind(player, UnitKind::Archer, position(45, 42))
+        .unwrap();
+    for tech in [Tech::Loom, Tech::TownWatch] {
+        assert_eq!(world.unit(soldier).unwrap().kind, UnitKind::Archer);
+        assert_eq!(
+            world.issue_train(player, range, UnitKind::Crossbowman),
+            Err(EconomyError::TechRequirementMissing)
+        );
+        world.complete_research(player, tech, &mut Vec::new());
+    }
+    assert_eq!(world.unit(soldier).unwrap().kind, UnitKind::Crossbowman);
+    world
+        .issue_train(player, range, UnitKind::Crossbowman)
+        .unwrap();
+}
+
+#[test]
+fn a_prepaid_order_survives_a_change_of_producer() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    civ.objects.get_mut(&24).unwrap().locations[0].building = 82;
+    let player = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(
+        Catalogue(Some(&rules))
+            .unit(UnitKind::Crossbowman)
+            .unwrap()
+            .site(BuildingKind::ArcheryRange)
+            .is_none()
+    );
+    world.set_civilisation_rules(player, rules).unwrap();
+    world
+        .initialize_village(player, TileCoord::new(32, 32))
+        .unwrap();
+    let range = world
+        .insert_building(
+            player,
+            BuildingKind::ArcheryRange,
+            aoe_core::TileRect::from_xywh(50, 50, 3, 3),
+            true,
+        )
+        .unwrap();
+    world.complete_research(player, Tech::FeudalAge, &mut Vec::new());
+    world.complete_research(player, Tech::CastleAge, &mut Vec::new());
+    let state = world.economy.players.get_mut(&player).unwrap();
+    state.stockpile.wood = 900;
+    state.stockpile.gold = 900;
+    world.issue_train(player, range, UnitKind::Archer).unwrap();
+    let paid = world.building(range).unwrap().production_queue[0];
+    world.complete_research(player, Tech::Crossbowman, &mut Vec::new());
+    let snapshot = world.snapshot([0; 32]).unwrap();
+    let mut restored = GameWorld::new(world.config()).unwrap();
+    restored
+        .restore_snapshot(&snapshot, [0; 32], &|| false)
+        .unwrap();
+    assert_eq!(restored.building(range).unwrap().production_queue[0], paid);
+    for _ in 0..paid.total_ticks {
+        restored.advance();
+    }
+    assert!(
+        restored
+            .units()
+            .any(|u| u.player == player && u.kind == UnitKind::Crossbowman)
+    );
+}

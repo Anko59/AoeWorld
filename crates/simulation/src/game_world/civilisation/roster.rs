@@ -32,6 +32,7 @@ pub struct UnitBinding {
     pub native_id: u16,
     pub class: i16,
     pub age: Age,
+    pub counted: Option<super::ResearchPrerequisites>,
     pub required: Option<crate::Tech>,
     pub sites: Vec<TrainingSite>,
     pub buttons: Vec<(BuildingKind, u8)>,
@@ -226,10 +227,44 @@ impl CivilisationRules {
             return false;
         }
         let mandatory = self.mandatory_research(tech) | tech.bit();
-        self.roster
+        if self
+            .roster
             .exclusions
             .iter()
             .any(|(choice, rivals)| mandatory & choice.bit() != 0 && mandatory & rivals != 0)
+        {
+            return true;
+        }
+        let Some(need) = self.tech(tech).and_then(|row| row.requirement) else {
+            return false;
+        };
+        let blocked = self
+            .roster
+            .exclusions
+            .iter()
+            .filter(|(choice, _)| mandatory & choice.bit() != 0)
+            .fold(0, |mask, (_, rivals)| mask | rivals);
+        !self.compatible_choices(
+            need.technologies & !blocked & !self.unavailable_techs,
+            u32::from(need.required),
+        )
+    }
+
+    fn compatible_choices(&self, mut choices: u128, required: u32) -> bool {
+        if required == 0 {
+            return true;
+        }
+        while choices.count_ones() >= required {
+            let code = choices.trailing_zeros() as u8;
+            choices &= choices - 1;
+            if let Some(tech) = crate::Tech::from_code(code)
+                && self.tech_available(tech)
+                && self.compatible_choices(choices & !self.excludes(tech), required - 1)
+            {
+                return true;
+            }
+        }
+        false
     }
 
     pub fn excludes(&self, tech: crate::Tech) -> u128 {

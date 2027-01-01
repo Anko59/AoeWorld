@@ -60,6 +60,7 @@ impl CivilisationRules {
                 native_id: hero,
                 class: speciality.dat_class(),
                 age: stock.age,
+                counted: None,
                 required: stock.required,
                 sites: stock.sites.to_vec(),
                 buttons: Vec::new(),

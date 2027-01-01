@@ -164,6 +164,7 @@ pub(crate) fn keep_health_share(unit: &mut GameUnit, captain_hp: u16) {
 
 pub(crate) fn reset_conquered_unit(unit: &mut GameUnit, to: PlayerId) {
     unit.player = to;
+    unit.upgrade_origin = None;
     unit.previous_position = unit.position;
     unit.moving = false;
     unit.planning = false;

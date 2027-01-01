@@ -39,6 +39,7 @@ fn a_civilisations_research_and_the_standard_roster_are_named() {
             native_id: 9002,
             class: 0,
             age: Age::Castle,
+            counted: None,
             required: None,
             sites: vec![],
             buttons: vec![],

@@ -9,19 +9,35 @@ const SHIFT_CANCEL_BATCH_SIZE: usize = 5;
 pub enum ProductionKind {
     Unit(UnitKind),
     Technology(Tech),
+    Upgraded { origin: UnitKind, current: UnitKind },
 }
 
 impl ProductionKind {
+    pub(crate) fn origin(self) -> Option<UnitKind> {
+        if let Self::Upgraded { origin, .. } = self {
+            Some(origin)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn trained(origin: Option<UnitKind>, current: UnitKind) -> Self {
+        origin.map_or(Self::Unit(current), |origin| Self::Upgraded {
+            origin,
+            current,
+        })
+    }
+
     pub fn unit(self) -> Option<UnitKind> {
         match self {
-            Self::Unit(kind) => Some(kind),
+            Self::Unit(kind) | Self::Upgraded { current: kind, .. } => Some(kind),
             Self::Technology(_) => None,
         }
     }
 
     pub fn technology(self) -> Option<Tech> {
         match self {
-            Self::Unit(_) => None,
+            Self::Unit(_) | Self::Upgraded { .. } => None,
             Self::Technology(tech) => Some(tech),
         }
     }
@@ -95,7 +111,7 @@ impl GameWorld {
             return;
         };
         match building.production_queue.front().map(|entry| entry.kind) {
-            Some(ProductionKind::Unit(_)) => {
+            Some(ProductionKind::Unit(_) | ProductionKind::Upgraded { .. }) => {
                 self.economy.active_training.insert(id);
                 self.economy.queues.training.awake.insert(id);
                 self.economy.queues.register_training(id, building.player);
@@ -134,14 +150,14 @@ impl GameWorld {
             return Ok(());
         };
         let kind = site.production_queue[index].kind;
-        if batch && matches!(kind, ProductionKind::Unit(_)) {
+        if batch && kind.unit().is_some() {
             let mut matches = site
                 .production_queue
                 .iter()
                 .enumerate()
                 .skip(1)
                 .rev()
-                .filter(|(_, entry)| entry.kind == kind)
+                .filter(|(_, entry)| entry.kind.unit() == kind.unit())
                 .map(|(index, _)| index);
             let matching: [_; SHIFT_CANCEL_BATCH_SIZE] = std::array::from_fn(|_| matches.next());
             for index in matching.into_iter().flatten() {
@@ -179,7 +195,9 @@ impl GameWorld {
 
     pub(crate) fn reserve_production(&mut self, player: PlayerId, kind: ProductionKind) {
         match kind {
-            ProductionKind::Unit(_) => *self.economy.queued_units.entry(player).or_default() += 1,
+            ProductionKind::Unit(_) | ProductionKind::Upgraded { .. } => {
+                *self.economy.queued_units.entry(player).or_default() += 1
+            }
             ProductionKind::Technology(tech) => {
                 self.economy
                     .queued_technologies
@@ -229,6 +247,11 @@ pub(in crate::game_world) fn hash_production(
     hash.update(&[building.production_queue.len() as u8]);
     for entry in &building.production_queue {
         match entry.kind {
+            ProductionKind::Upgraded { origin, current } => {
+                hash.update(&[2]);
+                hash.update(&(origin as u16).to_le_bytes());
+                hash.update(&(current as u16).to_le_bytes());
+            }
             ProductionKind::Unit(kind) => {
                 hash.update(&[0]);
                 hash.update(&(kind as u16).to_le_bytes());

@@ -114,6 +114,7 @@ fn a_civilisations_unit_is_found_by_its_real_name() {
             native_id: 9002,
             class: 0,
             age: aoe_simulation::Age::Castle,
+            counted: None,
             required: None,
             sites: vec![],
             buttons: vec![],

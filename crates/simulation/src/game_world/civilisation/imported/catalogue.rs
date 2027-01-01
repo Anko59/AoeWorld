@@ -130,7 +130,9 @@ impl<'a> Catalogue<'a> {
                 sites,
             )
         };
-        let mut counted = row.and_then(|data| data.counted_prerequisites);
+        let mut counted = binding
+            .and_then(|data| data.counted)
+            .or_else(|| row.and_then(|data| data.counted_prerequisites));
         let mut required = required;
         if let (Some(rules), Some(first), None) = (self.0, required, counted) {
             let technologies = rules

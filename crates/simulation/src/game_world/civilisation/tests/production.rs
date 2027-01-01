@@ -418,6 +418,7 @@ fn supplied_lines_replace_default_ranks_even_when_empty() {
             native_id: 9001,
             class: 0,
             age: Age::Feudal,
+            counted: None,
             required: None,
             sites: vec![],
             buttons: vec![],

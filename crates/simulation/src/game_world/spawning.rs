@@ -161,6 +161,7 @@ impl GameWorld {
             planning: false,
             facing: Facing::South,
             kind,
+            upgrade_origin: None,
             task: UnitTask::Idle,
             carried: None,
             holds_relic: false,

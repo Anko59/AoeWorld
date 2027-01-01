@@ -114,6 +114,11 @@ impl Civilisation {
                     age: node.age.map_or(entry.age, |_| age(node)),
                     // A shared command code can represent a rank reached
                     // through a different research card in another era.
+                    counted: node
+                        .trigger_tech
+                        .filter(|&id| technology(id).is_none())
+                        .and_then(|id| prerequisites(self.research.get(&id)?, &technology))
+                        .filter(|need| need.technologies.count_ones() > 1),
                     required: node
                         .trigger_tech
                         .and_then(|id| {
