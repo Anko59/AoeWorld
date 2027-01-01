@@ -1,7 +1,10 @@
 """When a descendant is still of its founder's family, and when it founds its own."""
+from types import SimpleNamespace
+
+import pytest
 from test_league import card, root  # noqa: F401 (a fixture)
 
-from league import games, league, store
+from league import games, league, service, store
 from league.authors import lineage
 
 
@@ -64,3 +67,16 @@ def test_the_league_gives_older_ais_their_founders_once(root):  # noqa: F811
     cards = league.League().cards
     assert [cards[n]["roots"] for n in ("old", "near", "far")] == [["old"], ["old"], ["far"]]
     assert store.candidates()["far"]["family"] == "far"
+
+
+@pytest.mark.parametrize("code, state", [("let a = 1; // the same", "duplicate"), ("let a = people();", "trial")])
+def test_only_the_same_program_is_a_duplicate_not_the_same_orders_without_civilisations(tmp_path, monkeypatch, code, state):
+    monkeypatch.setattr(store, "CANDIDATES", tmp_path)
+    for name, text in (("old", "let a = 1;"), ("new", code)):
+        (tmp_path / name / "src").mkdir(parents=True)
+        (tmp_path / name / "src" / "ai.rs").write_text(text)
+    cards = {name: {"id": name, "name": name, "orders_hash": "same"} for name in ("old", "new")}
+    said = []
+    judge = SimpleNamespace(league=SimpleNamespace(cards=cards, set=lambda _, state, why: said.append(state)))
+    service.Service.compare_orders(judge, cards["new"], "same", None)
+    assert said == [state]

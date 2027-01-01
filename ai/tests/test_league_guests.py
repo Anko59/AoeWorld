@@ -62,6 +62,21 @@ def test_only_named_people_and_new_commits_are_looked_at(monkeypatch):
     assert asked == ["pulls?state=open&per_page=100", "git/trees/1?recursive=1"], "nothing of a stranger is fetched"
 
 
+def test_a_guest_is_answered_once_when_it_is_known_how_his_ai_does(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "ROOT", tmp_path)
+    monkeypatch.setattr(store, "CANDIDATES", tmp_path / "candidates")
+    store.write(tmp_path / "guests.json", ["ann"])
+    league, told = Fake(), []
+    new = {"id": "g", "name": "Lance", "author": {"by": "ann"}, "pull": 4, "commit": "1", "created": "2026-01-01", "state": "trial", "why": "in its trial duels"}
+    league.cards["g"] = new
+    service = type("S", (), {"league": league, "beside": lambda self, work, then: then(work[0]())})()
+    monkeypatch.setattr(guests, "get", lambda path, body=None: told.append((path, body)) if body else [])
+    for state in ("trial", "failed", "failed"):
+        new["state"], service.asked = state, 0
+        guests.look(service)
+    assert [path for path, _ in told] == ["issues/4/comments"] and "does not take part: in its trial duels" in told[0][1]["body"]
+
+
 def test_a_guest_has_six_ais_a_day(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "ROOT", tmp_path)
     store.write(tmp_path / "guests.json", ["ann", "bob"])

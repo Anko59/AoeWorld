@@ -90,7 +90,7 @@ benchmark-stages: job-bootstrap
 # offline and play in the isolated container, with no credential environment.
 .PHONY: benchmark-tournament
 benchmark-tournament: job-bootstrap
-	@$(DOCKER_RUN) cargo build --release --locked -p aoe-harness
+	@$(DOCKER_RUN) cargo build --release --locked -p aoe-harness --jobs 1
 	@$(RESOURCE_RUN) docker run --network none $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) target/release/aoe-harness benchmark-stages $(BENCHMARK_STAGES_ARGS)
 
 # A save of a real game as a stage list (docs/scale/benchmark-stages.md). BENCHMARK_STAGE_FROM_SAVE_ARGS:

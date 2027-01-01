@@ -5,7 +5,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from league import games, guests, pick, store
+from league import games, pick, store
 from league.guest.lending import intake, plan, worker
 
 
@@ -420,44 +420,3 @@ def test_collect_only_this_games_observation(home, monkeypatch):
     assert not (home / "observations").exists()
     ranked.collect(home, "one", "abc")
     assert store.read(home / "observations/one.json") == sample
-
-
-def test_a_guest_is_answered_once_when_it_is_known_how_his_ai_does(tmp_path, monkeypatch):
-    told = answered(tmp_path, monkeypatch, ["1", "1"], ("trial", "paused", "failed", "failed", "failed"))
-    assert [path for path, _ in told] == ["issues/4/comments", "issues/4/comments", "pulls/4"], "a paused one stays open, a finished one closes"
-    assert "does not take part: in its trial duels" in told[1][1]["body"] and told[2][1] == {"state": "closed"}
-
-
-@pytest.mark.parametrize("heads, states", [(["2"], []), (["1", "2", "2"], ["closed", "open"]), (["1", "2", None, "2", "2"], ["closed", "open", "open"]), ([], [])])
-def test_a_newer_ai_in_the_request_keeps_it_open_and_a_lost_one_stops_nobody(tmp_path, monkeypatch, heads, states):
-    looked = []
-    monkeypatch.setattr(guests, "fetch", lambda *_: looked.append(1) or [])
-    told = answered(tmp_path, monkeypatch, heads, ("failed", "failed", "failed"))
-    assert [body["state"] for path, body in told if path == "pulls/4"] == states and len(looked) == 3
-
-
-def answered(tmp_path, monkeypatch, heads, states):
-    """What is sent to GitHub while the AI of pull request 4 goes through these states."""
-    monkeypatch.setattr(store, "ROOT", tmp_path)
-    monkeypatch.setattr(store, "CANDIDATES", tmp_path / "candidates")
-    store.write(tmp_path / "guests.json", ["ann"])
-    league, told, now = SimpleNamespace(cards={}), [], ["open"]
-    new = {"id": "g", "name": "Lance", "author": {"by": "ann"}, "pull": 4, "commit": "1", "created": "2026-01-01", "state": "trial", "why": "in its trial duels"}
-    league.cards["g"] = new
-    service = type("S", (), {"league": league, "beside": lambda self, work, then: then(work[0]())})()
-
-    def get(path, body=None, method="POST"):
-        if body:
-            told.append((path, body))
-        if path != "pulls/4":
-            return []
-        now[0] = (body or {}).get("state", now[0]) if heads and heads[0] else now[0]
-        if not heads or not (head := heads.pop(0)):
-            raise RuntimeError("HTTP 502")
-        return {"head": {"sha": head}, "state": now[0]}
-
-    monkeypatch.setattr(guests, "get", get)
-    for state in states:
-        new["state"], service.asked = state, 0
-        guests.look(service)
-    return told

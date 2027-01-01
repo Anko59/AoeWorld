@@ -7,7 +7,6 @@ import json
 import re
 import shutil
 import subprocess
-import sys
 import time
 
 from . import build, store
@@ -25,8 +24,8 @@ SOURCE = re.compile(r"ai(\.rs|(/[A-Za-z0-9_]+)+\.rs)")
 MOST = 1900  # letters of an answer
 
 
-def get(path, body=None, method="POST"):
-    command = ["gh", "api", f"repos/{REPOSITORY}/{path}", *(["--method", method, "--input", "-"] if body else [])]
+def get(path, body=None):
+    command = ["gh", "api", f"repos/{REPOSITORY}/{path}", *(["--method", "POST", "--input", "-"] if body else [])]
     done = subprocess.run(command, input=json.dumps(body) if body else None, capture_output=True, text=True, timeout=60)
     if done.returncode:
         raise RuntimeError(done.stderr.strip()[-300:])
@@ -83,27 +82,8 @@ def look(service):
     left = {login: A_DAY - today.count(login) for login in allowed}
     known = {c.get("commit") for c in cards}
     news = [(c, answer(c)) for c in cards if c.get("pull") and c["state"] not in ("new", "building", "trial") and c.get("answered") != c["state"]]
-    # A paused AI is tried again, so its pull request stays open. All others are finished with the answer.
-    finished = [c for c in cards if c.get("pull") and c["state"] in ("active", "failed", "duplicate", "dropped") and not c.get("closed")]
-
-    def close(card):
-        """A newer commit in the same request is another AI, whose own answer closes it."""
-        path = f"pulls/{card['pull']}"
-        pull = get(path)
-        if pull["head"]["sha"] == card["commit"]:
-            pull = get(path, {"state": "closed"}, "PATCH")
-        if pull["head"]["sha"] != card["commit"] and pull["state"] == "closed":
-            get(path, {"state": "open"}, "PATCH")  # it came during the closing, now or at an attempt before
-        card["closed"] = True
-        store.save(card)
 
     def work():
-        for card in finished:
-            try:
-                if card.get("answered") == card["state"]:
-                    close(card)
-            except (RuntimeError, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
-                print(f"Pull request {card['pull']} stays open for now: {error}", file=sys.stderr)
         try:
             for card, words in news:
                 get(f"issues/{card['pull']}/comments", {"body": words})
