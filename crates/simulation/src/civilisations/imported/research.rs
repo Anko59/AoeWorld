@@ -138,7 +138,7 @@ pub(super) fn compile_rows(
                 .ok_or_else(|| format!("invalid research time for DAT technology {id}"))?,
             requirement: prerequisites(&projected, technology),
         };
-        if !baseline.is_automatic() {
+        if location.is_some_and(|loc| loc.can_research()) || !baseline.is_automatic() {
             baseline.seconds = baseline.seconds.max(1);
         }
         let site = location

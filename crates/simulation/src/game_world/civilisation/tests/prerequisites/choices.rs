@@ -289,3 +289,20 @@ fn off_tree_research_counts_and_only_an_explicit_tree_card_can_override_an_orpha
             .contains("mixes automatic")
     );
 }
+
+#[test]
+fn a_free_instant_button_waits_for_an_order_but_a_marker_does_not() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    for button in [1, 0] {
+        let row = civ.research.get_mut(&id(Tech::Loom)).unwrap();
+        row.cost = Default::default();
+        row.locations[0].seconds = 0;
+        row.locations[0].button = button;
+        let rules = civ.compiled(&Slots::default()).unwrap();
+        let card = rules.tech(Tech::Loom).unwrap();
+        assert_eq!(card.is_automatic(), button == 0);
+        assert_eq!(card.seconds, u32::from(button));
+        assert!(rules.tech_available(Tech::Loom));
+    }
+}
