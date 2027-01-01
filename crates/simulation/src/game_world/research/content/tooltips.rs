@@ -26,8 +26,8 @@ pub(crate) fn tooltip(rule: &TechRules, rules: &crate::civilisation::Civilisatio
             _ => "",
         };
         parts.push(format!(
-                "Advance to the {age:?} Age, unlock its buildings, units and research, and upgrade building durability and sight{farms}"
-            ));
+            "Advance to the {age:?} Age and unlock its buildings, units and research{farms}"
+        ));
     }
     if let VillagerEconomy {
         rates,

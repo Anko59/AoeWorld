@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 mod captain;
 mod lines;
 mod names;
+mod prerequisites;
 pub use names::KindNames;
 mod timing;
 pub use timing::UnitTiming;
@@ -220,55 +221,6 @@ impl CivilisationRules {
             *self.roster.exclusions.entry(a).or_default() |= b.bit();
             *self.roster.exclusions.entry(b).or_default() |= a.bit();
         }
-    }
-
-    pub(crate) fn conflicting_prerequisites(&self, tech: crate::Tech) -> bool {
-        let requirement = self.tech(tech).and_then(|row| row.requirement);
-        if self.roster.exclusions.is_empty() {
-            return requirement.is_some_and(|need| {
-                (need.technologies & !self.unavailable_techs).count_ones()
-                    < u32::from(need.required)
-            });
-        }
-        let mandatory = self.mandatory_research(tech) | tech.bit();
-        if self
-            .roster
-            .exclusions
-            .iter()
-            .any(|(choice, rivals)| mandatory & choice.bit() != 0 && mandatory & rivals != 0)
-        {
-            return true;
-        }
-        let Some(need) = requirement else {
-            return false;
-        };
-        let blocked = self
-            .roster
-            .exclusions
-            .iter()
-            .filter(|(choice, _)| mandatory & choice.bit() != 0)
-            .fold(0, |mask, (_, rivals)| mask | rivals);
-        !self.compatible_choices(
-            need.technologies & !blocked & !self.unavailable_techs,
-            u32::from(need.required),
-        )
-    }
-
-    fn compatible_choices(&self, mut choices: u128, required: u32) -> bool {
-        if required == 0 {
-            return true;
-        }
-        while choices.count_ones() >= required {
-            let code = choices.trailing_zeros() as u8;
-            choices &= choices - 1;
-            if let Some(tech) = crate::Tech::from_code(code)
-                && self.tech_available(tech)
-                && self.compatible_choices(choices & !self.excludes(tech), required - 1)
-            {
-                return true;
-            }
-        }
-        false
     }
 
     pub fn excludes(&self, tech: crate::Tech) -> u128 {

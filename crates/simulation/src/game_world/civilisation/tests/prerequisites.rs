@@ -297,3 +297,70 @@ fn an_already_researched_fork_survives_a_later_link_and_reload() {
         );
     }
 }
+
+#[test]
+fn an_impossible_hidden_promotion_does_not_sell_its_prerequisites() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let mut hidden = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
+    hidden.locations.clear();
+    hidden.prerequisites = vec![id(Tech::FishingLines), id(Tech::Loom)];
+    hidden.required_count = 2;
+    civ.research.insert(3000, hidden);
+    civ.tree
+        .iter_mut()
+        .find(|row| row.kind == TreeKind::Unit && row.id == 24)
+        .unwrap()
+        .trigger_tech = Some(3000);
+    civ.research.remove(&id(Tech::Gillnets));
+    civ.research
+        .get_mut(&id(Tech::FishingLines))
+        .unwrap()
+        .commands = vec![(102, -1, -1, -1, f32::from(id(Tech::Loom)))];
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(!rules.tech_available(Tech::FishingLines));
+}
+
+#[test]
+fn counted_choices_must_be_compatible_through_their_predecessors() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let choices = [Tech::FishingLines, Tech::TownWatch];
+    for (choice, prior) in choices.into_iter().zip([Tech::Loom, Tech::DoubleBitAxe]) {
+        let row = civ.research.get_mut(&id(choice)).unwrap();
+        row.commands.clear();
+        row.prerequisites = vec![id(prior)];
+        row.required_count = 1;
+    }
+    civ.research
+        .get_mut(&id(Tech::Loom))
+        .unwrap()
+        .commands
+        .push((102, -1, -1, -1, f32::from(id(Tech::DoubleBitAxe))));
+    civ.research.remove(&id(Tech::Coinage));
+    let row = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
+    row.prerequisites = vec![id(choices[0]), id(choices[1]), id(Tech::Coinage)];
+    row.required_count = 2;
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(!rules.tech_available(Tech::Gillnets));
+    assert!(!rules.tech_available(Tech::FishingLines));
+}
+
+#[test]
+fn age_card_does_not_promise_absent_site_changes() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    civ.research
+        .get_mut(&id(Tech::FeudalAge))
+        .unwrap()
+        .commands
+        .clear();
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let text = rules.research_effect(Tech::FeudalAge);
+    assert!(
+        text.split(" · ")
+            .any(|part| part
+                == "Advance to the Feudal Age and unlock its buildings, units and research"),
+        "{text}"
+    );
+}

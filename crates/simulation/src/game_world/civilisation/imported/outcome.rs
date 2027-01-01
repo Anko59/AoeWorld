@@ -77,11 +77,11 @@ impl CivilisationRules {
         if tech.advances_to().is_some()
             || self.changes_economy(tech, before)
             || self.replacements().any(|step| {
-                step.requirement.technologies & mask != 0
-                    && !step.requirement.met(before)
-                    && (!step.requirement.met(after)
-                        || self.upgrade_unit(step.upgrade.from, before)
-                            != self.upgrade_unit(step.upgrade.from, after))
+                self.contributes(tech, step.requirement, before, |complete| {
+                    let source = step.upgrade.from;
+                    self.upgrade_unit(source, complete & !mask)
+                        != self.upgrade_unit(source, complete)
+                })
             })
             || self.building_upgrades().iter().any(|step| {
                 step.tech == tech
@@ -97,7 +97,9 @@ impl CivilisationRules {
                         && self
                             .tech(other)
                             .and_then(|row| row.requirement)
-                            .is_some_and(|need| need.technologies & mask != 0 && !need.met(before))
+                            .is_some_and(|need| {
+                                self.contributes(tech, need, before | other.bit(), |_| true)
+                            })
                 })
             || self.changes_available_queue(tech, before)
         {
@@ -113,7 +115,7 @@ impl CivilisationRules {
                     || unit.sites.iter().any(|site| site.required == Some(tech))
                     || unit
                         .counted
-                        .is_some_and(|need| need.technologies & mask != 0 && !need.met(before)))
+                        .is_some_and(|need| self.contributes(tech, need, before, |_| true)))
                 || unit.combat.training.is_some_and(|training| {
                     price(PriceTarget::Unit(unit.kind), training.cost.into())
                 })
