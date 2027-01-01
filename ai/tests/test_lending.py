@@ -309,7 +309,7 @@ def test_a_proven_engine_counts_the_next_waves_without_a_replay(home, monkeypatc
 
 def test_every_ai_without_a_ranked_game_here_is_in_a_replay(home):
     seats = {"1": ["old", "new"], "2": ["old", "newer"], "3": ["old"], "4": ["old", "new"]}
-    batch = intake.Batch("GitHub", plan.identity(), {n: (dict(seats=s), None, {}) for n, s in seats.items()}, {}, 0)
+    batch = intake.Batch("GitHub", plan.identity(), {n: (dict(seats=s, stage="ffa20"), None, {}) for n, s in seats.items()}, {}, 0)
     games_here = [dict(stage="ffa20", seats=["old"]), dict(stage="ffa20", seats=["new"], remote=True), dict(stage="ffa8", seats=["newer"])]
     new = batch.unmeasured(games_here)
     assert new == {"new", "newer"}
@@ -321,6 +321,9 @@ def test_every_ai_without_a_ranked_game_here_is_in_a_replay(home):
     assert tried == {"1", "2", "4"}, "another game is tried when one cannot be replayed"
     batch.here = {"1", "2"}
     assert not batch.unmeasured(games_here)
+    batch.here, batch.checks = set(), {"3"}
+    service = SimpleNamespace(checking=batch, league=SimpleNamespace(games=games_here), start=lambda *_: None)
+    assert intake.start(service, [], True) and len(batch.checks) == 2, "also in the first group of an engine"
 
 
 @pytest.mark.parametrize("conclusion", ["success", "failure"])

@@ -280,10 +280,10 @@ def start(service, running, big):
     if not batch.valid():
         service.checking = None
         return False
-    new = batch.unmeasured(service.league.games) if batch.lane is not None and hosted.proven() else None
+    new = batch.unmeasured(service.league.games) if batch.lane is not None else None
     if new:
         batch.cover(new)
-    elif new is not None:
+    elif new is not None and hosted.proven():
         # One replay per engine shows that both machines agree, later groups count at once.
         name = next(iter(batch.returned)).split("-")[1]
         batch.accept(service, name)
