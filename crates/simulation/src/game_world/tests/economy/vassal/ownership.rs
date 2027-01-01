@@ -244,6 +244,15 @@ fn a_full_castle_leaves_the_next_recruit_at_the_flag_until_a_place_opens() {
 
 #[test]
 fn a_distant_guard_keeps_his_route_to_the_accessible_castle_entrance() {
+    distant_guards(1);
+}
+
+#[test]
+fn simultaneous_guards_keep_their_spacing_slots_on_the_accessible_side() {
+    distant_guards(8);
+}
+
+fn distant_guards(count: i32) {
     let (mut w, vassal, castle) = setup();
     let owner = PlayerId(0);
     w.set_human_seats(&[owner]);
@@ -258,25 +267,45 @@ fn a_distant_guard_keeps_his_route_to_the_accessible_castle_entrance() {
         )
         .unwrap();
     }
-    let barracks = w
-        .insert_building(
+    for i in 0..count {
+        w.insert_building(
             owner,
-            BuildingKind::Barracks,
-            TileRect::from_xywh(91, 12, 3, 3),
+            BuildingKind::House,
+            TileRect::from_xywh(10 + 3 * i, 10, 2, 2),
             true,
         )
         .unwrap();
-    w.issue_set_rally(owner, barracks, crate::RallyTarget::Building(castle))
-        .unwrap();
-    w.issue_train(owner, barracks, UnitKind::Militia).unwrap();
+        // All the men aim for the same north-east corner.
+        let barracks = w
+            .insert_building(
+                owner,
+                BuildingKind::Barracks,
+                TileRect::from_xywh(101 + 5 * i, 12, 3, 3),
+                true,
+            )
+            .unwrap();
+        w.issue_set_rally(owner, barracks, crate::RallyTarget::Building(castle))
+            .unwrap();
+        w.issue_train(owner, barracks, UnitKind::Militia).unwrap();
+    }
     advance(&mut w, 2500);
-    let guard = w.units().find(|u| u.kind == UnitKind::Militia).unwrap();
-    assert_eq!(w.vassal_controller(guard.id), Some(vassal));
-    assert!(
-        crate::game_world::economy::placement::adjacent(
-            w.building(castle).unwrap().footprint,
-            guard.position.tile_floor()
-        ),
-        "{guard:?}"
-    );
+    let guards: Vec<_> = w.units().filter(|u| u.kind == UnitKind::Militia).collect();
+    assert_eq!(guards.len(), count as usize);
+    for guard in guards {
+        assert_eq!(w.vassal_controller(guard.id), Some(vassal));
+        let tile = guard.position.tile_floor();
+        if count == 1 {
+            assert!(
+                crate::game_world::economy::placement::adjacent(
+                    w.building(castle).unwrap().footprint,
+                    tile
+                ),
+                "{guard:?}"
+            );
+        }
+        assert!(
+            (86..=98).contains(&tile.x) && (85..94).contains(&tile.y),
+            "{guard:?}"
+        );
+    }
 }

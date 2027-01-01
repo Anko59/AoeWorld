@@ -206,6 +206,8 @@ impl GameWorld {
             let wanted = (goal.is_none() && flag.is_none() && approaches.is_none())
                 .then(|| self.wanted_beyond_exits(player, kind, footprint, destination))
                 .flatten();
+            let covered = flag.filter(|&at| self.army_tile(kind, at, 0).is_none());
+            let mut free_exits = Vec::new();
             let mut elsewhere = None;
             let spawn = seat_tile.or_else(|| {
                 let found = exits.into_iter().find(|tile| {
@@ -242,23 +244,11 @@ impl GameWorld {
                     if !free {
                         return false;
                     }
-                    let leads = if let Some(at) = flag {
-                        // A free flag is exact. Only look beside it when the
-                        // tile itself became blocked after the order.
-                        if self.army_tile(kind, at, 0).is_some() {
-                            self.army_can_walk(player, kind, *tile, at)
-                        } else {
-                            let beside = (1..256)
-                                .filter_map(|n| self.army_tile(kind, at, n))
-                                .find(|&to| self.army_can_walk(player, kind, *tile, to));
-                            if let Some(point) = &mut rally
-                                && let Some(to) = beside.and_then(|t| position(t).ok())
-                            {
-                                point.position = to;
-                                point.target = rally::RallyTarget::Ground(to);
-                            }
-                            beside.is_some()
-                        }
+                    let leads = if covered.is_some() {
+                        free_exits.push(*tile);
+                        false
+                    } else if let Some(at) = flag {
+                        self.army_can_walk(player, kind, *tile, at)
                     } else if let Some(tiles) = &approaches {
                         tiles.iter().any(|&to| {
                             !self.economy.blocked_tiles.contains(&to)
@@ -275,6 +265,28 @@ impl GameWorld {
                     }
                     leads
                 });
+                if let Some(at) = covered
+                    && !free_exits.is_empty()
+                {
+                    // Compare landings before exits. The first free exit
+                    // might only reach the far side of a nearby wall.
+                    let mut nearby: Vec<_> = (1..256)
+                        .filter_map(|n| self.army_tile(kind, at, n))
+                        .collect();
+                    nearby.sort_by_key(|&to| distance_squared(at, to));
+                    for to in nearby {
+                        if let Some(&exit) = free_exits
+                            .iter()
+                            .find(|&&exit| self.army_can_walk(player, kind, exit, to))
+                        {
+                            if let Some(point) = &mut rally {
+                                point.position = position(to).ok()?;
+                                point.target = rally::RallyTarget::Ground(point.position);
+                            }
+                            return Some(exit);
+                        }
+                    }
+                }
                 if wait { found } else { found.or(elsewhere) }
             });
             #[cfg(test)]

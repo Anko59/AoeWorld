@@ -336,3 +336,23 @@ fn a_house_covering_the_flag_still_gets_its_guard() {
     assert!((59..=62).contains(&tile.x) && (49..=52).contains(&tile.y));
     assert!(w.building_at(tile).is_none());
 }
+
+#[test]
+fn a_covered_flag_uses_the_closest_landing_across_all_free_exits() {
+    let mut w = village();
+    w.set_human_seats(&[PLAYER]);
+    yard(&mut w, 49, 3);
+    let b = put(&mut w, BuildingKind::Barracks, 49, 49, 3);
+    w.issue_set_rally(PLAYER, b, crate::RallyTarget::Ground(at(49, 44)))
+        .unwrap();
+    w.issue_train(PLAYER, b, UnitKind::Militia).unwrap();
+    put(&mut w, BuildingKind::House, 48, 44, 2);
+    // The north-east exit is closest, but the wall separates it from
+    // the tile directly north of the flag. Leave the south-west exit free.
+    for (x, y) in (48..52).map(|y| (48, y)).chain([(49, 48)]) {
+        w.spawn_villager(PLAYER, at(x, y)).unwrap();
+    }
+    advance(&mut w, 1500);
+    let man = w.units().find(|u| u.kind == UnitKind::Militia).unwrap();
+    assert_eq!(man.position.tile_floor(), TileCoord::new(49, 43));
+}
