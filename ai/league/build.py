@@ -59,6 +59,12 @@ def digest(directory):
     return total.hexdigest()
 
 
+def same(one, other):
+    """The recorded games hold two realms without civilisations: AIs that differ in diplomacy or in how they play their
+    people give the same orders on them. So equal orders alone make no duplicate, the program has to be the same too."""
+    return digest(store.CANDIDATES / one["id"] / "src") == digest(store.CANDIDATES / other["id"] / "src")
+
+
 def problems(directory):
     files = sources(directory)
     if not files or files[0].name != "ai.rs":

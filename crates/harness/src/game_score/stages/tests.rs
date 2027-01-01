@@ -256,6 +256,10 @@ fn every_night_gets_a_new_draw_and_only_the_completed_score_sheet_leaves_the_leg
     assert!(plan.contains("github.run_id") && plan.contains("steps.ais.outputs.commit"));
     let leg = fs::read_to_string(root().join(".github/workflows/benchmark-leg.yml")).unwrap();
     let (fetch, play) = leg.split_once("run: make benchmark-tournament").unwrap();
+    // Two release crates side by side went over the 4 GiB of a job on 31 December 2026.
+    let goals = fs::read_to_string(root().join("make/geodata.mk")).unwrap();
+    let goal = goals.split_once("\nbenchmark-tournament:").unwrap().1;
+    assert!(goal.contains("cargo build --release --locked -p aoe-harness --jobs 1\n"));
     assert_eq!(fetch.matches("persist-credentials: false").count(), 2);
     assert_eq!(fetch.matches("GH_TOKEN").count(), 1);
     // The key of the catalogue is in one step, which only downloads, before any AI source.

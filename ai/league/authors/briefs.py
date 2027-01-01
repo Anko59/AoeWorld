@@ -71,8 +71,7 @@ The sole winner scores 1 and others half their mean sample. At the time limit
 without a sole winner each score is the larger of the final sample and half the mean.
 The league draws ranked games. Rating and selection rules are in {code}/rating.py,
 {code}/pick.py and {code}/league.py.
-Identical source after spacing and comment removal or identical recorded orders
-count as duplicates. Build errors and failed probes prevent admission. A check flags a program that issues no orders.
+Identical source after spacing and comment removal counts as a duplicate. Build errors and failed probes prevent admission. A check flags a program that issues no orders.
 A panic or an answer over 30 seconds forfeits the game. The thinking classes at
 two decisions per second are light through 0.6 ms, middle through 1.2 ms and heavy above,
 adjusted for frequency. The trial ceiling is 25 ms per decision.
