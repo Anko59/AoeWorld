@@ -141,3 +141,26 @@ fn a_pool_of_an_older_recipe_the_game_still_plays_stays_valid_under_its_own_numb
         "{line}"
     );
 }
+
+#[test]
+fn a_partial_refresh_cannot_drop_places_from_an_older_recipe() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(POOL);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let old = pool(
+        MAP_SCHEMA_VERSION,
+        UNSCULPTED_RECIPE_VERSION,
+        vec![pooled("a", true), pooled("b", true)],
+    );
+    let bytes = serde_json::to_vec(&old).unwrap();
+    std::fs::write(&path, &bytes).unwrap();
+    let error = make::pool_for_refresh(dir.path(), true).err().unwrap();
+    assert!(error.to_string().contains("--place"));
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
+    assert!(
+        make::pool_for_refresh(dir.path(), false)
+            .unwrap()
+            .places
+            .is_empty()
+    );
+}

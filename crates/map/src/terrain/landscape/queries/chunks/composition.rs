@@ -95,21 +95,13 @@ impl<const N: usize, const W: usize> Composition<'_, N, W> {
     ) -> Result<Option<(LandscapeSample, Tile)>, EnvironmentPageError> {
         let memo = self.memo;
         memo.landscape(at, || {
-            // The policy cannot fail in the evaluation: its error waits here.
-            let failed = std::cell::Cell::new(None);
-            let sample = self.generator.evaluate_landscape_inner_with_base(
+            self.generator.evaluate_landscape_inner_with_base(
                 at,
-                &|position, base| {
-                    self.policy(position, base).unwrap_or_else(|error| {
-                        failed.set(Some(error));
-                        (self.policy_at)(position, base)
-                    })
-                },
+                &|position, base| self.policy(position, base),
                 &|position| self.reservations(position),
                 self.cancelled,
                 memo,
-            )?;
-            failed.into_inner().map_or(Ok(sample), Err)
+            )
         })
     }
 

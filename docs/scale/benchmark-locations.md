@@ -40,6 +40,9 @@ devstack run --mem 7000 -- make benchmark-pool
 devstack run --mem 7000 -- make benchmark-pool BENCHMARK_POOL_ARGS='--place levant'
 ```
 
+A single-place refresh requires the same schema and recipe as the existing
+pool. If either differs, the command stops before changing any entries.
+
 Each place takes the steps of `make game-map`: reuse a package already made,
 or fetch the sources and generate it. Then the start check runs. The pool
 file is written after every place, so a run that stops keeps what it made.

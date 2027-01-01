@@ -8,11 +8,11 @@ impl<const N: usize, const W: usize> super::super::LandscapeCache for Memo<'_, N
     fn wildness(&self, cx: i64, cy: i64) -> Result<u16, EnvironmentPageError> {
         Memo::wildness(self, cx, cy)
     }
-    fn input(&self, tile: TileCoord) -> Option<crate::landscape_patches::Input> {
+    fn input(&self, tile: TileCoord) -> Option<TileInput> {
         let index = self.index(tile)?;
         self.entries.borrow()[index].input
     }
-    fn set_input(&self, tile: TileCoord, input: crate::landscape_patches::Input) {
+    fn set_input(&self, tile: TileCoord, input: TileInput) {
         if let Some(index) = self.index(tile) {
             self.put(index, tile, |entry| entry.input = Some(input));
         }

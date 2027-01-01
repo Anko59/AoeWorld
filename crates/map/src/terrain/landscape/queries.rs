@@ -30,17 +30,26 @@ pub struct LandscapeSample {
     pub historical_land_use: LandUse,
 }
 
+type TileInput = (Input, Option<u16>);
+
+struct AssessedTile {
+    assessment: Assessment,
+    observation: Option<HistoricalLandUseObservation>,
+    base: Tile,
+    explicit: Option<u16>,
+}
+
 /// Base tiles and cell wildness for one evaluation, plus per-tile values a
 /// bounded query shares between neighbouring tiles. Each shared value is a
-/// pure function of its tile (a density also of the centre's explicit
+/// pure function of its tile (a density also of the tile's explicit
 /// wildness), so a hit returns exactly what recomputation would.
 pub(super) trait LandscapeCache {
     fn base(&self, tile: TileCoord) -> Result<Tile, EnvironmentPageError>;
     fn wildness(&self, cx: i64, cy: i64) -> Result<u16, EnvironmentPageError>;
-    fn input(&self, _tile: TileCoord) -> Option<Input> {
+    fn input(&self, _tile: TileCoord) -> Option<TileInput> {
         None
     }
-    fn set_input(&self, _tile: TileCoord, _input: Input) {}
+    fn set_input(&self, _tile: TileCoord, _input: TileInput) {}
     fn density(&self, _tile: TileCoord, _explicit: Option<u16>) -> Option<DensitySample> {
         None
     }
@@ -111,7 +120,7 @@ impl MapChunkGenerator {
     ) -> Result<Option<(LandscapeSample, Tile)>, EnvironmentPageError> {
         self.evaluate_landscape_inner_with_base(
             tile,
-            policy_at,
+            &|at, base| Ok(policy_at(at, base)),
             reservations,
             cancelled,
             &NoCache {
@@ -124,7 +133,7 @@ impl MapChunkGenerator {
     fn evaluate_landscape_inner_with_base(
         &self,
         tile: TileCoord,
-        policy_at: &dyn Fn(TileCoord, Tile) -> LandscapePolicy,
+        policy_at: &dyn Fn(TileCoord, Tile) -> Result<LandscapePolicy, EnvironmentPageError>,
         reservations: &dyn Fn(TileCoord) -> Result<Reservations, EnvironmentPageError>,
         cancelled: &dyn Fn() -> bool,
         cache: &dyn LandscapeCache,
@@ -138,7 +147,12 @@ impl MapChunkGenerator {
         }
         let patches = Patches::new(self.geography_key, self.procedural_seed);
         let parcels = Parcels::new(self.geography_key, self.procedural_seed);
-        let (center, observation, base) = self.landscape_assessment(
+        let AssessedTile {
+            assessment: center,
+            observation,
+            base,
+            explicit,
+        } = self.landscape_assessment(
             tile,
             policy_at,
             &parcels,
@@ -146,8 +160,7 @@ impl MapChunkGenerator {
             cancelled,
             base_at,
         )?;
-        cache.set_input(tile, center.input);
-        let explicit = policy_at(tile, base).wildness_per_thousand;
+        cache.set_input(tile, (center.input, explicit));
         let wildness = |cx, cy| explicit.map_or_else(|| cache.wildness(cx, cy), Ok);
         // Neighbour inputs and raw densities are pure functions of their tile
         // and of `explicit`, so a bounded query computes each one once.
@@ -155,17 +168,15 @@ impl MapChunkGenerator {
             if let Some(input) = cache.input(neighbor) {
                 return Ok(input);
             }
-            let input = self
-                .landscape_assessment(
-                    neighbor,
-                    policy_at,
-                    &parcels,
-                    reservations(neighbor)?,
-                    cancelled,
-                    base_at,
-                )?
-                .0
-                .input;
+            let assessed = self.landscape_assessment(
+                neighbor,
+                policy_at,
+                &parcels,
+                reservations(neighbor)?,
+                cancelled,
+                base_at,
+            )?;
+            let input = (assessed.assessment.input, assessed.explicit);
             cache.set_input(neighbor, input);
             Ok(input)
         };
@@ -178,10 +189,15 @@ impl MapChunkGenerator {
                 excluded.eligible = false;
                 return patches.try_density_sample(x, y, excluded, &wildness);
             }
+            // Each neighbor has its own slope. Only a uniform probe shares
+            // the same wildness across the whole neighborhood.
+            let (input, explicit) = input_at(neighbor)?;
             if let Some(density) = cache.density(neighbor, explicit) {
                 return Ok(density);
             }
-            let density = patches.try_density_sample(x, y, input_at(neighbor)?, &wildness)?;
+            let density = patches.try_density_sample(x, y, input, &|cx, cy| {
+                explicit.map_or_else(|| cache.wildness(cx, cy), Ok)
+            })?;
             cache.set_density(neighbor, explicit, density);
             Ok(density)
         })?;
@@ -202,13 +218,12 @@ impl MapChunkGenerator {
     fn landscape_assessment(
         &self,
         tile: TileCoord,
-        policy_at: &dyn Fn(TileCoord, Tile) -> LandscapePolicy,
+        policy_at: &dyn Fn(TileCoord, Tile) -> Result<LandscapePolicy, EnvironmentPageError>,
         parcels: &Parcels,
         reservations: Reservations,
         cancelled: &dyn Fn() -> bool,
         base_at: &dyn Fn(TileCoord) -> Result<Tile, EnvironmentPageError>,
-    ) -> Result<(Assessment, Option<HistoricalLandUseObservation>, Tile), EnvironmentPageError>
-    {
+    ) -> Result<AssessedTile, EnvironmentPageError> {
         if cancelled() {
             return Err(EnvironmentPageError::Cancelled);
         }
@@ -235,10 +250,15 @@ impl MapChunkGenerator {
                 parcels.sample(tile.x, tile.y, Some(fractions), true)
             }
         };
-        let policy = policy_at(tile, base);
+        let policy = policy_at(tile, base)?;
         let assessment = assess(base, policy.support_per_thousand, history, reservations)
             .map_err(|_| EnvironmentPageError::Invalid)?;
-        Ok((assessment, observation, base))
+        Ok(AssessedTile {
+            assessment,
+            observation,
+            base,
+            explicit: policy.wildness_per_thousand,
+        })
     }
 }
 
