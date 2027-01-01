@@ -199,7 +199,14 @@ pub(crate) fn minimap_raster_at_samples(
     for y in 0..side {
         for x in 0..side {
             let point = &points[y * side + x];
-            let class = point.class;
+            // Below the last strategic ground layer, the raster alone carries
+            // the wall. Keep its sunward edge one sample behind the face.
+            let class = if point.cliff {
+                MinimapClass::Rock
+            } else {
+                point.class
+            };
+            let behind_face = x + 1 < side && y + 1 < side && points[(y + 1) * side + x + 1].cliff;
             let shade = if matches!(
                 class,
                 MinimapClass::Shore
@@ -208,6 +215,10 @@ pub(crate) fn minimap_raster_at_samples(
                     | MinimapClass::Ocean
             ) {
                 FLAT_SHADE
+            } else if behind_face {
+                15
+            } else if point.cliff {
+                0
             } else if point.ridge > 0 {
                 point.ridge
             } else {
