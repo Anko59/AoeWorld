@@ -255,7 +255,9 @@ impl commands::Card {
                                 continue;
                             };
                             match tech {
-                                Tech::Ballistics if site.attack.is_some() => {}
+                                Tech::Ballistics
+                                    if site.attack.is_some()
+                                        || kind == BuildingKind::TownCenter => {}
                                 Tech::HerbalMedicine if site.garrison > 0 => {}
                                 _ => continue,
                             }

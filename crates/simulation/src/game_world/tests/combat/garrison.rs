@@ -325,3 +325,25 @@ fn archer_only_research_does_not_raise_villager_firepower() {
     }
     assert_eq!(world.building_arrow_count(tower), before);
 }
+
+#[test]
+fn ballistics_leads_a_moving_target_from_a_garrisoned_town_center() {
+    fn aim(researched: bool) -> i32 {
+        let (mut w, center) = shelter(BuildingKind::TownCenter);
+        if researched {
+            w.complete_research(PlayerId(0), crate::Tech::Ballistics, &mut Vec::new());
+        }
+        let target = w
+            .spawn_kind(PlayerId(1), UnitKind::Knight, at(106, 100))
+            .unwrap();
+        w.issue_move(target, at(106, 110)).unwrap();
+        advance(&mut w, 2);
+        enter(&mut w, center, UnitKind::Villager);
+        w.projectiles()
+            .find(|p| p.attacker == center && p.target == target)
+            .unwrap()
+            .to
+            .y
+    }
+    assert!(aim(true) > aim(false));
+}

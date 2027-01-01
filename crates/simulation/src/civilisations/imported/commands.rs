@@ -279,6 +279,15 @@ impl Commands {
                 ));
             }
         }
+        // An upgraded actor is not a new order site. The original building
+        // still owns the queue and is the identity used on the wire.
+        let successors: BTreeSet<_> = self
+            .replacements
+            .iter()
+            .flat_map(|(_, pairs)| pairs)
+            .filter(|(from, to)| from != to && buildings.contains(from) && buildings.contains(to))
+            .filter_map(|&(_, to)| slots.building(to))
+            .collect();
         for (&id, &tech) in &projection.cards {
             let producers: BTreeSet<_> = civ.research[&id]
                 .locations
@@ -295,6 +304,7 @@ impl Commands {
                 })
             });
             let reason = match () {
+                _ if !producers.is_disjoint(&successors) => "research at replacement building",
                 _ if producers.len() > 1
                     && civ
                         .tree
@@ -331,6 +341,14 @@ impl Commands {
                 TreeKind::Unit | TreeKind::Building if missing => "unattainable enable command",
                 TreeKind::Tech if node.trigger_tech.is_some_and(|t| t != id) => {
                     "separate technology trigger"
+                }
+                TreeKind::Unit
+                    if node
+                        .building
+                        .and_then(|id| slots.building(id))
+                        .is_some_and(|b| successors.contains(&b)) =>
+                {
+                    "training at replacement building"
                 }
                 TreeKind::Unit if direct.is_some() => "unit object prerequisite outside tree",
                 TreeKind::Building if disabled && self.counted.contains_key(&id) => {

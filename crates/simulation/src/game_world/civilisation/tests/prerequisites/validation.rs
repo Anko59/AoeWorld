@@ -3,6 +3,8 @@ use super::*;
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "research at replacement building",
+        "training at replacement building",
         "automatic card duplicates passive",
         "repeatable service has no completion bit",
         "conditional and unconditional enables",
@@ -21,6 +23,14 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         let key = id(Tech::Loom);
         let row = civ.research.get_mut(&key).unwrap();
         match reason {
+            "research at replacement building" => row.locations[0].building = 234,
+            "training at replacement building" => {
+                civ.tree
+                    .iter_mut()
+                    .find(|n| n.kind == TreeKind::Unit && n.id == 4)
+                    .unwrap()
+                    .building = Some(234)
+            }
             "automatic card duplicates passive" => {
                 row.cost = Default::default();
                 row.locations[0].seconds = 0;
