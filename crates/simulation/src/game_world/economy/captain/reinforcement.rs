@@ -178,28 +178,37 @@ impl GameWorld {
         }
         Some(recruit)
     }
-    pub(crate) fn finish_captain_recruit(&mut self, building: EntityId, unit: EntityId) {
-        let Some(g) = self.cancel_captain_recruit(building) else {
-            return;
+
+    /// Resolve a paid recruit's commander once at completion, for both
+    /// exit selection and company membership. A sheltered Captain has no
+    /// map record, so use the Castle he entered during training.
+    pub(in crate::game_world::economy) fn recruiting_captain_at(
+        &self,
+        building: EntityId,
+        player: PlayerId,
+    ) -> Option<aoe_core::TileCoord> {
+        let &id = self.economy.captains.recruits.get(&building)?;
+        let owns = |u: GameUnit| {
+            u.id == id && u.player == player && u.kind == UnitKind::Captain && u.hp > 0
         };
-        let Some(u) = self.unit(unit) else { return };
-        let owned = self.unit(g).map_or_else(
-            || {
-                // A sheltered commander has no map record. Only completion
-                // needs this indexed Castle lookup; ordinary ticks do not.
-                self.player_buildings_of(u.player, crate::BuildingKind::Castle)
-                    .any(|b| {
-                        b.garrison.iter().any(|held| {
-                            held.unit.id == g
-                                && held.unit.kind == UnitKind::Captain
-                                && held.unit.player == u.player
-                                && held.unit.hp > 0
-                        })
-                    })
-            },
-            |leader| leader.player == u.player && leader.kind == UnitKind::Captain && leader.hp > 0,
-        );
-        if owned {
+        if let Some(leader) = self.unit(id) {
+            return owns(leader).then(|| leader.position.tile_floor());
+        }
+        self.player_buildings_of(player, crate::BuildingKind::Castle)
+            .find(|b| b.garrison.iter().any(|held| owns(held.unit)))
+            .map(|b| b.footprint.min)
+    }
+
+    pub(crate) fn finish_captain_recruit(
+        &mut self,
+        building: EntityId,
+        unit: EntityId,
+        owned: bool,
+    ) {
+        if let Some(g) = self.cancel_captain_recruit(building)
+            && owned
+            && let Some(u) = self.unit(unit)
+        {
             self.claim_captain_unit(g, u);
         }
     }

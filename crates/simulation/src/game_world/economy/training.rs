@@ -144,7 +144,7 @@ impl GameWorld {
                 continue;
             }
             let entry = entry.id;
-            let rally = building.rally_point;
+            let mut rally = building.rally_point;
             let footprint = building.footprint;
             let player = building.player;
             let castle = building.kind == crate::BuildingKind::Castle;
@@ -163,16 +163,10 @@ impl GameWorld {
             }
             // The same command that owns a recruit's walk chooses his exit.
             // A flag across a wall must not strand a paid reinforcement there.
-            let captain = self
-                .economy
-                .captains
-                .recruits
-                .get(&id)
+            let captain = self.recruiting_captain_at(id, player);
+            let destination = captain
                 .filter(|_| self.vision.human_seats.contains(&player))
-                .and_then(|&id| self.unit(id))
-                .filter(|u| u.player == player && u.hp > 0)
-                .map(|u| u.position.tile_floor());
-            let destination = captain.or_else(|| rally.map(|r| r.position.tile_floor()));
+                .or_else(|| rally.map(|r| r.position.tile_floor()));
             let toward = goal.or(destination).unwrap_or(front);
             let exits = training_exits(footprint, toward);
             let mut connected = goal.is_none();
@@ -183,10 +177,27 @@ impl GameWorld {
             let seat_tile = kind.is_councillor().then_some(footprint.min);
             // Without an army to join, a building between two areas lets the
             // recruit out on the side he is wanted (#3170).
-            let wanted = goal
-                .is_none()
+            let personal = goal.is_none() && self.vision.human_seats.contains(&player);
+            let soldier = personal && self.soldier_role(player, kind).is_some();
+            let target = rally.map(|r| r.target);
+            let approaches = match target {
+                Some(rally::RallyTarget::Building(target)) if soldier && captain.is_none() => self
+                    .building(target)
+                    .filter(|b| b.player == player)
+                    .map(|b| perimeter(b.footprint)),
+                _ => None,
+            };
+            let flag = if personal && captain.is_some() {
+                captain
+            } else if soldier && approaches.is_none() {
+                destination
+            } else {
+                None
+            };
+            let wanted = (goal.is_none() && flag.is_none() && approaches.is_none())
                 .then(|| self.wanted_beyond_exits(player, kind, footprint, destination))
                 .flatten();
+            let wait = personal && (captain.is_some() || approaches.is_some() || flag.is_some());
             let mut elsewhere = None;
             let spawn = seat_tile.or_else(|| {
                 let found = exits.into_iter().find(|tile| {
@@ -223,13 +234,40 @@ impl GameWorld {
                     if !free {
                         return false;
                     }
-                    let leads = wanted.is_none_or(|to| self.army_can_walk(player, kind, *tile, to));
+                    let leads = if let Some(at) = flag {
+                        // A free flag is exact. Only look beside it when the
+                        // tile itself became blocked after the order.
+                        if self.army_tile(kind, at, 0).is_some() {
+                            self.army_can_walk(player, kind, *tile, at)
+                        } else {
+                            let beside = (1..256)
+                                .filter_map(|n| self.army_tile(kind, at, n))
+                                .find(|&to| self.army_can_walk(player, kind, *tile, to));
+                            if let Some(point) = &mut rally
+                                && let Some(to) = beside.and_then(|t| position(t).ok())
+                            {
+                                point.position = to;
+                                point.target = rally::RallyTarget::Ground(to);
+                            }
+                            beside.is_some()
+                        }
+                    } else if let Some(tiles) = &approaches {
+                        tiles.iter().any(|&to| {
+                            !self.economy.blocked_tiles.contains(&to)
+                                && self
+                                    .unit_tile_passable(kind, to, &|| false)
+                                    .unwrap_or(false)
+                                && self.army_can_walk(player, kind, *tile, to)
+                        })
+                    } else {
+                        wanted.is_none_or(|to| self.army_can_walk(player, kind, *tile, to))
+                    };
                     if !leads {
                         elsewhere.get_or_insert(*tile);
                     }
                     leads
                 });
-                found.or(elsewhere)
+                if wait { found } else { found.or(elsewhere) }
             });
             #[cfg(test)]
             {
@@ -238,6 +276,8 @@ impl GameWorld {
             let Some(tile) = spawn else {
                 if !connected && !environment_pending {
                     self.retry_army_head(player, id, entry);
+                } else if elsewhere.is_some() && !environment_pending {
+                    self.retry_split_exit(id);
                 } else if !environment_pending {
                     self.sleep_training(id, true);
                 }
@@ -272,7 +312,7 @@ impl GameWorld {
                     self.release_queued_units(player, 1);
                 }
                 self.start_production_head(id);
-                self.finish_captain_recruit(id, unit);
+                self.finish_captain_recruit(id, unit, captain.is_some());
                 self.governor_places_trained(player, unit, kind, id);
                 if kind.is_councillor() {
                     self.seat_councillor(unit, id);

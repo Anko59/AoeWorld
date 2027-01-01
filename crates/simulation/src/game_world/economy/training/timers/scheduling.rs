@@ -20,7 +20,22 @@ impl GameWorld {
     }
 
     pub(crate) fn sleep_training(&mut self, id: EntityId, exits: bool) {
-        if self.economy.no_sleep {
+        self.schedule_training(id, exits, None);
+    }
+
+    /// A free exit on the wrong side can become usable without anything
+    /// on the perimeter changing (a gate opens, the Captain moves or dies).
+    /// Only these completed queues retry once a game second.
+    pub(in crate::game_world::economy::training) fn retry_split_exit(&mut self, id: EntityId) {
+        self.schedule_training(
+            id,
+            false,
+            Some(self.tick.0 + u64::from(self.config.tick_hz)),
+        );
+    }
+
+    fn schedule_training(&mut self, id: EntityId, exits: bool, retry: Option<u64>) {
+        if self.economy.no_sleep && retry.is_none() {
             return;
         }
         let Some(b) = self.economy.buildings.get(&id) else {
@@ -43,7 +58,8 @@ impl GameWorld {
         };
         let clock = Clock {
             since: self.tick.0,
-            until: running.then(|| WorkClock::finish(self.tick.0, remaining, slow)),
+            until: retry
+                .or_else(|| running.then(|| WorkClock::finish(self.tick.0, remaining, slow))),
             running,
             slow,
             #[cfg(test)]

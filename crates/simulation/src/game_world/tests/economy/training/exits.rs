@@ -110,6 +110,37 @@ fn a_recruit_does_not_appear_in_a_closed_pocket() {
 
 #[test]
 fn a_paid_recruit_leaves_on_the_captains_side_of_the_wall() {
+    paid_recruit(false, None);
+}
+
+#[test]
+fn a_paid_recruit_leaves_on_the_sheltered_captains_side_of_the_wall() {
+    paid_recruit(true, None);
+}
+
+#[test]
+fn a_paid_recruit_waits_for_an_exit_on_the_captains_side() {
+    paid_recruit(false, Some(Release::Blockers));
+}
+
+#[test]
+fn opening_a_distant_wall_releases_a_waiting_recruit() {
+    paid_recruit(false, Some(Release::Wall));
+}
+
+#[test]
+fn losing_the_captain_releases_a_waiting_recruit_to_the_flag() {
+    paid_recruit(false, Some(Release::Captain));
+}
+
+#[derive(Clone, Copy)]
+enum Release {
+    Blockers,
+    Wall,
+    Captain,
+}
+
+fn paid_recruit(shelter: bool, occupied: Option<Release>) {
     let mut w = village();
     w.set_human_seats(&[PLAYER]);
     w.economy.players.get_mut(&PLAYER).unwrap().age = Age::Castle;
@@ -121,13 +152,163 @@ fn a_paid_recruit_leaves_on_the_captains_side_of_the_wall() {
     w.issue_captain_mix(PLAYER, captain, [100, 0, 0, 0, 0])
         .unwrap();
     w.issue_captain_training(PLAYER, captain, true).unwrap();
+    if let Some(release) = occupied {
+        let mut blockers = Vec::new();
+        for (x, y) in (48..=52).map(|y| (48, y)).chain([(49, 48), (49, 52)]) {
+            blockers.push(w.spawn_villager(PLAYER, at(x, y)).unwrap());
+        }
+        advance(&mut w, 1500);
+        assert!(w.units().all(|u| u.kind != UnitKind::Militia));
+        let building = w.building(barracks).unwrap();
+        let entry = building.production_queue.front().unwrap();
+        assert_eq!(entry.progress_ticks, entry.total_ticks);
+        let clear = match release {
+            Release::Blockers => blockers,
+            Release::Wall => (43..=45)
+                .map(|y| w.building_at(TileCoord::new(50, y)).unwrap())
+                .collect(),
+            Release::Captain => vec![captain],
+        };
+        w.issue_delete(PLAYER, &clear).unwrap();
+    }
+    let mut sent = false;
     for _ in 0..2000 {
         w.advance();
+        if shelter && !sent && !w.building(barracks).unwrap().production_queue.is_empty() {
+            let castle = put(&mut w, BuildingKind::Castle, 38, 48, 4);
+            w.issue_garrison(PLAYER, captain, castle).unwrap();
+            sent = true;
+        }
         if let Some(man) = w.units().find(|u| u.kind == UnitKind::Militia) {
+            if matches!(occupied, Some(Release::Captain)) {
+                assert_eq!(w.captain_controller(man.id), None);
+                assert!(man.position.tile_floor().x > 50);
+                return;
+            }
+            if matches!(occupied, Some(Release::Wall)) {
+                assert_eq!(w.captain_controller(man.id), Some(captain));
+                assert!(man.position.tile_floor().x > 50);
+                return;
+            }
+            assert_eq!(w.unit(captain).is_none(), shelter);
             assert_eq!(w.captain_controller(man.id), Some(captain));
             assert!(man.position.tile_floor().x < 50, "{man:?}");
             return;
         }
     }
     panic!("the Captain received no recruit");
+}
+
+#[test]
+fn a_steward_can_enter_home_when_the_flag_side_is_occupied() {
+    let mut w = village();
+    w.set_human_seats(&[PLAYER]);
+    w.economy.players.get_mut(&PLAYER).unwrap().age = Age::Castle;
+    yard(&mut w, 49, 4);
+    let town = put(&mut w, BuildingKind::TownCenter, 49, 49, 4);
+    w.issue_set_rally(PLAYER, town, crate::RallyTarget::Ground(at(40, 50)))
+        .unwrap();
+    for (x, y) in (48..=53).map(|y| (48, y)).chain([(49, 48), (49, 53)]) {
+        w.spawn_villager(PLAYER, at(x, y)).unwrap();
+    }
+    w.issue_train(PLAYER, town, UnitKind::Steward).unwrap();
+    let ticks = 60 * w.config().tick_hz + 20;
+    advance(&mut w, ticks);
+    assert!(
+        w.building(town)
+            .unwrap()
+            .garrison
+            .iter()
+            .any(|g| g.unit.kind == UnitKind::Steward)
+    );
+}
+
+#[test]
+fn either_bank_of_a_barracks_in_a_wall_is_already_beside_its_own_flag() {
+    for inside in [true, false] {
+        let mut w = village();
+        w.set_human_seats(&[PLAYER]);
+        yard(&mut w, 49, 3);
+        let barracks = put(&mut w, BuildingKind::Barracks, 49, 49, 3);
+        w.issue_set_rally(PLAYER, barracks, crate::RallyTarget::Building(barracks))
+            .unwrap();
+        let (x, corner) = if inside { (48, 49) } else { (52, 51) };
+        for (x, y) in (48..=52)
+            .map(|y| (x, y))
+            .chain([(corner, 48), (corner, 52)])
+        {
+            w.spawn_villager(PLAYER, at(x, y)).unwrap();
+        }
+        w.issue_train(PLAYER, barracks, UnitKind::Militia).unwrap();
+        advance(&mut w, 1500);
+        let man = w.units().find(|u| u.kind == UnitKind::Militia).unwrap();
+        assert_eq!(man.position.tile_floor().x > 50, inside);
+    }
+}
+
+#[test]
+fn the_castle_across_a_split_exit_waits_in_both_work_modes() {
+    fn run(no_sleep: bool) -> (u64, [u8; 32]) {
+        let mut w = village();
+        w.economy.no_sleep = no_sleep;
+        w.set_human_seats(&[PLAYER]);
+        yard(&mut w, 49, 3);
+        let castle = put(&mut w, BuildingKind::Castle, 36, 48, 4);
+        let barracks = put(&mut w, BuildingKind::Barracks, 49, 49, 3);
+        w.issue_set_rally(PLAYER, barracks, crate::RallyTarget::Building(castle))
+            .unwrap();
+        let mut blockers = Vec::new();
+        for (x, y) in (48..=52).map(|y| (48, y)).chain([(49, 48), (49, 52)]) {
+            blockers.push(w.spawn_villager(PLAYER, at(x, y)).unwrap());
+        }
+        w.issue_train(PLAYER, barracks, UnitKind::Militia).unwrap();
+        advance(&mut w, 1501);
+        assert!(w.units().all(|u| u.kind != UnitKind::Militia));
+        w.issue_delete(PLAYER, &blockers).unwrap();
+        for _ in 0..=w.config().tick_hz {
+            w.advance();
+            if let Some(man) = w.units().find(|u| u.kind == UnitKind::Militia) {
+                assert!(man.position.tile_floor().x < 50);
+                return (w.tick.0, w.canonical_hash());
+            }
+        }
+        panic!("no recruit after the exit cleared");
+    }
+    assert_eq!(run(false), run(true));
+}
+
+#[test]
+fn a_sealed_yard_releases_the_recruit_after_a_gap_opens() {
+    let mut w = village();
+    w.set_human_seats(&[PLAYER]);
+    yard(&mut w, 49, 0);
+    let b = put(&mut w, BuildingKind::Barracks, 36, 49, 3);
+    w.issue_set_rally(PLAYER, b, crate::RallyTarget::Ground(at(60, 50)))
+        .unwrap();
+    w.issue_train(PLAYER, b, UnitKind::Militia).unwrap();
+    advance(&mut w, 1500);
+    assert!(w.units().all(|u| u.kind != UnitKind::Militia));
+    let gap: Vec<_> = (49..=51)
+        .map(|y| w.building_at(TileCoord::new(50, y)).unwrap())
+        .collect();
+    w.issue_delete(PLAYER, &gap).unwrap();
+    advance(&mut w, 1500);
+    let man = w.units().find(|u| u.kind == UnitKind::Militia).unwrap();
+    assert_eq!(man.position.tile_floor(), TileCoord::new(60, 50));
+}
+
+#[test]
+fn a_house_covering_the_flag_still_gets_its_guard() {
+    let mut w = village();
+    w.set_human_seats(&[PLAYER]);
+    let b = put(&mut w, BuildingKind::Barracks, 36, 49, 3);
+    w.issue_set_rally(PLAYER, b, crate::RallyTarget::Ground(at(60, 50)))
+        .unwrap();
+    w.issue_train(PLAYER, b, UnitKind::Militia).unwrap();
+    put(&mut w, BuildingKind::House, 60, 50, 2);
+    advance(&mut w, 1500);
+    let man = w.units().find(|u| u.kind == UnitKind::Militia).unwrap();
+    let tile = man.position.tile_floor();
+    assert!((59..=62).contains(&tile.x) && (49..=52).contains(&tile.y));
+    assert!(w.building_at(tile).is_none());
 }
