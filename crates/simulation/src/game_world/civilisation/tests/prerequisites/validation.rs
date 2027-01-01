@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "promotion before destination age",
         "unreachable dependency cycle",
         "hidden rank with counted secondary site",
         "forced selectable grant",
@@ -32,6 +33,19 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         let key = id(Tech::Loom);
         let row = civ.research.get_mut(&key).unwrap();
         match reason {
+            "promotion before destination age" => {
+                let mut rank = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
+                rank.locations.clear();
+                rank.cost = Default::default();
+                rank.prerequisites = vec![id(Tech::Loom), id(Tech::TownWatch)];
+                rank.required_count = 2;
+                civ.research.insert(3100, rank);
+                civ.tree
+                    .iter_mut()
+                    .find(|n| n.kind == TreeKind::Unit && n.id == 24)
+                    .unwrap()
+                    .trigger_tech = Some(3100);
+            }
             "unreachable dependency cycle" => {
                 for (tech, deps) in [
                     (Tech::Loom, vec![Tech::TownWatch]),

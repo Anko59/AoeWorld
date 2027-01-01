@@ -79,7 +79,7 @@ fn a_hidden_two_part_rank_gates_direct_orders_and_field_replacements() {
     let mut hidden = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
     hidden.locations.clear();
     hidden.cost = Default::default();
-    hidden.prerequisites = vec![id(Tech::Loom), id(Tech::TownWatch)];
+    hidden.prerequisites = vec![id(Tech::BodkinArrow), id(Tech::TownWatch)];
     hidden.required_count = 2;
     civ.research.insert(3000, hidden);
     civ.tree
@@ -110,7 +110,7 @@ fn a_hidden_two_part_rank_gates_direct_orders_and_field_replacements() {
     let soldier = world
         .spawn_kind(player, UnitKind::Archer, position(45, 42))
         .unwrap();
-    for tech in [Tech::Loom, Tech::TownWatch] {
+    for tech in [Tech::BodkinArrow, Tech::TownWatch] {
         assert_eq!(world.unit(soldier).unwrap().kind, UnitKind::Archer);
         assert_eq!(
             world.issue_train(player, range, UnitKind::Crossbowman),
@@ -220,7 +220,7 @@ fn a_hidden_promotion_applies_its_stat_command_on_the_same_trigger() {
     let mut row = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
     row.cost = Default::default();
     row.locations.clear();
-    row.prerequisites = vec![id(Tech::Loom)];
+    row.prerequisites = vec![id(Tech::BodkinArrow)];
     row.required_count = 1;
     row.commands.push((4, 24, -1, 0, 9.));
     row.commands.push((5, -1, 4, 14, 1.5));
@@ -233,7 +233,7 @@ fn a_hidden_promotion_applies_its_stat_command_on_the_same_trigger() {
         .trigger_tech = Some(3000);
     let rules = civ.compiled(&Slots::default()).unwrap();
     let unit = Catalogue(Some(&rules)).unit(UnitKind::Crossbowman).unwrap();
-    let bit = Tech::Loom.bit();
+    let bit = Tech::BodkinArrow.bit();
     assert_eq!(
         rules.upgrade_unit(UnitKind::Archer, bit),
         UnitKind::Crossbowman
@@ -302,7 +302,7 @@ fn an_unlabelled_disabled_rank_still_requires_the_full_promotion() {
     let mut hidden = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
     hidden.locations.clear();
     hidden.cost = Default::default();
-    hidden.prerequisites = vec![id(Tech::Loom), id(Tech::TownWatch)];
+    hidden.prerequisites = vec![id(Tech::BodkinArrow), id(Tech::TownWatch)];
     hidden.required_count = 2;
     hidden.commands = vec![(3, 4, 24, -1, 0.)];
     civ.research.insert(3000, hidden);
@@ -315,8 +315,8 @@ fn an_unlabelled_disabled_rank_still_requires_the_full_promotion() {
     let rules = civ.compiled(&Slots::default()).unwrap();
     let unit = Catalogue(Some(&rules)).unit(UnitKind::Crossbowman).unwrap();
     let site = unit.sites[0];
-    assert!(!unit.unlocked(site, Tech::Loom.bit()));
-    assert!(unit.unlocked(site, Tech::Loom.bit() | Tech::TownWatch.bit()));
+    assert!(!unit.unlocked(site, Tech::BodkinArrow.bit()));
+    assert!(unit.unlocked(site, Tech::BodkinArrow.bit() | Tech::TownWatch.bit()));
 }
 
 #[test]

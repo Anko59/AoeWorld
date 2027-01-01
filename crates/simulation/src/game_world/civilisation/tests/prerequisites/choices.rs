@@ -25,7 +25,7 @@ fn hidden_rank_keeps_its_imported_payment_or_stays_unavailable() {
     let mut hidden = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
     hidden.locations.clear();
     hidden.cost = Default::default();
-    hidden.prerequisites = vec![id(Tech::Loom), 3001];
+    hidden.prerequisites = vec![id(Tech::BodkinArrow), 3001];
     hidden.required_count = 2;
     civ.research.insert(3000, hidden);
     civ.tree
@@ -45,18 +45,24 @@ fn hidden_rank_keeps_its_imported_payment_or_stays_unavailable() {
     node.id = 3001;
     civ.tree.push(node);
     let rules = civ.compiled(&Slots::default()).unwrap();
-    let loom = Tech::Loom.bit();
-    assert_eq!(rules.upgrade_unit(UnitKind::Archer, loom), UnitKind::Archer);
+    let bodkin = Tech::BodkinArrow.bit();
+    assert_eq!(
+        rules.upgrade_unit(UnitKind::Archer, bodkin),
+        UnitKind::Archer
+    );
     assert_eq!(
         rules.upgrade_unit(
             UnitKind::Archer,
-            loom | Tech::from_imported_slot(1).unwrap().bit()
+            bodkin | Tech::from_imported_slot(1).unwrap().bit()
         ),
         UnitKind::Crossbowman
     );
     civ.research.remove(&3001);
     let rules = civ.compiled(&Slots::default()).unwrap();
-    assert_eq!(rules.upgrade_unit(UnitKind::Archer, loom), UnitKind::Archer);
+    assert_eq!(
+        rules.upgrade_unit(UnitKind::Archer, bodkin),
+        UnitKind::Archer
+    );
     assert!(!rules.unit_available(UnitKind::Crossbowman));
 }
 
@@ -327,7 +333,7 @@ fn a_hidden_trigger_and_direct_training_share_the_free_marker() {
     marker.commands.clear();
     marker.prerequisites.clear();
     marker.required_count = 0;
-    hidden.prerequisites = vec![id(Tech::Loom), 3101];
+    hidden.prerequisites = vec![id(Tech::BodkinArrow), 3101];
     hidden.required_count = 2;
     civ.research.insert(3100, hidden);
     civ.research.insert(3101, marker);
@@ -339,10 +345,10 @@ fn a_hidden_trigger_and_direct_training_share_the_free_marker() {
     let rules = civ.compiled(&Slots::default()).unwrap();
     let rank = Catalogue(Some(&rules)).unit(UnitKind::Crossbowman).unwrap();
     assert!(!rank.unlocked(rank.sites[0], 0));
-    assert!(rank.unlocked(rank.sites[0], Tech::Loom.bit()));
+    assert!(rank.unlocked(rank.sites[0], Tech::BodkinArrow.bit()));
     assert_eq!(rules.upgrade_unit(UnitKind::Archer, 0), UnitKind::Archer);
     assert_eq!(
-        rules.upgrade_unit(UnitKind::Archer, Tech::Loom.bit()),
+        rules.upgrade_unit(UnitKind::Archer, Tech::BodkinArrow.bit()),
         UnitKind::Crossbowman
     );
 }
@@ -379,14 +385,14 @@ fn a_producerless_builtin_trigger_uses_its_projected_gate() {
     let hidden = civ.research.get_mut(&key).unwrap();
     hidden.locations.clear();
     hidden.cost = Default::default();
-    hidden.prerequisites = vec![id(Tech::Loom)];
+    hidden.prerequisites = vec![id(Tech::BodkinArrow)];
     hidden.required_count = 1;
     let rules = civ.compiled(&Slots::default()).unwrap();
     let rank = Catalogue(Some(&rules)).unit(UnitKind::Crossbowman).unwrap();
     assert!(!rank.unlocked(rank.sites[0], 0));
-    assert!(rank.unlocked(rank.sites[0], Tech::Loom.bit()));
+    assert!(rank.unlocked(rank.sites[0], Tech::BodkinArrow.bit()));
     assert_eq!(
-        rules.upgrade_unit(UnitKind::Archer, Tech::Loom.bit()),
+        rules.upgrade_unit(UnitKind::Archer, Tech::BodkinArrow.bit()),
         UnitKind::Crossbowman
     );
 }

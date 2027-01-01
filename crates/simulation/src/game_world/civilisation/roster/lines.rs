@@ -144,6 +144,36 @@ impl CivilisationRules {
                 ));
             }
         }
+        // Fielded and queued units promote on completion bits. Training also
+        // checks age, so the destination age must follow from those bits.
+        for step in &steps {
+            let Some(unit) = self.unit_binding(step.upgrade.to) else {
+                continue;
+            };
+            let advance = [
+                crate::Tech::FeudalAge,
+                crate::Tech::CastleAge,
+                crate::Tech::ImperialAge,
+            ]
+            .into_iter()
+            .find(|t| t.advances_to() == Some(unit.age));
+            if let Some(age) = advance
+                && self.tech_available(age)
+                && !self.necessarily_after(
+                    step.requirement,
+                    crate::civilisation::ResearchPrerequisites {
+                        technologies: age.bit(),
+                        required: 1,
+                    },
+                )
+            {
+                return Err(format!(
+                    "civilisation {} unit row {}: promotion before destination age",
+                    self.id(),
+                    unit.native_id
+                ));
+            }
+        }
         for card in self.imported_research.values_mut() {
             card.upgrades.clear();
         }
