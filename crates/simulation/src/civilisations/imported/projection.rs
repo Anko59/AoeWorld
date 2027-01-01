@@ -102,6 +102,13 @@ impl Projection {
                 cards.insert(id, t);
             }
         }
+        // The extractor follows prerequisites recursively. Intermediate
+        // automatic rows can carry effects without having a tree node.
+        for &id in attainable.intersection(&automatic) {
+            if !civ.research[&id].commands.is_empty() {
+                ages.entry(id).or_insert(Age::Dark);
+            }
+        }
         let mut needs = BTreeMap::new();
         for (id, age) in ages {
             if attainable.contains(&id) {

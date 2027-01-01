@@ -263,3 +263,33 @@ fn a_hidden_promotion_applies_its_stat_command_on_the_same_trigger() {
     let err = civ.compiled(&Slots::default()).unwrap_err();
     assert!(err.contains("alternative counted promotions"), "{err}");
 }
+
+#[test]
+fn an_intermediate_marker_supplies_effects_but_cannot_duplicate_an_age_passive() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let mut marker = civ.research[&id(Tech::Loom)].clone();
+    marker.locations.clear();
+    marker.cost = Default::default();
+    marker.prerequisites = vec![id(Tech::Loom)];
+    marker.required_count = 1;
+    let bonus = (4, 24, -1, 0, 9.);
+    marker.commands = vec![bonus];
+    civ.research.insert(3000, marker);
+    let card = civ.research.get_mut(&id(Tech::TownWatch)).unwrap();
+    card.prerequisites = vec![3000];
+    card.required_count = 1;
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let unit = Catalogue(Some(&rules)).unit(UnitKind::Crossbowman).unwrap();
+    assert_eq!(
+        unit.combat_at(Tech::Loom.bit()).hp,
+        unit.combat_at(0).hp + 9
+    );
+    civ.research.get_mut(&3000).unwrap().prerequisites = vec![id(Tech::FeudalAge)];
+    civ.age_passive[0].push(bonus);
+    assert!(
+        civ.compiled(&Slots::default())
+            .unwrap_err()
+            .contains("ambiguous age passive")
+    );
+}

@@ -10,6 +10,8 @@ pub(super) struct Commands {
     pub prices: Vec<(Tech, Vec<Command>)>,
     pub throughput: Vec<(Tech, Vec<Command>)>,
     pub cards: BTreeMap<Tech, Card>,
+    pub age_replacements: [Vec<(u16, u16)>; 3],
+    pub counted: BTreeMap<u16, ResearchPrerequisites>,
     pub gates: BTreeMap<u16, Tech>,
     pub replacements: Vec<Replacements>,
 }
@@ -22,29 +24,69 @@ pub(super) struct Card {
 
 impl Commands {
     pub fn compile(civ: &Civilisation, projection: &Projection) -> Result<Self, String> {
-        let mut out = Self::default();
+        let mut out = Self {
+            age_replacements: civ
+                .age_passive
+                .each_ref()
+                .map(|list| super::super::pack::upgrade_pairs(list).collect()),
+            ..Self::default()
+        };
         let mut warnings = BTreeMap::<_, usize>::new();
         for &id in projection.needs.keys() {
             let key = projection.effect_key(id);
+            let hidden_age = (!projection.cards.contains_key(&id))
+                .then(|| {
+                    [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
+                        .iter()
+                        .position(|&age| Some(age) == key)
+                })
+                .flatten();
             let mut pairs = Vec::new();
             let mut stats = Vec::new();
             let mut prices = Vec::new();
             let mut throughput = Vec::new();
             for &cmd @ (op, target, class, attr, _) in &civ.research[&id].commands {
-                if op == 3 && target >= 0 && class >= 0 {
-                    pairs.push((target as u16, class as u16));
+                // The extractor also flattens hidden grants into passive lists.
+                // Initial grants already ran. For rank changes consume one
+                // passive copy per hidden pair, preserving repeated commands.
+                if projection.trigger(id).is_none() && civ.passive.contains(&cmd) {
                     continue;
+                }
+                if op == 3 && target >= 0 && class >= 0 {
+                    let pair = (target as u16, class as u16);
+                    if let Some(age) = hidden_age
+                        && let Some(index) =
+                            out.age_replacements[age].iter().position(|&p| p == pair)
+                    {
+                        out.age_replacements[age].remove(index);
+                    }
+                    pairs.push(pair);
+                    continue;
+                }
+                if matches!(op, 0 | 4 | 5)
+                    && hidden_age.is_some_and(|age| civ.age_passive[age].contains(&cmd))
+                {
+                    return Err(format!(
+                        "civilisation {} research row {id}: ambiguous age passive",
+                        civ.id
+                    ));
                 }
                 // Some attributes affect both an actor and the card's economy or ability.
                 let mut handled = true;
-                let mut enable = false;
+
                 match (op, attr) {
                     (0 | 4 | 5, 0 | 1 | 5 | 8..=12 | 20 | 22..=24 | 44 | 63 | 109 | 115 | 118)
                     | (4, 102) => stats.push(cmd),
                     (0 | 4 | 5, 103..=106) | (5, 100) => prices.push(cmd),
                     (5, 13 | 101) => throughput.push(cmd),
                     (2, _) if class == 1 && target >= 0 => {
-                        enable = true;
+                        let unit = target as u16;
+                        if let Some(tech) = key {
+                            out.gates.insert(unit, tech);
+                        } else if let Some(need) = projection.need(id) {
+                            out.counted.insert(unit, need);
+                        }
+                        continue;
                     }
                     _ => handled = false,
                 }
@@ -67,9 +109,6 @@ impl Commands {
                     let tech = key.ok_or_else(|| format!(
                         "civilisation {} research row {id}: hidden effects need a single research trigger", civ.id
                     ))?;
-                    if enable {
-                        out.gates.insert(target as u16, tech);
-                    }
                     if economy {
                         out.cards.entry(tech).or_default().economy.push(cmd);
                     }

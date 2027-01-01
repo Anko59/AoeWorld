@@ -98,7 +98,7 @@ impl Civilisation {
         }
         let projection = Projection::compile(self, &active, slots, rules, &techs)?;
         let technology = |id| projection.cards.get(&id).copied();
-        let commands = commands::Commands::compile(self, &projection)?;
+        let mut commands = commands::Commands::compile(self, &projection)?;
         active.retain(|node| {
             node.kind != TreeKind::Unit
                 || node
@@ -171,7 +171,15 @@ impl Civilisation {
             let counted_prerequisites = node
                 .trigger_tech
                 .filter(|_| required.is_none())
-                .and_then(|id| projection.need(id));
+                .and_then(|id| projection.need(id))
+                .or_else(|| {
+                    (required.is_none()
+                        && node.trigger_tech.is_none()
+                        && !row.enabled
+                        && alternate.is_none())
+                    .then(|| commands.counted.get(&id).copied())
+                    .flatten()
+                });
             rules.add_imported_unit(ImportedUnit {
                 native_id: id,
                 name: node.name.clone(),
@@ -244,14 +252,14 @@ impl Civilisation {
             rules.set_starting_scout(scout);
         }
         let mut buildings = Vec::new();
-        for (requirement, pairs) in commands.replacements {
+        for (requirement, pairs) in std::mem::take(&mut commands.replacements) {
             replacements(pairs, slots, rules, &active, requirement, &mut buildings)?;
         }
-        for (tech, commands) in [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
+        for (tech, pairs) in [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
             .into_iter()
-            .zip(&self.age_passive)
+            .zip(&commands.age_replacements)
         {
-            for (from, to) in super::pack::upgrade_pairs(commands) {
+            for &(from, to) in pairs {
                 if let (Some(from), Some(to)) = (slots.unit(from), slots.unit(to))
                     && from != to
                     && rules.unit_available(to)
@@ -266,7 +274,7 @@ impl Civilisation {
                 }
             }
         }
-        self.bind_roster(slots, rules, &projection, gates);
+        self.bind_roster(slots, rules, &projection, &commands);
         roster::building_upgrades(rules, &buildings);
         rules.check_search_limit()?;
 

@@ -9,7 +9,7 @@ impl Civilisation {
         slots: &Slots,
         rules: &mut CivilisationRules,
         projection: &Projection,
-        gates: &BTreeMap<u16, Tech>,
+        commands: &commands::Commands,
     ) {
         let technology = |id| projection.cards.get(&id).copied();
         for node in self.tree.iter().filter(|n| n.available) {
@@ -119,7 +119,16 @@ impl Civilisation {
                         .trigger_tech
                         .filter(|&id| technology(id).is_none())
                         .and_then(|id| projection.need(id))
-                        .filter(|need| need.technologies.count_ones() > 1),
+                        .filter(|need| need.technologies.count_ones() > 1)
+                        .or_else(|| {
+                            (node.trigger_tech.is_none()
+                                && !row.enabled
+                                && entry.required.is_none()
+                                && replacement.is_none()
+                                && !commands.gates.contains_key(&node.id))
+                            .then(|| commands.counted.get(&node.id).copied())
+                            .flatten()
+                        }),
                     required: node
                         .trigger_tech
                         .and_then(|id| {
@@ -138,7 +147,7 @@ impl Civilisation {
                         .or(replacement.filter(|_| !row.enabled))
                         .or_else(|| {
                             (!row.enabled && !kind.is_imported())
-                                .then(|| gates.get(&node.id).copied())
+                                .then(|| commands.gates.get(&node.id).copied())
                                 .flatten()
                         }),
                     sites,
