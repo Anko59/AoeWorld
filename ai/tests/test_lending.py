@@ -307,6 +307,22 @@ def test_a_proven_engine_counts_the_next_waves_without_a_replay(home, monkeypatc
     assert store.read(hosted.root() / f"{batch}.lane1")["accepted"] == list(group)
 
 
+def test_every_ai_without_a_ranked_game_here_is_in_a_replay(home):
+    seats = {"1": ["old", "new"], "2": ["old", "newer"], "3": ["old"], "4": ["old", "new"]}
+    batch = intake.Batch("GitHub", plan.identity(), {n: (dict(seats=s), None, {}) for n, s in seats.items()}, {}, 0)
+    games_here = [dict(stage="ffa20", seats=["old"]), dict(stage="ffa20", seats=["new"], remote=True), dict(stage="ffa8", seats=["newer"])]
+    new = batch.unmeasured(games_here)
+    assert new == {"new", "newer"}
+    tried = set()
+    for _ in range(64):
+        batch.cover(new)
+        assert len(batch.checks) == 2 and "2" in batch.checks and "3" not in batch.checks
+        tried |= batch.checks
+    assert tried == {"1", "2", "4"}, "another game is tried when one cannot be replayed"
+    batch.here = {"1", "2"}
+    assert not batch.unmeasured(games_here)
+
+
 @pytest.mark.parametrize("conclusion", ["success", "failure"])
 def test_completed_runs_return_games_but_reserve_no_slots(home, monkeypatch, conclusion):
     from league.guest.lending import hosted

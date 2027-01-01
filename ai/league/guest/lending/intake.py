@@ -168,7 +168,7 @@ def look(service):
 
 class Batch:
     def __init__(self, login, identity, returned, cards, lane=None):
-        self.lane = lane
+        self.lane, self.here = lane, set()
         self.login, self.identity, self.returned = login, identity, returned
         own = {name for name, card in cards.items() if card["author"].get("by", "").lower() == login.lower()}
         self.checks = {name for name, (spec, _, _) in returned.items() if own.intersection(spec["seats"])}
@@ -179,9 +179,19 @@ class Batch:
         return (self.lane is not None or self.login in allowed()) and self.identity == plan.identity()
 
     def unmeasured(self, games):
-        """Its AIs that never played a large game here: only such a game tells how much they think (rating.py)."""
+        """Its AIs that never played a ranked game here: only such a game tells how much they think (rating.py)."""
         known = {seat for game in games if not game.get("remote") and game["stage"] in pick.RANKED for seat in game["seats"]}
+        known.update(seat for name in self.here for seat in self.returned[name][0]["seats"])
         return {seat for spec, _, _ in self.returned.values() for seat in spec["seats"]} - known
+
+    def cover(self, new):
+        """Games to replay until each of these AIs was in one. In any order, so that one that cannot be replayed is not
+        the only one tried."""
+        self.checks = set()
+        for name in random.SystemRandom().sample(sorted(self.returned), len(self.returned)):
+            if new.intersection(self.returned[name][0]["seats"]):
+                self.checks.add(name)
+                new = new.difference(self.returned[name][0]["seats"])
 
     def finish(self, service, game, row):
         name = game.spec["id"]
@@ -225,6 +235,7 @@ class Batch:
             service.checking = None
             return
         self.checks.remove(name)
+        self.here.add(name)
         self.returned[name] = (game.spec, None, row)
         if not self.checks:
             if self.lane is None:
@@ -271,7 +282,7 @@ def start(service, running, big):
         return False
     new = batch.unmeasured(service.league.games) if batch.lane is not None and hosted.proven() else None
     if new:
-        batch.checks = {max(batch.returned, key=lambda name: len(new.intersection(batch.returned[name][0]["seats"])))}
+        batch.cover(new)
     elif new is not None:
         # One replay per engine shows that both machines agree, later groups count at once.
         name = next(iter(batch.returned)).split("-")[1]
