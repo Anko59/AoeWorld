@@ -87,14 +87,17 @@ test("a cliff at a square seam keeps its face in either drawing order", async ({
       const canvas = document.createElement("canvas");
       canvas.width = SIDE * 2;
       canvas.height = SIDE;
-      const ctx = canvas.getContext("2d")!;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Missing ground canvas context");
       for (const x of order) drawSquare(ctx, squares[x], x, 0, 1);
       return Array.from(ctx.getImageData(SIDE - 2, 16, 3, 1).data);
     };
-    return [draw([0, 1]), draw([1, 0])];
+    return [draw([0, 1]), draw([1, 0])] as const;
   });
   expect(result[0]).toEqual(result[1]);
-  expect(result[0][0]).toBeGreaterThan(result[0][4]);
+  const face = result[0][4];
+  if (face === undefined) throw new Error("Missing cliff face pixel");
+  expect(result[0][0]).toBeGreaterThan(face);
   expect(result[0][7]).toBe(255);
 });
 
@@ -126,7 +129,8 @@ test("the overview raster keeps a bright edge and a shaded face through the last
     ground.raster({ samples: 16, cells });
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 256;
-    const context = canvas.getContext("2d")!;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Missing ground canvas context");
     const frames = [];
     for (const zoom of [0.0012, 0.0008, 0.00069, 1 / 4096]) {
       const state = [2048, 2048, 1024, 1024, 256, 256, zoom];
@@ -143,7 +147,10 @@ test("the overview raster keeps a bright edge and a shaded face through the last
         base = true;
         context.drawImage(raster, 0, 0, 2048, 2048);
       });
-      const red = (y: number) => context.getImageData(128, y, 1, 1).data[0];
+      const red = (y: number) =>
+        new DataView(context.getImageData(128, y, 1, 1).data.buffer).getUint8(
+          0,
+        );
       const plain = red(128 - Math.round(1024 * h));
       const range = Array.from({ length: 2 * Math.ceil(220 * h) }, (_, i) =>
         red(128 - Math.ceil(220 * h) + i),
