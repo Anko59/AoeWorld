@@ -5,6 +5,9 @@ use aoe_protocol::{ResearchDiscount, Stockpile, UnitKind};
 use js_sys::Array;
 use wasm_bindgen::JsValue;
 
+#[cfg(test)]
+mod tests;
+
 pub(super) fn refresh(
     researched: &'static std::thread::LocalKey<std::cell::Cell<u128>>,
     discounts: &'static std::thread::LocalKey<std::cell::RefCell<Vec<ResearchDiscount>>>,
@@ -24,11 +27,10 @@ fn stock_values(stock: Stockpile) -> [f64; 4] {
 pub(super) fn research(researched: u128, discounts: &[ResearchDiscount]) -> Array {
     let rules = building_ui::content::menu_rules();
     let native = building_ui::content::native_roster();
-    let seat = native.as_ref().and_then(|native| native.owner());
+    let native = native.as_deref().or(rules.roster.as_ref());
+    let seat = native.and_then(|native| native.owner());
     let cells = aoe_simulation::research_cells(&rules.techs, |code| {
-        native
-            .as_ref()
-            .map_or(0, |native| native.research_button(code))
+        native.map_or(0, |native| native.research_button(code))
     });
     let rows = Array::new();
     for tech in &rules.techs {

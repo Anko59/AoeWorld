@@ -129,6 +129,10 @@ impl NativeBrowserContent {
     }
 
     fn player(&self, player: PlayerId) -> Option<&NativeBrowserSeat> {
+        // The bundled roster shares one seat across all players.
+        if self.seats.is_empty() {
+            return self.owner();
+        }
         lookup(&self.civilisations, self.player_civilisation(player)?)
     }
 
