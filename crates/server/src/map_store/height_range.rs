@@ -7,6 +7,7 @@ use aoe_map::{ELEVATION_LEVEL_CENTIMETERS, EnvironmentPage, MapRequest, Ratio};
 pub(super) struct HeightRange {
     minimum: i32,
     maximum: i32,
+    elevation_maximum: Option<i32>,
 }
 
 impl HeightRange {
@@ -14,6 +15,7 @@ impl HeightRange {
         Self {
             minimum: i32::MAX,
             maximum: i32::MIN,
+            elevation_maximum: None,
         }
     }
 
@@ -22,7 +24,12 @@ impl HeightRange {
     pub(super) fn include(&mut self, page: &EnvironmentPage) {
         match page {
             EnvironmentPage::Elevation(page) if page.level == 0 => {
-                self.extend(page.geographic_height_centimeters.iter().copied());
+                for &height in &page.geographic_height_centimeters {
+                    self.minimum = self.minimum.min(height);
+                    self.maximum = self.maximum.max(height);
+                    self.elevation_maximum =
+                        Some(self.elevation_maximum.unwrap_or(height).max(height));
+                }
             }
             EnvironmentPage::HydrologyEvidence(page) => {
                 if let Some(model) = &page.water_model {
@@ -36,9 +43,15 @@ impl HeightRange {
     /// Enclose the sampled levels and the relief added by terrain composition.
     pub(super) fn levels(&self, request: MapRequest) -> Option<(i16, i16)> {
         (self.minimum <= self.maximum).then(|| {
+            // Only land is sculpted. A higher lake still bounds the scene
+            // without gaining the uplift a second time.
+            let maximum = quantize_height(self.maximum, request.compression);
+            let raised = self.elevation_maximum.map_or(maximum, |height| {
+                request.maximum_surface_level(quantize_height(height, request.compression))
+            });
             (
                 quantize_height(self.minimum, request.compression),
-                request.maximum_surface_level(quantize_height(self.maximum, request.compression)),
+                maximum.max(raised),
             )
         })
     }

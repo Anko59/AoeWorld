@@ -114,27 +114,38 @@ fn good_start(packages: &Path, hash: &str) -> (bool, usize, usize, String) {
     (true, villages, necks, String::new())
 }
 
+pub(super) fn pool_for_refresh(root: &Path, partial: bool) -> Result<Pool> {
+    let mut pool = if root.join(POOL).try_exists()? {
+        Pool::read(root)?
+    } else {
+        Pool {
+            doc: String::new(),
+            schema_version: MAP_SCHEMA_VERSION,
+            generation_recipe_version: GENERATION_RECIPE_VERSION,
+            places: Vec::new(),
+        }
+    };
+    if (pool.schema_version, pool.generation_recipe_version)
+        != (MAP_SCHEMA_VERSION, GENERATION_RECIPE_VERSION)
+    {
+        if partial {
+            return Err("Cannot refresh --place across map schemas or recipes. Keep the existing pool or rebuild all places together.".into());
+        }
+        pool.places.clear();
+    }
+    Ok(pool)
+}
+
 pub(crate) fn run(options: Options) -> Result<()> {
     let root = std::env::current_dir()?;
     let locations = Locations::read(&root)?;
+    let mut pool = pool_for_refresh(&root, !options.only.is_empty())?;
     let packages = options
         .packages
         .clone()
         .unwrap_or_else(crate::game_score::pr::home::default_packages);
     let requests = packages.join("requests");
     fs::create_dir_all(&requests)?;
-    let mut pool = Pool::read(&root).unwrap_or_else(|_| Pool {
-        doc: String::new(),
-        schema_version: MAP_SCHEMA_VERSION,
-        generation_recipe_version: GENERATION_RECIPE_VERSION,
-        places: Vec::new(),
-    });
-    if (pool.schema_version, pool.generation_recipe_version)
-        != (MAP_SCHEMA_VERSION, GENERATION_RECIPE_VERSION)
-    {
-        // Every map of an older generator is stale.
-        pool.places.clear();
-    }
     pool.doc = format!(
         "Written by `make benchmark-pool` from {}: one map per place, its start checked. Recipe: docs/scale/benchmark-locations.md.",
         super::LOCATIONS

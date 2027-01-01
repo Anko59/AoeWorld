@@ -153,3 +153,25 @@ fn a_tree_shadow_lies_under_a_woodcutter_beside_the_trunk() {
         assert_ne!(part.pages[3] & Sprite::CAST_SHADOW, 0);
     }
 }
+
+#[wasm_bindgen_test]
+fn snow_on_the_near_bank_does_not_slice_through_a_summit() {
+    let summit = SceneResource {
+        position: [10.5; 2],
+        id: 1,
+        kind: SceneResource::MOUNTAIN,
+        visual_variant: 0,
+        visual_family: 0,
+        elevation_meters: 4.0,
+        highlight: 0,
+    };
+    let frame = GameFrame {
+        stream: 0,
+        atlas: crate::AtlasAddress::WHITE,
+        size: [100.0; 2],
+        anchor: [50.0; 2],
+    };
+    let depth = object_depth(WorldObject::Resource(summit, frame, None));
+    assert!(depth > crate::ground_contact::depth([13.0; 2], 6.0));
+    assert!(depth < crate::ground_contact::depth([14.0; 2], 6.0));
+}

@@ -113,3 +113,193 @@ fn snow_lies_on_the_crests_of_a_high_plateau_and_leaves_its_valleys() {
     assert!(snow > 200 && bare > 200, "{snow} snowy, {bare} bare");
     assert!(snowy / snow > open / bare + 50_000, "{land:?}");
 }
+
+#[test]
+fn sculpting_leaves_low_plains_flat_and_breaks_up_high_plateaux() {
+    let plain = range(|_, _| 400).with_sculpted_relief();
+    let high = range(|_, _| 5_000).with_sculpted_relief();
+    let mut low = i32::MAX;
+    let mut peak = 0;
+    for y in 72..104 {
+        for x in 72..104 {
+            let at = TileCoord::new(x, y);
+            assert_eq!(plain.sculpted_lift(at, 40_000, &|| false).unwrap(), 0);
+            let lift = high.sculpted_lift(at, 500_000, &|| false).unwrap();
+            assert!((0..=800).contains(&lift));
+            low = low.min(lift);
+            peak = peak.max(lift);
+        }
+    }
+    assert!(peak - low > 100, "plateau relief was {low} to {peak} cm");
+}
+
+#[test]
+fn sculpted_corners_belong_to_one_map_and_survive_cache_collisions() {
+    let high = range(|x, y| 4_000 + 30 * x - 10 * y).with_sculpted_relief();
+    let low = range(|_, _| 100).with_sculpted_relief();
+    let read = |map: &MapChunkGenerator, x| map.shaped_height(x, 64, &|| false).unwrap().unwrap();
+    let expected = read(&high, 32);
+    assert_ne!(expected, read(&low, 32));
+    assert_ne!(expected, read(&high, 96));
+    assert_eq!(expected, read(&high, 32));
+    assert_eq!(
+        expected,
+        std::thread::spawn(move || read(&high, 32)).join().unwrap()
+    );
+}
+
+#[test]
+fn sculpted_slopes_grow_trees_below_the_exposed_summits() {
+    let terrain = range(|x, _| 500 + x * 450).with_sculpted_relief();
+    let mut forest = 0;
+    let mut bare = 0;
+    for y in 1..5 {
+        for x in 0..6 {
+            let chunk = terrain
+                .landscape_chunk_with_cancel(x, y, &|| false)
+                .unwrap();
+            let trees = chunk
+                .resources
+                .iter()
+                .filter(|r| r.visual_family.is_tree())
+                .map(|r| r.node.tile)
+                .collect::<std::collections::HashSet<_>>();
+            for tile in chunk.tiles {
+                let tree = trees.contains(&tile.tile);
+                if matches!(
+                    tile.terrain.material,
+                    GroundMaterial::Rock | GroundMaterial::Snow
+                ) {
+                    assert!(!tree, "tree on exposed mountain at {:?}", tile.tile);
+                    bare += 1;
+                } else if tree && tile.terrain.geographic_height_centimeters > 100_000 {
+                    forest += 1;
+                }
+            }
+        }
+    }
+    assert!(
+        forest > 0 && bare > 0,
+        "{forest} trees on slopes, {bare} exposed tiles"
+    );
+}
+
+#[test]
+fn verified_high_plateau_matches_the_sampled_field() {
+    let sampled = range(|_, _| 5_000).with_sculpted_relief();
+    let mut verified = range(|_, _| 5_000);
+    let field = verified.elevation.take().unwrap();
+    verified.elevation = Some(Arc::new(PreparedElevation::verified(
+        field.samples_per_axis,
+        field.compression,
+        field.pages.clone(),
+    )));
+    let verified = verified.with_sculpted_relief();
+    for x in 72..104 {
+        let expected = sampled.shaped_height(x, 80, &|| false).unwrap();
+        assert!(expected.is_some());
+        assert_eq!(verified.shaped_height(x, 80, &|| false).unwrap(), expected);
+    }
+}
+
+#[test]
+fn opposing_extreme_slopes_have_a_bounded_lift() {
+    let map = range(|x, y| match (x + y).cmp(&15) {
+        std::cmp::Ordering::Less => -21_474_836,
+        std::cmp::Ordering::Equal => 5_000,
+        std::cmp::Ordering::Greater => 21_474_836,
+    })
+    .with_sculpted_relief();
+    let lift = map
+        .sculpted_lift(TileCoord::new(96, 96), 500_000, &|| false)
+        .unwrap();
+    assert!((0..=800).contains(&lift));
+}
+
+#[test]
+fn steep_regional_faces_show_rock_below_the_tree_line() {
+    let map = relief(1, 13, |x, _| 1_200 + (2 * x - 15) * 900)
+        .with_latitude(0, 0)
+        .with_sculpted_relief();
+    let cover = map
+        .ground_cover(
+            TileCoord::new(384, 384),
+            120_000,
+            crate::Biome::Temperate,
+            &|| false,
+        )
+        .unwrap();
+    assert!(matches!(cover, Some(crate::terrain::relief::Cover::Rock)));
+}
+
+fn forest_edge() -> MapChunkGenerator {
+    range(|x, _| 600 + (x - 7).max(0) * 220).with_sculpted_relief()
+}
+
+#[test]
+fn cancelled_slope_queries_leave_retried_neighbors_like_a_fresh_map() {
+    let terrain = forest_edge();
+    let at = TileCoord::new(92, 83);
+    let expected = std::thread::spawn(move || {
+        forest_edge()
+            .landscape_point_with_cancel(at, &|| false)
+            .unwrap()
+    })
+    .join()
+    .unwrap();
+    let mut cancelled = 0;
+    for limit in [1, 4, 8, 12, 16, 24, 32, 48, 64] {
+        let calls = std::cell::Cell::new(0);
+        let map = forest_edge();
+        let result = map.landscape_point_with_cancel(TileCoord::new(91, 83), &|| {
+            calls.set(calls.get() + 1);
+            calls.get() == limit
+        });
+        if matches!(result, Err(crate::EnvironmentPageError::Cancelled)) {
+            cancelled += 1;
+            assert_eq!(
+                map.landscape_point_with_cancel(at, &|| false).unwrap(),
+                expected
+            );
+        } else {
+            result.unwrap();
+        }
+    }
+    assert!(cancelled > 1);
+    assert_eq!(
+        terrain.landscape_point_with_cancel(at, &|| false).unwrap(),
+        expected
+    );
+}
+
+#[test]
+fn forest_trees_have_real_neighbors_across_the_ruggedness_boundary() {
+    let map = forest_edge();
+    let mut trees = std::collections::HashSet::new();
+    for cy in 0..6 {
+        for cx in 2..4 {
+            let chunk = map.landscape_chunk_with_cancel(cx, cy, &|| false).unwrap();
+            trees.extend(
+                chunk
+                    .resources
+                    .iter()
+                    .filter(|r| r.visual_family.is_tree())
+                    .map(|r| r.node.tile),
+            );
+        }
+    }
+    let mut sides = [0; 2];
+    for &at in &trees {
+        if !(76..106).contains(&at.x) || !(1..191).contains(&at.y) {
+            continue;
+        }
+        let h = map.sample_base_tile(at).geographic_height_centimeters;
+        let rugged = map.lie(at, h, &|| false).unwrap().rugged;
+        sides[usize::from(rugged >= 25)] += 1;
+        assert!(
+            trees.iter().any(|&other| apart(at, other) == 1),
+            "isolated {at:?} at {rugged}"
+        );
+    }
+    assert!(sides.iter().all(|&count| count > 0), "{sides:?}");
+}

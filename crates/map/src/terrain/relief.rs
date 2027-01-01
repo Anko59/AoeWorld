@@ -10,15 +10,16 @@ use crate::{EnvironmentPageError, Ratio};
 use aoe_core::TileCoord;
 
 pub(in crate::terrain) const MAX_UPLIFT: u8 = 8;
+const CLIFF_CAP: i16 = 3;
 
 impl crate::MapRequest {
-    /// Conservative ceiling for culling terrain. Only sourced world maps can
-    /// lift the mesh above the highest sampled or modelled water level.
+    /// Conservative ceiling for culling terrain. A positive source peak can
+    /// quantize to zero before the mountain mesh adds its relief.
     pub fn maximum_surface_level(self, source_max: i16) -> i16 {
-        if self.is_whole_world() {
+        if source_max >= 0 {
             source_max.saturating_add(i16::from(MAX_UPLIFT))
         } else {
-            source_max
+            source_max.saturating_add(CLIFF_CAP)
         }
     }
 }
@@ -26,10 +27,12 @@ impl crate::MapRequest {
 mod cover;
 pub(crate) use cover::Cover;
 pub(in crate::terrain) use cover::Latitudes;
+mod heights;
 mod peaks;
 pub(in crate::terrain) use peaks::{ALPINE_CM, FOOTHILLS_CM, ridge, ridge_strength};
 pub(crate) use peaks::{GROUP_REACH, Group, LATTICE, Peak, mountain_piece};
 mod rocks;
+mod sculpt;
 pub(crate) use rocks::{MAX_ROCK_PER_THOUSAND, SCREE_REACH};
 
 /// Side of one connected cliff ledge in tiles.
@@ -159,10 +162,18 @@ fn candidate_at<E>(
         return Ok(None);
     }
     let variant = (landscape::mix64(key ^ pair(i64::from(cell.0), i64::from(cell.1))) >> 24) as u8;
+    // Give the entire contour the same cap above the surrounding
+    // hillside. Keep old package heights and all pass locations intact.
+    let cap = if generator.sculpted {
+        i64::from(CLIFF_CAP)
+    } else {
+        0
+    };
     Ok(Some(CliffPiece {
         facing,
         variant,
-        top_level: (highest.div_euclid(CONTOUR_GAME_CENTIMETERS) * (CONTOUR_GAME_CENTIMETERS / 100))
+        top_level: (highest.div_euclid(CONTOUR_GAME_CENTIMETERS) * (CONTOUR_GAME_CENTIMETERS / 100)
+            + cap)
             .clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16,
         anchor: tile.x.rem_euclid(CLIFF_CELL_TILES) == 1
             && tile.y.rem_euclid(CLIFF_CELL_TILES) == 1,

@@ -137,6 +137,7 @@ fn find_existing(directory: &Path, request: &MapRequest) -> Result<Option<Ready>
         let hash = package.content_hash_hex();
         let named = manifest.file_stem().and_then(|stem| stem.to_str()) == Some(hash.as_str());
         if named
+            && package.generation_recipe_version == aoe_map::GENERATION_RECIPE_VERSION
             && package.request == *request
             && package.validate().is_ok()
             && directory.join("pages").join(&hash).is_dir()
