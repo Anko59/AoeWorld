@@ -15,7 +15,7 @@ const CHECKS: usize = 3;
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Memory {
     pub head: String,
-    /// The hash of the change itself, so merging dev alone asks for no new review.
+    /// The hash of the change's diff.
     pub patch: String,
     pub checks: usize,
     pub report: Report,
@@ -27,17 +27,6 @@ pub(super) enum Plan {
     Reuse,
     /// Check the open findings and read only what changed since this commit.
     Since(String),
-}
-
-/// The hash of what a diff without context changes, whatever dev moved around it.
-pub(super) fn patch(diff: &str) -> String {
-    let mut hash = blake3::Hasher::new();
-    for line in diff.lines() {
-        if !line.starts_with("index ") && !line.starts_with("@@ ") {
-            hash.update(line.as_bytes()).update(b"\n");
-        }
-    }
-    hash.finalize().to_hex().to_string()
 }
 
 pub(super) fn plan(memory: Option<&Memory>, patch: &str) -> Result<Plan, String> {

@@ -105,7 +105,8 @@ pub(crate) fn review(
     body: &str,
 ) -> Result<Report, String> {
     let head = subject.head.as_str();
-    let patch = memory::patch(&git_raw(root, &["diff", "--binary", "-U0", base, head])?);
+    let diff = git_raw(root, &["diff", "--binary", base, head])?;
+    let patch = blake3::hash(diff.as_bytes()).to_hex().to_string();
     let previous = Memory::load(root, &subject.branch)?;
     let (scope, open) = match memory::plan(previous.as_ref(), &patch)? {
         Plan::Reuse => {
@@ -160,7 +161,7 @@ fn judge(
     report.findings = minor;
     if !serious.is_empty() {
         let prompt = format!(
-            "{RULES}\n{ANSWER}\n\nAnother reviewer says the findings below must block this change. Check each against the code on your own and trace its trigger. `stands` is true only when this change introduces the defect and real data or a normal order reaches it, as the rules above say. Report no findings of your own. {RULE}{}\n\n{about}",
+            "{RULES}\n{ANSWER}\n\nAnother reviewer says the findings below must block this change. Check each against the code on your own and trace its trigger. `stands` is true only when this change introduces the defect and it is critical or major by the rules above. Report no findings of your own. {RULE}{}\n\n{about}",
             numbered(&serious)
         );
         for ruling in ask(&prompt, serious.len())?.rulings {
