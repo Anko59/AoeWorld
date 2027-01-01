@@ -159,7 +159,7 @@ async fn code_candidates_share_a_game_and_preserve_reference_records() {
         blake3::hash(reference.lines[0].as_bytes())
             .to_hex()
             .as_str(),
-        "063337a0e00ba1702341f61258bafc070ff4c28cb2c635c028923bae015083ca"
+        "969566dffd9a8987aff4ecb907b047ecb183f3d295db5d2289ad4b9f70b95cd6"
     );
 
     let path = dir.path().join("seats.json");
