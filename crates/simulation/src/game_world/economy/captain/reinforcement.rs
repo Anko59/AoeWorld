@@ -143,6 +143,27 @@ impl GameWorld {
         }
     }
 
+    // Occupants can move before completion. A disconnected producer
+    // would instead block every later order behind the paid recruit.
+    fn recruit_can_join(
+        &self,
+        id: EntityId,
+        player: PlayerId,
+        building: EntityId,
+        kind: UnitKind,
+    ) -> bool {
+        let (Some(captain), Some(site)) = (self.unit(id), self.building(building)) else {
+            return false;
+        };
+        super::super::placement::perimeter_tiles(site.footprint).any(|exit| {
+            !self.economy.blocked_tiles.contains(&exit)
+                && self
+                    .unit_tile_passable(kind, exit, &|| false)
+                    .unwrap_or(false)
+                && self.army_can_walk(player, kind, exit, captain.position.tile_floor())
+        })
+    }
+
     fn buy_recruit(
         &mut self,
         id: EntityId,
@@ -152,6 +173,8 @@ impl GameWorld {
         work: &mut CaptainWork,
     ) -> bool {
         if !self.army_has_room(&self.economy.captains.armies[&id], player, kind)
+            || (self.vision.human_seats.contains(&player)
+                && !self.recruit_can_join(id, player, building, kind))
             || self.issue_train(player, building, kind).is_err()
         {
             return false;
@@ -178,28 +201,37 @@ impl GameWorld {
         }
         Some(recruit)
     }
-    pub(crate) fn finish_captain_recruit(&mut self, building: EntityId, unit: EntityId) {
-        let Some(g) = self.cancel_captain_recruit(building) else {
-            return;
+
+    /// Resolve a paid recruit's commander once at completion, for both
+    /// exit selection and company membership. A sheltered Captain has no
+    /// map record, so use the Castle he entered during training.
+    pub(in crate::game_world::economy) fn recruiting_captain_at(
+        &self,
+        building: EntityId,
+        player: PlayerId,
+    ) -> Option<(aoe_core::TileCoord, Option<aoe_core::TileRect>)> {
+        let &id = self.economy.captains.recruits.get(&building)?;
+        let owns = |u: GameUnit| {
+            u.id == id && u.player == player && u.kind == UnitKind::Captain && u.hp > 0
         };
-        let Some(u) = self.unit(unit) else { return };
-        let owned = self.unit(g).map_or_else(
-            || {
-                // A sheltered commander has no map record. Only completion
-                // needs this indexed Castle lookup; ordinary ticks do not.
-                self.player_buildings_of(u.player, crate::BuildingKind::Castle)
-                    .any(|b| {
-                        b.garrison.iter().any(|held| {
-                            held.unit.id == g
-                                && held.unit.kind == UnitKind::Captain
-                                && held.unit.player == u.player
-                                && held.unit.hp > 0
-                        })
-                    })
-            },
-            |leader| leader.player == u.player && leader.kind == UnitKind::Captain && leader.hp > 0,
-        );
-        if owned {
+        if let Some(leader) = self.unit(id) {
+            return owns(leader).then(|| (leader.position.tile_floor(), None));
+        }
+        self.player_buildings_of(player, crate::BuildingKind::Castle)
+            .find(|b| b.garrison.iter().any(|held| owns(held.unit)))
+            .map(|b| (b.footprint.min, Some(b.footprint)))
+    }
+
+    pub(crate) fn finish_captain_recruit(
+        &mut self,
+        building: EntityId,
+        unit: EntityId,
+        owned: bool,
+    ) {
+        if let Some(g) = self.cancel_captain_recruit(building)
+            && owned
+            && let Some(u) = self.unit(unit)
+        {
             self.claim_captain_unit(g, u);
         }
     }

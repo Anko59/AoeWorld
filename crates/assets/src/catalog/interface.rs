@@ -68,13 +68,6 @@ const COMMANDS: &[(&str, u32, u32)] = &[
     ("cancel", 50721, 0),
 ];
 
-pub fn command_icon(name: &str) -> Option<IconSource> {
-    COMMANDS
-        .iter()
-        .find(|(key, _, _)| *key == name)
-        .map(|&(_, slp, frame)| IconSource { slp, frame })
-}
-
 fn art(manifest: &Manifest, slp: u32, frame: u32) -> Result<Option<Art>, Error> {
     let source = format!("interfac.drs:[32, 112, 108, 115]:{slp}");
     let mut records = manifest

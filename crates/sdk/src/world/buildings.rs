@@ -146,6 +146,7 @@ impl PartialEq<State> for Record {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Buildings {
     by_id: BTreeMap<EntityId, Record>,
+    footprints: std::sync::OnceLock<Vec<(TileRect, bool)>>,
     detailed: usize,
     owner: Option<PlayerId>,
     own: usize,
@@ -158,6 +159,7 @@ impl Buildings {
         let own = by_id.values().filter(|b| Some(b.player) == owner).count();
         Self {
             by_id,
+            footprints: Default::default(),
             detailed,
             owner,
             own,
@@ -184,11 +186,30 @@ impl Buildings {
         self.by_id.values()
     }
 
+    /// Site searches need only the footprint and whether to leave a street.
+    /// Changes to health, queues and work on a farm do not move the site.
+    pub(crate) fn footprints(&self) -> &[(TileRect, bool)] {
+        self.footprints.get_or_init(|| {
+            self.by_id
+                .values()
+                .map(|b| (b.footprint, b.kind.keeps_street()))
+                .collect()
+        })
+    }
+
     pub(crate) fn insert(&mut self, id: EntityId, state: State) -> Option<State> {
         let record = Record::from(state);
         self.detailed += usize::from(record.details.is_some());
         self.own += usize::from(Some(record.player) == self.owner);
-        let old = self.by_id.insert(id, record)?;
+        let geometry = (record.footprint, record.kind);
+        let old = self.by_id.insert(id, record);
+        if old
+            .as_ref()
+            .is_none_or(|b| (b.footprint, b.kind) != geometry)
+        {
+            self.footprints.take();
+        }
+        let old = old?;
         self.detailed -= usize::from(old.details.is_some());
         self.own -= usize::from(Some(old.player) == self.owner);
         Some(old.into_state())
@@ -196,6 +217,7 @@ impl Buildings {
 
     pub(crate) fn remove(&mut self, id: &EntityId) -> Option<State> {
         let old = self.by_id.remove(id)?;
+        self.footprints.take();
         self.detailed -= usize::from(old.details.is_some());
         self.own -= usize::from(Some(old.player) == self.owner);
         Some(old.into_state())
@@ -212,5 +234,9 @@ impl Buildings {
     pub(crate) fn storage_bytes(&self) -> usize {
         self.by_id.len() * (size_of::<EntityId>() + size_of::<Record>())
             + self.detailed * size_of::<Details>()
+            + self
+                .footprints
+                .get()
+                .map_or(0, |v| v.capacity() * size_of::<(TileRect, bool)>())
     }
 }

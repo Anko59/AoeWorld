@@ -9,8 +9,9 @@ impl GameWorld {
     ) {
         let sheltering = self
             .economy
-            .buildings
-            .values()
+            .occupied_garrisons
+            .iter()
+            .filter_map(|id| self.economy.buildings.get(id))
             .filter(|b| b.garrison.iter().any(|g| g.unit.player == player))
             .map(|b| b.id)
             .collect::<Vec<_>>();

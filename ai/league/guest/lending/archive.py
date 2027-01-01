@@ -165,7 +165,7 @@ def runners(deadline):
     until = min(deadline, time.time() + 5 * 3600)
     waited = False
     while time.time() < until:
-        if free := capacity.allowance():
+        if free := capacity.ranked_allowance():
             if waited:
                 head = worker.api(f"repos/{worker.REPO}/git/ref/heads/main")
                 if head["object"]["sha"] != os.environ["KIT_SHA"]:

@@ -140,3 +140,30 @@ fn build_site_ground_reads_each_chunk_once_and_preserves_partial_knowledge() {
         compare_walk(&world);
     }
 }
+
+#[test]
+fn undiscovered_masks_match_scalar_steps_at_edges_and_around_decks() {
+    use aoe_core::{BridgeSpan, EntityId};
+    use aoe_protocol::{GameplayServerMessage as Message, ResumeToken};
+    let mut world = World::from_welcome(&Message::Welcome {
+        version: 3,
+        world_id: 1,
+        map_content_hash: Some([7; 32]),
+        map_metadata: None,
+        width_tiles: 97,
+        height_tiles: 97,
+        coordinate_precision: 1024,
+        tick_hz: 10,
+        primary_unit_id: EntityId(1),
+        resume_token: ResumeToken([1; 24]),
+    })
+    .unwrap();
+    compare_steps(&world, &KnownLand(&world));
+    compare_steps(&world, &MaybeLand(&world));
+    let deck = BridgeSpan::new(TileCoord::new(60, 40), TileCoord::new(66, 40)).unwrap();
+    world.bridges.add_bridge(deck).unwrap();
+    compare_steps(&world, &KnownLand(&world));
+    compare_steps(&world, &MaybeLand(&world));
+    world.bridges.remove_bridge(deck);
+    compare_steps(&world, &MaybeLand(&world));
+}

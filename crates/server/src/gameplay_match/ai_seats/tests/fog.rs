@@ -48,9 +48,7 @@ async fn fuzz_sdk_contacts_against_each_seats_authoritative_fog() {
                 decision_hz: 20.0,
                 ..Default::default()
             };
-            let seat = Seat::connect(&game, slot, true, config, false)
-                .await
-                .unwrap();
+            let seat = Seat::connect(&game, slot, true, config).await.unwrap();
             seats.push((slot, seat, BTreeMap::new(), false, false));
         }
         assert_eq!(seats.len(), 2);

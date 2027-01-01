@@ -73,9 +73,15 @@ with the building ID and the entry ID from its production queue. Set `batch` to
 
 ## Defensive Vassal
 
-Garrison a Vassal in an owned Castle to build defences and roads. Leave
-some soldiers idle if you want the Vassal to recruit them. A Captain's
-soldiers and manually commanded units keep their orders.
+Garrison a Vassal in your Castle to build defences and roads. Set a
+training building's gather point directly on that Castle to give him up
+to 20 guards per Vassal. A flag on nearby ground keeps the soldiers under your
+command. To take a guard back, give him a direct order. A Captain's
+paid reinforcements still join their company.
+
+Keep a Stable without a gather point if you want your Ranger to train
+scouts there. Once set, a flag can be moved but cannot be cleared.
+The Ranger leaves that Stable’s scouts to you.
 
 ## Wildlife
 

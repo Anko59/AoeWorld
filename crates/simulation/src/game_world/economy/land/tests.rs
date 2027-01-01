@@ -60,3 +60,53 @@ fn repainting_the_changes_equals_a_fresh_painting() {
     }
     assert!(placed.len() > 20, "the map fills up: {}", placed.len());
 }
+
+#[test]
+fn dense_sightings_match_the_sparse_sweep_after_changes_and_clipping() {
+    for workers in [1, 6] {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let config = aoe_core::WorldConfig::new(192, 192, aoe_core::Seed(7)).unwrap();
+                let mut world = GameWorld::new(config).unwrap();
+                let viewer = PlayerId(0);
+                world
+                    .place_town_center(viewer, TileCoord::new(30, 30))
+                    .unwrap();
+                world.advance();
+                let mut sources: Sources = (0..540)
+                    .map(|i| {
+                        (
+                            PlayerId((i % 3) as u16),
+                            TileCoord::new(i % 30 * 6, i / 30 * 10),
+                            6,
+                        )
+                    })
+                    .collect();
+                let clip = |rows: &BTreeMap<i32, Vec<HoldingSpan>>| {
+                    let mut out = Vec::new();
+                    for &span in rows.values().flatten() {
+                        world.clip_land_span(viewer, span, &mut out);
+                    }
+                    coalesce(&mut out);
+                    out
+                };
+                for n in [540, 522, 510] {
+                    sources.truncate(n);
+                    let expected = raster::sweep(&sources, 192, 192);
+                    let actual = world.known_land(viewer, sources.clone());
+                    assert_eq!(*actual, expected);
+                    assert!(!clip(&expected).is_empty());
+                    assert_eq!(clip(&actual), clip(&expected));
+                    assert_eq!(*world.known_land(viewer, sources.clone()), expected);
+                }
+                sources.resize(512, (PlayerId(5), TileCoord::new(3, 3), 256));
+                assert_eq!(
+                    raster(&sources, 192, 192),
+                    raster::sweep(&sources, 192, 192)
+                );
+            });
+    }
+}

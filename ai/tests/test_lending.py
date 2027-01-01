@@ -334,7 +334,7 @@ def test_running_final_only_uses_a_local_slot_when_due(home, monkeypatch, until)
     assert hosted.local(service, [])
 
 
-@pytest.mark.parametrize("busy, expected", [(0, 6), (4, 6), (5, 4), (7, 3), (9, 1), (10, 0), (20, 0)])
+@pytest.mark.parametrize("busy, expected", [(0, 6), (4, 6), (5, 4), (7, 3), (9, 2), (10, 2), (18, 2), (19, 0), (20, 0)])
 def test_shared_runner_capacity(monkeypatch, busy, expected):
     from league.guest.lending import capacity
 
@@ -346,6 +346,14 @@ def test_shared_runner_capacity(monkeypatch, busy, expected):
         return dict(total_count=len(runs), workflow_runs=runs)
 
     monkeypatch.setattr(worker, "api", api)
+    assert capacity.ranked_allowance() == expected
+
+
+@pytest.mark.parametrize("free, expected", [(2, 0), (10, 0), (11, 1)])
+def test_captains_trial_still_reserves_ten_for_ci(monkeypatch, free, expected):
+    from league.guest.lending import capacity
+
+    monkeypatch.setattr(capacity, "free_runners", lambda: free)
     assert capacity.allowance() == expected
 
 
@@ -358,10 +366,10 @@ def test_a_pending_site_run_uses_no_runner(monkeypatch):
         return dict(total_count=len(runs), workflow_runs=runs)
 
     monkeypatch.setattr(worker, "api", api)
-    assert capacity.allowance() == 6
+    assert capacity.ranked_allowance() == 6
 
 
-@pytest.mark.parametrize("queued, expected", [(1, 6), (7, 2), (9, 0), (20, 0)])
+@pytest.mark.parametrize("queued, expected", [(1, 6), (7, 2), (9, 2), (17, 2), (18, 0), (20, 0)])
 def test_queued_jobs_share_capacity_with_running_jobs(monkeypatch, queued, expected):
     from league.guest.lending import capacity
 
@@ -375,7 +383,7 @@ def test_queued_jobs_share_capacity_with_running_jobs(monkeypatch, queued, expec
         return dict(total_count=len(runs), workflow_runs=runs)
 
     monkeypatch.setattr(worker, "api", api)
-    assert capacity.allowance() == expected
+    assert capacity.ranked_allowance() == expected
 
 
 def test_collect_only_this_games_observation(home, monkeypatch):

@@ -203,6 +203,28 @@ impl GameWorld {
         rows.concat()
     }
 
+    /// Return global counts only for a viewer who has the entire map.
+    /// Fogged players still read the exact journal and current sightings.
+    pub fn minimap_building_counts(
+        &self,
+        player: PlayerId,
+        everything: bool,
+    ) -> Vec<(u16, PlayerId, u32)> {
+        let size = (self.config.width_tiles, self.config.height_tiles);
+        if (everything || self.vision.disabled) && self.economy.buildings.len() > 8192 {
+            return self.economy.buildings.overview(size, player);
+        }
+        self.minimap_buildings(player, everything, |f| {
+            let axis = |twice: i32, width: i32| {
+                (i64::from(twice) * 128 / i64::from(width)).clamp(0, 255) as u16
+            };
+            axis(f.min.x + f.max.x, size.0) + 256 * axis(f.min.y + f.max.y, size.1)
+        })
+        .into_iter()
+        .map(|(at, owner)| (at, owner, 1))
+        .collect()
+    }
+
     /// The memory journal already tracks own buildings, visible buildings
     /// and ghosts. Read footprints in place instead of probing every visible
     /// tile again and copying personnel, queues and garrisons for the map.

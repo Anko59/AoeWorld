@@ -12,6 +12,16 @@ pub(in super::super) use cursor::gather_cursor;
 mod forces;
 pub(in super::super) use forces::*;
 
+// Living sites already belong to the strategic map. Keep crossing
+// markers and any other exceptions in the fine actor stream.
+pub(super) fn extra_marks(
+    buildings: &[aoe_protocol::GameplayBuildingState],
+) -> impl Iterator<Item = &aoe_protocol::GameplayBuildingState> {
+    buildings
+        .iter()
+        .filter(|b| !super::super::strategic::is_site(b))
+}
+
 pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
     super::rally::present(client);
     let (owner, mine) = (owner(client), mine(client));
@@ -21,7 +31,7 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
     } else {
         &[]
     };
-    let mut values = Vec::with_capacity(9 + 5 * (client.units.len() + buildings.len()));
+    let mut values = Vec::with_capacity(9 + 5 * client.units.len());
     values.resize(9, 0.0);
     values[0] = f64::from(u8::from(
         client
@@ -80,7 +90,7 @@ pub(in super::super) fn values(client: &Client, scale: f64) -> Vec<f64> {
             );
         }
     }
-    for b in buildings {
+    for b in extra_marks(buildings) {
         values[6] += 1.0;
         // The building bit, with the same local ownership bit as a unit's.
         let kind = if b.player == mine { 9.0 } else { 1.0 };

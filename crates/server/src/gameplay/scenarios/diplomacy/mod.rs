@@ -5,6 +5,18 @@ use aoe_simulation::{EconomyError, GameWorld};
 mod spies;
 
 impl GameplayService {
+    pub fn general_demo(seed: Seed) -> Result<Self, EconomyError> {
+        let (world, general) = GameWorld::general_demo(seed)?;
+        // The Defeat menu lists the match seats, not the units in sight.
+        let opponent = world
+            .player_units(PlayerId(1))
+            .find(|u| u.kind == aoe_simulation::UnitKind::Scout)
+            .ok_or(EconomyError::UnknownEntity)?;
+        let service = Self::diplomacy_scene(world, [general, opponent.id], false);
+        service.set_paused(false);
+        Ok(service)
+    }
+
     pub(crate) fn diplomacy_demo(seed: Seed, pair: bool) -> Result<Self, EconomyError> {
         let (mut world, starts) = GameWorld::diplomacy_demo(seed)?;
         // This scenario starts at the negotiating table, before the march.
