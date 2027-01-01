@@ -1,0 +1,100 @@
+use super::*;
+
+#[test]
+fn unsupported_catalogue_shapes_name_the_row_at_load() {
+    for reason in [
+        "conditional and unconditional enables",
+        "ambiguous age passive",
+        "unattainable enable command",
+        "multiple selectable producers",
+        "unsupported ability source",
+        "separate technology trigger",
+        "unit object prerequisite outside tree",
+        "buildable site tree trigger",
+        "passive building replacement",
+        "alternative counted promotions",
+    ] {
+        let mut pack = public();
+        let civ = &mut pack.civilisations[0];
+        let key = id(Tech::Loom);
+        let row = civ.research.get_mut(&key).unwrap();
+        match reason {
+            "conditional and unconditional enables" | "ambiguous age passive" => {
+                let mut automatic = row.clone();
+                automatic.cost = Default::default();
+                automatic.locations.clear();
+                automatic.prerequisites.clear();
+                automatic.required_count = 0;
+                if reason == "ambiguous age passive" {
+                    let rate = (15, 123, -1, 13, 1.2);
+                    automatic.prerequisites.push(id(Tech::FeudalAge));
+                    automatic.required_count = 1;
+                    automatic.commands = vec![rate];
+                    civ.age_passive[0].push(rate);
+                } else {
+                    civ.objects.get_mut(&4).unwrap().enabled = false;
+                    let enable = (2, 4, 1, -1, 0.);
+                    automatic.commands = vec![enable];
+                    row.commands.push(enable);
+                }
+                civ.research.insert(3100, automatic);
+            }
+            "unattainable enable command" => {
+                civ.objects.get_mut(&4).unwrap().enabled = false;
+                row.locations[0].building = 3000;
+                row.commands.push((2, 4, 1, -1, 0.));
+            }
+            "multiple selectable producers" => {
+                let mut other = row.locations[0].clone();
+                other.building = 82;
+                row.locations.push(other);
+            }
+            "unsupported ability source" => row.commands.push((1, 27, 0, -1, 1.)),
+            "separate technology trigger" => {
+                civ.tree
+                    .iter_mut()
+                    .find(|n| n.kind == TreeKind::Tech && n.id == key)
+                    .unwrap()
+                    .trigger_tech = Some(id(Tech::TownWatch))
+            }
+            "unit object prerequisite outside tree" => {
+                civ.objects.get_mut(&4).unwrap().required_tech = Some(key)
+            }
+            "buildable site tree trigger" => {
+                civ.tree
+                    .iter_mut()
+                    .find(|n| n.kind == TreeKind::Building && n.id == 82)
+                    .unwrap()
+                    .trigger_tech = Some(key)
+            }
+            "passive building replacement" => civ.age_passive[0].push((3, 79, 234, -1, 0.)),
+            "alternative counted promotions" => {
+                civ.tree
+                    .iter_mut()
+                    .find(|n| n.kind == TreeKind::Unit && n.id == 24)
+                    .unwrap()
+                    .trigger_tech = None;
+                let mut rank = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
+                rank.locations.clear();
+                rank.cost = Default::default();
+                rank.required_count = 1;
+                for (i, pair) in [
+                    [Tech::Loom, Tech::TownWatch],
+                    [Tech::Forging, Tech::Fletching],
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    rank.prerequisites = pair.into_iter().map(id).collect();
+                    civ.research.insert(3100 + i as u16, rank.clone());
+                }
+            }
+            _ => unreachable!(),
+        }
+        let error = civ.compiled(&Slots::default()).unwrap_err();
+        assert!(
+            error.contains("row") && error.contains(reason),
+            "{reason}: {error}"
+        );
+    }
+}

@@ -100,7 +100,7 @@ impl Commands {
                     pairs.push(pair);
                     continue;
                 }
-                if matches!(op, 0 | 4 | 5)
+                if (matches!(op, 0 | 4 | 5) || (op == 15 && attr == 13))
                     && hidden_age.is_some_and(|age| civ.age_passive[age].contains(&cmd))
                 {
                     return Err(format!(
@@ -288,7 +288,12 @@ impl Commands {
                 && !self.unconditional.contains(&id)
                 && !self.gates.contains_key(&id)
                 && !self.counted.contains_key(&id);
+            let overlap = self.unconditional.contains(&id)
+                && (self.gates.contains_key(&id) || self.counted.contains_key(&id));
             let reason = match node.kind {
+                TreeKind::Unit | TreeKind::Building if overlap => {
+                    "conditional and unconditional enables"
+                }
                 TreeKind::Unit | TreeKind::Building if missing => "unattainable enable command",
                 TreeKind::Tech if node.trigger_tech.is_some_and(|t| t != id) => {
                     "separate technology trigger"
