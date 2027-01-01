@@ -94,37 +94,27 @@ function rockHeights(data, reach) {
 // A cliff has a raised rim and a shaded face. Look one sample down
 // the screen diagonal for the rim behind the face. The square carries
 // that one-sample border, so a wall crossing a seam keeps its light.
-function walls({ x, y, data, tiles }, pixels, stone) {
-  const scale = tiles ? TEXELS : 1, wide = STRIDE * scale;
-  const rock = CELLS * 2;
-  for (let sy = 1; sy <= SIDE; sy++) for (let sx = 1; sx <= SIDE; sx++) {
-    const at = sy * STRIDE + sx;
-    if (!(data[rock + at] & 128)) {
-      // A one-sample wall has no room for both tones. Catch the light
-      // on its uphill edge without painting over a stream or a pass.
-      if (!tiles && (data[rock + at + STRIDE + 1] & 128) && !(data[CELLS + at] & 63) && data[at] !== 255) {
-        for (let c = 0; c < 3; c++) pixels[at * 4 + c] += (255 - pixels[at * 4 + c]) * .32;
-      }
-      continue;
+function wall(square, at, u, v, out, stone) {
+  const { x, y, data, tiles } = square, rock = CELLS * 2 + at;
+  const sx = at % STRIDE, sy = Math.floor(at / STRIDE);
+  if (sx > SIDE || sy > SIDE) return;
+  if (!(data[rock] & 128)) {
+    // At one pixel per sample, catch the light just behind the face.
+    if (!tiles && (data[rock + STRIDE + 1] & 128) && !(data[CELLS + at] & 63)) {
+      for (let c = 0; c < 3; c++) out[c] += (255 - out[c]) * .32;
     }
-    const dry = 1 - ((data[CELLS + at] & 63) / 63) ** .6;
-    const east = data[rock + at + 1] & 128, south = data[rock + at + STRIDE] & 128;
-    const front = !(data[rock + at + STRIDE + 1] & 128);
-    const grain = noise(x * SIDE + sx, y * SIDE + sy);
-    const light = front ? (east ? .62 : .39) + grain * .22 : .93 + grain * .22;
-    for (let v = 0; v < scale; v++) for (let u = 0; u < scale; u++) {
-      const i = ((sy * scale + v) * wide + sx * scale + u) * 4;
-      const along = east ? u : v;
-      const down = east ? v : south ? u : (u + v) / 2;
-      const seam = noise((x * SIDE + sx) * scale + along, y * SIDE + sy);
-      const lip = tiles && front && down < .5 + seam * .65;
-      const shade = lip ? 1.32 : light * (.87 + seam * .26);
-      for (let c = 0; c < 3; c++) {
-        const base = pixels[i + c];
-        pixels[i + c] = base + (stone[c] * shade - base) * dry * (front ? 1 : .55);
-      }
-    }
+    return;
   }
+  const east = data[rock + 1] & 128, south = data[rock + STRIDE] & 128;
+  const front = !(data[rock + STRIDE + 1] & 128);
+  const grain = noise(x * SIDE + sx, y * SIDE + sy);
+  const light = front ? (east ? .62 : .39) + grain * .22 : .93 + grain * .22;
+  const along = east ? u : v;
+  const down = east ? v : south ? u : (u + v) / 2;
+  const seam = noise((x * SIDE + sx) * (tiles ? TEXELS : 1) + along, y * SIDE + sy);
+  const lip = tiles && front && down < .5 + seam * .65;
+  const shade = lip ? 1.32 : light * (.87 + seam * .26);
+  for (let c = 0; c < 3; c++) out[c] += (stone[c] * shade - out[c]) * (front ? 1 : .55);
 }
 
 // The colour of rock on this land, lit from the north-west like the relief.
@@ -171,7 +161,8 @@ function landOf({ level, x, y, data, sides }, land) {
 }
 
 // One texel per sample, the border included.
-function paintSamples({ level, data }, open, { felled, planted, sown }, { classes, floor, field }, pixels) {
+function paintSamples(square, open, { felled, planted, sown }, { classes, floor, field }, pixels) {
+  const { level, data } = square;
   const heights = rockHeights(data, level ? 1 : 2), tiles = 4 ** level, out = [0, 0, 0];
   for (let at = 0; at < CELLS; at++) {
     if (data[at] === 255) continue;
@@ -183,6 +174,7 @@ function paintSamples({ level, data }, open, { felled, planted, sown }, { classe
     // The floor of a wood, then as much of it as its crowns cover.
     mix(out, floor, Math.min(1, trees * 1.4) * .9);
     mix(out, palette[FOREST], (trees - gone) ** .75 * .7);
+    wall(square, at, 0, 0, out, classes[ROCK]);
     const water = data[CELLS + at];
     // A narrow river keeps some colour in a wide sample.
     if (water & 63) mix(out, WATER[water >> 6], ((water & 63) / 63) ** .6);
@@ -193,7 +185,8 @@ function paintSamples({ level, data }, open, { felled, planted, sown }, { classe
 
 // `TEXELS` texels per tile: round shores, rocks and clearings, single crowns
 // and stumps.
-function paintTiles({ x, y, data }, open, { felled, planted, sown }, { classes, floor, field }, pixels) {
+function paintTiles(square, open, { felled, planted, sown }, { classes, floor, field }, pixels) {
+  const { x, y, data } = square;
   const wide = STRIDE * TEXELS, out = [0, 0, 0];
   const rocks = new Float32Array(CELLS), solid = new Float32Array(CELLS), wood = new Float32Array(CELLS), crops = new Float32Array(CELLS), wet = new Float32Array(CELLS);
   for (let at = 0; at < CELLS; at++) {
@@ -221,6 +214,7 @@ function paintTiles({ x, y, data }, open, { felled, planted, sown }, { classes, 
     if (rock) mix(out, rockFace(heights, at, out, classes), within((rock - .35) * 3.3) * .85);
     const litter = between(wood);
     if (litter) mix(out, floor, within((litter - .2) * 1.7) * .85);
+    if ((data[CELLS * 2 + at] & 128) && !wet[at]) wall(square, at, tx % TEXELS, ty % TEXELS, out, classes[ROCK]);
     const water = between(wet);
     if (water > .28) {
       const kinds = [at, at + 1, at - 1, at + STRIDE, at - STRIDE].find(i => data[CELLS + i] & 63);
@@ -233,7 +227,7 @@ function paintTiles({ x, y, data }, open, { felled, planted, sown }, { classes, 
     pixels[p + 3] = 255;
   }
   for (let at = 0; at < CELLS; at++) {
-    const rock = rocks[at], tree = data[at] || planted[at], boulder = !tree && rock > 0 && rock <= .5;
+    const rock = rocks[at], tree = data[at] || planted[at], boulder = !tree && rock > 0 && rock <= .5 && !(data[CELLS * 2 + at] & 128);
     if (!boulder && !tree || data[at] === 255) continue;
     const sx = at % STRIDE, sy = Math.floor(at / STRIDE);
     const chance = noise(sx + x * SIDE, sy + y * SIDE), other = noise(sy + y * SIDE, sx + x * SIDE + 7);
@@ -262,7 +256,6 @@ export function squarePixels(square, land, counts) {
   const wide = STRIDE * (square.tiles ? TEXELS : 1);
   const pixels = new Uint8ClampedArray(wide * wide * 4);
   (square.tiles ? paintTiles : paintSamples)(square, landOf(square, land), counts, land.colours, pixels);
-  walls(square, pixels, land.colours.classes[ROCK]);
   return pixels;
 }
 
