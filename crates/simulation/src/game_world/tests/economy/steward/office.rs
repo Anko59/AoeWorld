@@ -172,21 +172,28 @@ fn an_empty_town_advertises_its_real_free_plot_before_accepting_migrants() {
     assert_eq!(offers.get(&second), Some(&1));
     let at = w.unit(worker).unwrap().position;
     let mut incoming = crate::game_world::IdMap::new();
+    let towns = w.transfer_towns(PlayerId(0), first, Some(&offers));
     assert_eq!(
-        w.steward_with_room(PlayerId(0), first, at, &incoming, Some(&offers))
+        w.transfer_destination(PlayerId(0), first, at, &incoming, &towns)
             .unwrap()
             .0,
         second
     );
     incoming.insert(second, 1);
     assert!(
-        w.steward_with_room(PlayerId(0), first, at, &incoming, Some(&offers))
+        w.transfer_destination(PlayerId(0), first, at, &incoming, &towns)
             .is_none()
     );
     assert_eq!(
-        w.steward_with_room(PlayerId(0), first, at, &incoming, None)
-            .unwrap()
-            .0,
+        w.transfer_destination(
+            PlayerId(0),
+            first,
+            at,
+            &incoming,
+            &w.transfer_towns(PlayerId(0), first, None)
+        )
+        .unwrap()
+        .0,
         second
     );
     w.remove_building(farm);

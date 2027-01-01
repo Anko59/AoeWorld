@@ -61,6 +61,7 @@ fn pool_for(samples: u16) -> Result<&'static rayon::ThreadPool, MinimapError> {
 
 #[derive(Clone, Copy)]
 pub(super) struct Sample {
+    pub cliff: bool,
     pub class: MinimapClass,
     /// Geographic height in centimetres.
     pub height: i32,
@@ -163,6 +164,7 @@ impl Sampler<'_> {
         let progress = Mutex::new(Progress {
             samples: vec![
                 Sample {
+                    cliff: false,
                     class: MinimapClass::Grass,
                     height: 0,
                     ridge: 0,
@@ -251,6 +253,7 @@ impl Sampler<'_> {
         )
         .map_err(MinimapError::Page)?;
         Ok(Sample {
+            cliff: surface.cliff,
             class,
             height: surface.geographic_height_centimeters,
             ridge,

@@ -134,14 +134,6 @@ impl Ranges {
         self.ranges.get(&id)
     }
 
-    pub fn ids(&self) -> impl Iterator<Item = RangeId> + '_ {
-        self.ranges.keys().copied()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.ranges.is_empty()
-    }
-
     /// Somebody is near `id` at `tick`; `land` says its wild numbers can be
     /// read. True when the range must wake for them.
     pub fn want(&mut self, id: RangeId, tick: u64, land: bool) -> bool {

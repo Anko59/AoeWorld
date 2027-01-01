@@ -69,6 +69,10 @@ fn actor_bounds(
     if mirrored {
         frame.anchor[0] = frame.size[0] - frame.anchor[0];
     }
+    let (zoom, _) = unit.visual.sprite_style(camera.zoom);
+    if zoom != camera.zoom && camera.zoom > 0.0 {
+        frame = scaled(frame, (zoom / camera.zoom) as f32);
+    }
     sprite_screen_bounds(
         lifted(frame, unit),
         unit.position,
@@ -258,7 +262,15 @@ pub(super) fn object_depth(object: WorldObject) -> f64 {
         // Order feedback stays above a building used as the rally target.
         WorldObject::Resource(r, _, _) if r.kind == SceneResource::RALLY_FLAG => 4.0,
         WorldObject::Resource(r, _, _) if let Some(half) = scenery_half_extent(r) => {
-            return footprint_depth(position, r.elevation_meters, half);
+            // The near bank of a summit can rise two levels above its
+            // anchor. Keep the whole mountain group in front of that bank
+            // without moving its contact or changing the order of its pieces.
+            let rise = if r.kind == SceneResource::MOUNTAIN {
+                2.0
+            } else {
+                0.0
+            };
+            return footprint_depth(position, r.elevation_meters + rise, half);
         }
         WorldObject::Unit(unit) if unit.kind.building_side().is_some() => {
             return building_depth(unit, None);

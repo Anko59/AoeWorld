@@ -165,7 +165,7 @@ fn an_earlier_saves_herds_are_read_past() {
     let herd: Herd = (7, 1, 3, vec![7, 8], Some(9));
     let single = postcard::to_allocvec(&(vec![herd.clone()], 300_u16)).unwrap();
     let mixed = postcard::to_allocvec(&(vec![(herd, vec![2_u8])], 300_u16)).unwrap();
-    for (version, bytes) in [(104, single), (105, mixed)] {
+    for (version, bytes) in [(104, single), (105, mixed.clone()), (114, mixed)] {
         let changes = super::super::older::Changes::since(version);
         let mut reader = postcard::Deserializer::from_bytes(&bytes);
         let world = <WorldSnapshot as serde::Deserialize>::deserialize(
@@ -203,4 +203,14 @@ pub(super) fn sieges(world: &WorldSnapshot) -> usize {
         *other = named.deserialized().unwrap();
     });
     history - 1
+}
+
+/// Before 114 the world ended just before the empty guard list. The
+/// envelope ends with one more byte for the absent history.
+pub(super) fn with_guards_since_114(world: &WorldSnapshot) -> Vec<u8> {
+    let mut bytes = super::encode(world);
+    if world.version < 114 {
+        assert_eq!(bytes.remove(bytes.len() - 2), 0);
+    }
+    bytes
 }

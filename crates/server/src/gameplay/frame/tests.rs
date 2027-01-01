@@ -93,3 +93,45 @@ fn missing_tick_rebuilds_once_instead_of_losing_earlier_changes() {
     frame.assert_matches_world(&world);
     assert_eq!(frame.visited(), 0);
 }
+
+#[test]
+fn parallel_frame_changes_match_serial_slots_and_generation_masks() {
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(6)
+        .build()
+        .unwrap();
+    let mut world = GameWorld::new(WorldConfig::new(256, 256, Seed(7)).unwrap()).unwrap();
+    world.set_fog_disabled(true);
+    for raw in 0..(6 * CONVERT_TASK) as i32 {
+        let tile = aoe_core::TileCoord::new(10 + raw % 32 * 4, 10 + raw / 32 * 4);
+        let at = aoe_core::WorldPosition::from_tile_center(tile).unwrap();
+        world.spawn_unit(PlayerId(0), at).unwrap();
+    }
+    world.advance();
+    world.advance();
+    let mut serial = UnitFrame::build(&world, 1, 1, None).unwrap();
+    let mut parallel = pool.install(|| UnitFrame::build(&world, 6, 1, None).unwrap());
+    let movers: Vec<_> = world.units().take(6 * CONVERT_TASK).collect();
+    for unit in &movers {
+        let mut destination = unit.position;
+        destination.x += 1024;
+        assert!(world.issue_move(unit.id, destination).unwrap());
+    }
+    for generation in 2..=3 {
+        world.advance();
+        assert!(world.unit_changes().len() >= 2 * CONVERT_TASK);
+        serial = UnitFrame::build(&world, 1, generation, Some(serial)).unwrap();
+        parallel =
+            pool.install(|| UnitFrame::build(&world, 6, generation, Some(parallel)).unwrap());
+        parallel.assert_matches_world(&world);
+        for unit in world.units() {
+            let slot = *serial.index.get(&unit.id).unwrap();
+            assert_eq!(parallel.index.get(&unit.id), Some(&slot));
+            assert_eq!(parallel.state(slot), serial.state(slot));
+            assert_eq!(
+                parallel.unchanged_since(Some(1), slot),
+                serial.unchanged_since(Some(1), slot)
+            );
+        }
+    }
+}

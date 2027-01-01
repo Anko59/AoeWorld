@@ -101,6 +101,9 @@ fn a_walled_camp_is_a_few_orders_and_they_lay_every_piece_once() {
     camp.add(GATE, at(8, 0), shape).unwrap();
     camp.add(BARRACKS, at(5, 5), shape).unwrap();
     let orders = camp_orders(&camp.sites, shape);
+    let mut reversed = camp.sites.clone();
+    reversed.reverse();
+    assert_eq!(camp_orders(&reversed, shape), orders);
     assert!(orders.len() <= 8, "{orders:?}");
     let last = CampSite {
         kind: GATE,

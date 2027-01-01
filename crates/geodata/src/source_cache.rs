@@ -148,16 +148,6 @@ impl SourceCache {
             .join(lock.sha256.to_ascii_lowercase()))
     }
 
-    pub fn offline_missing(&self, locks: &[SourceLock]) -> Result<Vec<String>, CacheError> {
-        let mut missing = Vec::new();
-        for lock in locks {
-            if !self.is_verified(lock)? {
-                missing.push(lock.id.clone());
-            }
-        }
-        Ok(missing)
-    }
-
     pub fn is_verified(&self, lock: &SourceLock) -> Result<bool, CacheError> {
         let path = self.object_path(lock)?;
         match verify_file(&path, lock) {

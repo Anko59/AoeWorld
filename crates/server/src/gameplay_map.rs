@@ -1,12 +1,11 @@
 use crate::GameplayService;
 use aoe_core::{EntityId, PlayerId, TileCoord};
 use aoe_map::{
-    ElevationPage, EnvironmentPageProvider, GAME_TILE_METERS, HistoricalLandUsePage, MapPackage,
-    PotentialBiomePage, PreparedEnvironment, WaterPage,
+    ElevationPage, GAME_TILE_METERS, HistoricalLandUsePage, MapPackage, PotentialBiomePage,
+    PreparedEnvironment, WaterPage,
 };
 use aoe_protocol::MapMetadata;
 use aoe_simulation::{GameWorld, GameWorldError, StartSearchResult};
-use std::sync::Arc;
 
 impl GameplayService {
     pub fn from_map(package: MapPackage) -> Result<Self, GameWorldError> {
@@ -68,43 +67,6 @@ impl GameplayService {
         };
         let primary_unit_id = initialize_village(&mut world, tile)?;
         world.place_relics(&[primary_unit_id], &|| false)?;
-        Ok(Some(Self::from_world(
-            world,
-            primary_unit_id,
-            Some(content_hash),
-            Some(metadata),
-        )))
-    }
-
-    pub fn from_prepared_provider(
-        package: MapPackage,
-        provider: Arc<dyn EnvironmentPageProvider>,
-    ) -> Result<Option<Self>, GameWorldError> {
-        Self::from_prepared_provider_with_cancel(package, provider, &|| false)
-    }
-
-    pub fn from_prepared_provider_with_cancel(
-        package: MapPackage,
-        provider: Arc<dyn EnvironmentPageProvider>,
-        cancelled: &dyn Fn() -> bool,
-    ) -> Result<Option<Self>, GameWorldError> {
-        let content_hash = package.content_hash;
-        let metadata = map_metadata(&package);
-        let mut world = GameWorld::from_page_provider(package, provider)?;
-        let config = world.config();
-        let tile = match world
-            .terrain()
-            .search_start_checked(config, 64, cancelled)
-            .map_err(|_| GameWorldError::InvalidTerrain)?
-        {
-            StartSearchResult::Found(tile) => tile,
-            StartSearchResult::Unavailable => return Ok(None),
-            StartSearchResult::LimitReached | StartSearchResult::Cancelled => {
-                return Err(GameWorldError::StartSearchLimit);
-            }
-        };
-        let primary_unit_id = initialize_village(&mut world, tile)?;
-        world.place_relics(&[primary_unit_id], cancelled)?;
         Ok(Some(Self::from_world(
             world,
             primary_unit_id,

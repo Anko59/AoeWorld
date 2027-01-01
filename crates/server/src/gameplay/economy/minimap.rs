@@ -33,11 +33,8 @@ pub(crate) fn overview(world: &GameWorld, sight: impl Into<Sight>) -> GameplaySe
             (at, player, n)
         });
     let buildings = world
-        .minimap_buildings(sight.player, sight.all, |f| {
-            cell(f.min.x + f.max.x, f.min.y + f.max.y)
-        })
-        .into_iter()
-        .map(|(at, owner)| (at, owner, 1));
+        .minimap_building_counts(sight.player, sight.all)
+        .into_iter();
     let [units, buildings] = layers(units, buildings);
     GameplayServerMessage::Minimap {
         units,

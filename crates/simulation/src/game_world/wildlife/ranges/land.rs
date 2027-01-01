@@ -37,7 +37,7 @@ impl GameWorld {
     /// the ground there that animals keep off.
     pub(super) fn note_land_use(&mut self, ids: &BTreeSet<RangeId>) -> Settled {
         let mut settled = Settled::new();
-        for building in self.buildings() {
+        for building in self.economy.buildings.values() {
             let (min, max) = (building.footprint.min, building.footprint.max);
             let around = TileRect::new(
                 TileCoord::new(min.x - SHY_TILES, min.y - SHY_TILES),

@@ -73,6 +73,9 @@ pub(super) fn reference(
             .expect("river query")
     };
     let (mut classes, mut heights) = (Vec::new(), Vec::new());
+    let mut ridges = Vec::new();
+    let mut walls = Vec::new();
+    let radius = (tiles / (2 * u64::from(samples))).clamp(1, 64) as i32;
     let (mut omitted_streams, mut corrected, mut cliffs) = (0, 0, 0);
     for y in 0..samples {
         for x in 0..samples {
@@ -91,7 +94,13 @@ pub(super) fn reference(
             }
             corrected += usize::from(corrected_land);
             cliffs += usize::from(terrain.surface.is_cliff());
+            walls.push(terrain.water == WaterKind::None && terrain.surface.is_cliff());
             classes.push(class);
+            ridges.push(
+                generator
+                    .ridge_rise(tile, radius, &|| false)
+                    .expect("ridge query"),
+            );
             heights.push(i64::from(terrain.geographic_height_centimeters));
         }
     }
@@ -99,14 +108,34 @@ pub(super) fn reference(
     let mut raster = MINIMAP_MAGIC.to_vec();
     raster.extend_from_slice(&samples.to_le_bytes());
     raster.extend_from_slice(&[0, 0]);
-    raster.extend(classes.iter().zip(shades).map(|(class, shade)| {
-        let flat = matches!(
-            class,
-            MinimapClass::Shore | MinimapClass::River | MinimapClass::Lake | MinimapClass::Ocean
-        );
-        let shade = if flat { FLAT_SHADE } else { shade };
-        *class as u8 | shade << 4
-    }));
+    raster.extend(classes.iter().zip(shades).zip(ridges).enumerate().map(
+        |(i, ((class, shade), rise))| {
+            let class = if walls[i] { MinimapClass::Rock } else { *class };
+            let flat = matches!(
+                class,
+                MinimapClass::Shore
+                    | MinimapClass::River
+                    | MinimapClass::Lake
+                    | MinimapClass::Ocean
+            );
+            let shade = if flat {
+                FLAT_SHADE
+            } else if i % side < side - 1 && walls.get(i + side + 1) == Some(&true) {
+                15
+            } else if walls[i] {
+                0
+            } else if let Some(rise) = rise {
+                // Light on the drawn ridge replaces the broad filtered slope.
+                // Evaluate in wide integers independently of the block renderer.
+                let slope = i128::from(rise) * 10_000 / i128::from(MILLIMETERS_PER_TILE);
+                let steps = 7 * slope / (slope.abs() + 7 * i128::from(SHADE_STEP_PER_MILLE));
+                (i128::from(FLAT_SHADE) + steps) as u8
+            } else {
+                shade
+            };
+            class as u8 | shade << 4
+        },
+    ));
     Reference {
         raster,
         omitted_streams,
@@ -230,4 +259,28 @@ fn raster_bytes_equal_the_reference_on_modelled_water_land_use_and_several_pages
     assert!(count(&farmed.raster, MinimapClass::Cropland) > 0);
     assert!(count(&farmed.raster, MinimapClass::Pasture) > 0);
     compare("mosaic", &mosaic(512), 512, 128, 128);
+}
+
+#[test]
+fn submerged_ledge_has_neither_a_rock_face_nor_a_rim_in_the_raster() {
+    let generator = alpine(768);
+    let mut ledge = (0..96)
+        .flat_map(|y| (0..96).map(move |x| sample_tile(768, 96, x, y)))
+        .filter_map(|tile| surface(&generator, tile))
+        .find(|point| {
+            point.tile.terrain.surface.is_cliff() && point.tile.terrain.water == WaterKind::None
+        })
+        .expect("exposed cliff on the alpine reference map");
+    assert!(aoe_map::RasterSurface::from(&ledge).cliff);
+    for (water, class) in [
+        (WaterKind::Lake, MinimapClass::Lake),
+        (WaterKind::River, MinimapClass::River),
+        (WaterKind::Shallow, MinimapClass::Shore),
+        (WaterKind::Ocean, MinimapClass::Ocean),
+    ] {
+        ledge.tile.terrain.water = water;
+        let sample = aoe_map::RasterSurface::from(&ledge);
+        assert!(!sample.cliff);
+        assert_eq!(classify(sample), class);
+    }
 }

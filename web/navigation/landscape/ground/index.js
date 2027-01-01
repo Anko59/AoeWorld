@@ -70,7 +70,7 @@ export function initGround() {
     const asked = hash;
     loading++;
     try {
-      const response = await fetch(`/maps/${asked}/ground/${square.level}/${square.x}/${square.y}?sheets=1`, mapRequest());
+      const response = await fetch(`/maps/${asked}/ground/${square.level}/${square.x}/${square.y}?sheets=2`, mapRequest());
       const data = response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
       if (asked !== hash) return;
       if (data?.length === bytesOf(square.level)) square.data = data;
@@ -215,7 +215,7 @@ export function initGround() {
         context.globalAlpha = index === step ? share : 1;
         const size = 2 ** STEPS[index].level;
         for (const { canvas, x, y } of list) {
-          context.drawImage(canvas, (x * SIDE - 1) * size, (y * SIDE - 1) * size, STRIDE * size, STRIDE * size);
+          drawSquare(context, canvas, x, y, size);
           drawn++;
         }
       }
@@ -223,4 +223,12 @@ export function initGround() {
       return drawn;
     },
   };
+}
+
+// Keep one sample of overlap so the projected edges leave no hairline.
+// The top and left borders can see all three samples used for cliff light.
+// The bottom and right borders cannot, so leave those to the next square.
+export function drawSquare(context, canvas, x, y, size) {
+  const source = canvas.width * (SIDE + 1) / STRIDE, span = (SIDE + 1) * size;
+  context.drawImage(canvas, 0, 0, source, source, (x * SIDE - 1) * size, (y * SIDE - 1) * size, span, span);
 }

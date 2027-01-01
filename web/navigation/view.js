@@ -1,7 +1,7 @@
 import { minimapOrderPoint, minimapProject, minimapWorldPoint } from '/minimap.js';
 import { createCopy } from '/navigation/landscape/layout/copy.js';
 import { initLocator } from '/navigation/minimap/locator.js';
-import { initMarks } from '/navigation/minimap/marks.js';
+import { initMarks, siteMarkers } from '/navigation/minimap/marks.js';
 
 // The drawn map in page px, its letterboxing left out; null while it is hidden.
 function drawnMap(bounds, stretch) {
@@ -21,7 +21,8 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, kings
   const layer = document.getElementById('minimap-view');
   const indicator = document.getElementById('minimap-zoom');
   let world = [1, 1], camera = [0, 0], revision = 0, generation = 0;
-  // Numbers for every man and building known.
+  // Building rows are shared with the strategic map.
+  let sites = [];
   const actors = createCopy(), overview = createCopy();
   let zoom = 1, center = [.5, .5], follow = true, dragging = null;
   let signature = '', side = 1;
@@ -34,8 +35,18 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, kings
   // below it, so the coarse cells stay until a stream with buildings arrives.
   let asked = true, complete = true;
   const fine = () => zoom >= 4 && complete;
-  // What the marks are drawn from: men and buildings, or cells with a count.
-  const shown = () => fine() ? { records: actors.values, stride: 5 } : { records: overview.values, stride: 6 };
+  // Only an explicit diagnostic asks for a single list of displayed marks.
+  function shown() {
+    if (!fine()) return { records: overview.values, stride: 6 };
+    if (!sites.length) return { records: actors.values, stride: 5 };
+    const records = new Float64Array(actors.values.length + sites.length / 2);
+    records.set(actors.values);
+    let at = actors.values.length;
+    siteMarkers(sites, (kind, x, y, owner, colour) => {
+      records[at++] = kind; records[at++] = x; records[at++] = y; records[at++] = owner; records[at++] = colour;
+    });
+    return { records, stride: 5 };
+  }
   function render() {
     locator.draw(ground, world, state());
     const next = [world, center, zoom, side, generation, frame?.width, frame?.height, frame?.inset].flat().join(',');
@@ -46,8 +57,8 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, kings
     attribute(panel, 'data-minimap-zoom', zoom);
     const label = `${Number(zoom.toFixed(1))}×`;
     if (indicator.textContent !== label) indicator.textContent = label;
-    const { records, stride } = shown();
-    drawMarks(records, world, state(), frame, stride);
+    if (fine()) drawMarks(actors.values, world, state(), frame, 5, sites);
+    else drawMarks(overview.values, world, state(), frame, 6);
     pings?.draw(world, state(), frame);
     alerts?.draw(world, state(), frame);
     flares?.draw(world, state(), frame);
@@ -128,6 +139,11 @@ export function initMinimapView(svg, panel, jump, order, { alerts, flares, kings
     minimap(values) {
       if (!overview.take(values)) return;
       if (!fine()) { generation++; render(); }
+    },
+    get bytes() { return actors.values.buffer.byteLength + overview.values.buffer.byteLength; },
+    sites(rows) {
+      sites = rows;
+      if (fine()) { generation++; render(); }
     },
     wantsBuildings: () => asked = zoom >= 4,
     actors(values) {

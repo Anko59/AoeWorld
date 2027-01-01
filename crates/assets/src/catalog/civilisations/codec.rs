@@ -85,9 +85,15 @@ impl Read<'_> {
     }
 
     fn projectile(&mut self) -> Option<ProjectileArt> {
-        let [id, art] = self.words::<2, 4>()?;
+        let [id, art, alternate] = self.words::<3, 6>()?;
+        let chemistry = graphic(alternate);
         let arc = f32::from_le_bytes(self.array()?);
-        Some(ProjectileArt { id, art, arc })
+        Some(ProjectileArt {
+            id,
+            art,
+            chemistry,
+            arc,
+        })
     }
 }
 
@@ -103,7 +109,19 @@ pub(super) fn decode(bytes: &[u8]) -> Option<CivilisationArt> {
         animations: input.rows(MAX_SOURCES, 16, Read::animation)?,
         units: input.rows(MAX_BINDINGS, 16, Read::unit)?,
         buildings: input.rows(MAX_BINDINGS, 16, Read::building)?,
-        projectiles: input.rows(MAX_BINDINGS, 8, Read::projectile)?,
+        projectiles: input.rows(MAX_BINDINGS, 10, Read::projectile)?,
+        launchers: input.rows(MAX_BINDINGS, 16, |input| {
+            let [id, projectile] = input.words::<2, 4>()?;
+            let mut offset = [0.0; 3];
+            for v in &mut offset {
+                *v = f32::from_le_bytes(input.array()?);
+            }
+            Some(Launcher {
+                id,
+                projectile,
+                offset,
+            })
+        })?,
     };
     input.0.is_empty().then_some(art)
 }
@@ -162,8 +180,18 @@ pub(super) fn encode(art: &CivilisationArt) -> Vec<u8> {
     }
     words(&mut bytes, [art.projectiles.len() as u16]);
     for row in &art.projectiles {
-        words(&mut bytes, [row.id, row.art]);
+        words(
+            &mut bytes,
+            [row.id, row.art, row.chemistry.unwrap_or(u16::MAX)],
+        );
         bytes.extend(row.arc.to_le_bytes());
+    }
+    words(&mut bytes, [art.launchers.len() as u16]);
+    for row in &art.launchers {
+        words(&mut bytes, [row.id, row.projectile]);
+        for v in row.offset {
+            bytes.extend(v.to_le_bytes());
+        }
     }
     bytes
 }

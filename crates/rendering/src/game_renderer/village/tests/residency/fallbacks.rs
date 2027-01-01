@@ -250,3 +250,26 @@ fn imported_collapse_streams_only_the_current_pose() {
         );
     }
 }
+
+#[wasm_bindgen_test]
+fn volley_demand_shares_visible_cells_without_losing_a_different_pitch() {
+    let mut art = art();
+    let frame = art.village[1][0];
+    art.actors = vec![
+        (1..=480)
+            .map(|stream| GameFrame { stream, ..frame })
+            .collect(),
+    ];
+    let mut shot = unit(SceneUnitKind::actor(0)).with_actor_frame(0);
+    shot.visual = shot.visual.with_plain_arrow();
+    let mut outside = shot;
+    outside.position = [9000.0; 2];
+    let other = shot.with_actor_frame(1 << 4);
+    let volley = [outside, shot, shot, other];
+    let cells = crate::scene_native_substitutes(&art, &volley, &[], camera(), 0);
+    assert_eq!(cells.iter().map(|c| c.0).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(
+        crate::scene_native_prefetch(&art, &volley, camera(), 0),
+        (vec![1, 2], vec![3, 4])
+    );
+}

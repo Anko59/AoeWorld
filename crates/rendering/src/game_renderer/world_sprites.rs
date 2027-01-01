@@ -323,9 +323,10 @@ pub(super) fn emit_world_sprite_frames(
         else {
             continue;
         };
-        let scale = camera.zoom as f32;
-        let width = f64::from(frame.size[0]) * camera.zoom;
-        let height = f64::from(frame.size[1]) * camera.zoom;
+        let (zoom, color) = unit.visual.sprite_style(camera.zoom);
+        let scale = zoom as f32;
+        let width = f64::from(frame.size[0]) * zoom;
+        let height = f64::from(frame.size[1]) * zoom;
         if screen.x + width < 0.0
             || screen.y + height < 0.0
             || screen.x - width > camera.viewport[0]
@@ -340,11 +341,11 @@ pub(super) fn emit_world_sprite_frames(
         }
         let x = screen.x
             - if flipped {
-                width - f64::from(frame.anchor[0]) * camera.zoom
+                width - f64::from(frame.anchor[0]) * zoom
             } else {
-                f64::from(frame.anchor[0]) * camera.zoom
+                f64::from(frame.anchor[0]) * zoom
             };
-        let y = screen.y - f64::from(frame.anchor[1]) * camera.zoom;
+        let y = screen.y - f64::from(frame.anchor[1]) * zoom;
         let mut sprite = Sprite {
             position: [
                 ((x + width / 2.0) / camera.viewport[0] * 2.0 - 1.0) as f32,
@@ -354,7 +355,7 @@ pub(super) fn emit_world_sprite_frames(
                 (width / camera.viewport[0]) as f32,
                 (height / camera.viewport[1]) as f32,
             ],
-            color: [1.0; 4],
+            color,
             uv,
             depths: [0.0; 4],
             terrain_blend: [[0.0; 4]; 2],

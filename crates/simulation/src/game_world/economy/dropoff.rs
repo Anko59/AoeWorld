@@ -71,6 +71,7 @@ struct DropoffSites {
     ordinary: Vec<(TileRect, EntityId)>,
     docks: Vec<(TileRect, EntityId)>,
     unfinished: Vec<EntityId>,
+    nearby: aoe_map::FastMap<(i32, i32), Vec<usize>>,
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -186,19 +187,30 @@ impl GameWorld {
         from: TileCoord,
         kind: ResourceKind,
         allow_docks: bool,
-    ) -> impl Iterator<Item = EntityId> + use<> {
+    ) -> impl Iterator<Item = EntityId> + '_ {
         let scope = if allow_docks {
             Scope::All
         } else {
             Scope::NoDocks
         };
-        let mut waiting: BinaryHeap<_> = self
-            .dropoff_sites(player, kind)
-            .into_iter()
-            .flat_map(|sites| sites.scores(self, from, scope))
-            .map(Reverse)
-            .collect();
-        std::iter::from_fn(move || waiting.pop().map(|Reverse((_, id))| id))
+        let sites = self.dropoff_sites(player, kind);
+        let first = sites
+            .filter(|_| !allow_docks)
+            .and_then(|sites| self.nearby_land_dropoff(sites, from));
+        // Only pay for the heap if the walk to the nearest site fails
+        // or the local index could not prove a global minimum.
+        let mut waiting = None;
+        first.into_iter().chain(std::iter::from_fn(move || {
+            let heap = waiting.get_or_insert_with(|| {
+                sites
+                    .into_iter()
+                    .flat_map(|sites| sites.scores(self, from, scope))
+                    .filter(|&(_, id)| Some(id) != first)
+                    .map(Reverse)
+                    .collect::<BinaryHeap<_>>()
+            });
+            heap.pop().map(|Reverse((_, id))| id)
+        }))
     }
 
     /// Every completed building of `player` that accepts `kind`, nearest first
@@ -264,6 +276,34 @@ impl GameWorld {
                 sites.ordinary.push((b.footprint, b.id));
             }
         }
+        // The ring is [min-1,max] inclusive. Cover all queries whose
+        // squared distance to it is at most 25, including ties on corners.
+        if sites.ordinary.len() >= 32 {
+            for (i, &(r, _)) in sites.ordinary.iter().enumerate() {
+                for y in (r.min.y - 6).div_euclid(8)..=(r.max.y + 5).div_euclid(8) {
+                    for x in (r.min.x - 6).div_euclid(8)..=(r.max.x + 5).div_euclid(8) {
+                        sites.nearby.entry((x, y)).or_default().push(i);
+                    }
+                }
+            }
+        }
         sites
+    }
+
+    /// May decline. A positive answer is also the global minimum. Fish
+    /// destinations can include Docks and continue through the full search.
+    fn nearby_land_dropoff(&self, sites: &DropoffSites, from: TileCoord) -> Option<EntityId> {
+        let cell = (from.x.div_euclid(8), from.y.div_euclid(8));
+        let local = sites.nearby.get(&cell)?;
+        let completed = sites.unfinished.iter().filter_map(|&id| {
+            let b = self.building(id)?;
+            (b.kind != BuildingKind::Dock && b.is_complete()).then_some((b.footprint, id))
+        });
+        let (r, id) = local
+            .iter()
+            .map(|&i| sites.ordinary[i])
+            .chain(completed)
+            .min_by_key(|&(r, id)| (ring_distance(r, from), id))?;
+        (ring_distance(r, from) <= 25).then_some(id)
     }
 }

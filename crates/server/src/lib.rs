@@ -33,9 +33,8 @@ pub(crate) use map_store::{PageResidency, load as load_map_packages};
 #[cfg(feature = "sampling-profiler")]
 pub use sampling::spawn as start_sampling_profile;
 pub use source_qualification::{
-    ScaleQualificationError, SourceCountryProbe, SourceQualificationProgress,
-    SourceQualificationReport, SourceScaleEvidence, SourceScalePackageReference,
-    run_source_country_probe, run_source_qualification,
+    ScaleQualificationError, SourceQualificationProgress, SourceQualificationReport,
+    SourceScaleEvidence, SourceScalePackageReference, run_source_qualification,
     run_source_qualification_with_geographic_reference, run_source_scale_qualification,
 };
 

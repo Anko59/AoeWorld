@@ -19,9 +19,13 @@ pub struct ProjectileState {
     pub launched: Tick,
     pub impact: Tick,
     pub kind: ProjectileKind,
+    /// DAT object for the visible firing position, independent of damage.
+    pub launcher: Option<u16>,
+    pub chemistry: bool,
 }
 pub(super) fn valid_projectile(p: &ProjectileState, tick: Tick) -> bool {
     p.kind != ProjectileKind::Native(0)
+        && (p.attacker.is_some() || p.launcher.is_none())
         && p.launched <= tick
         && tick < p.impact
         && p.impact > p.launched

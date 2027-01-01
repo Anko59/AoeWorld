@@ -207,3 +207,43 @@ fn a_dominated_neighbour_skips_terrain_but_still_observes_cancellation() {
         0
     );
 }
+
+#[test]
+fn thin_routes_allocate_only_touched_rows_and_preserve_full_scores() {
+    use std::collections::BTreeMap;
+    let origin = TileCoord::new(100, 100);
+    for vertical in [false, true] {
+        let mut records = Records::new(origin);
+        let mut expected = BTreeMap::new();
+        let tile = |i| {
+            if vertical {
+                TileCoord::new(100, 100 + i)
+            } else {
+                TileCoord::new(100 + i, 100)
+            }
+        };
+        for cost in [(1 << 28) - 1, 1 << 28, 7] {
+            for i in (-33..=32).chain([-32769, -32768, 32767, 32768]) {
+                let key = tile(i);
+                let value = SearchRecord::new(cost, (1, 1));
+                records.insert(key, value);
+                expected.insert(key, value);
+                assert_eq!(records.get(&key), Some(value));
+                assert_eq!(records.len(), expected.len());
+            }
+            assert_eq!(
+                records.allocated_rows(),
+                if cost >= 1 << 28 {
+                    0
+                } else if vertical {
+                    64
+                } else {
+                    1
+                }
+            );
+            assert_eq!(records.iter().collect::<BTreeMap<_, _>>(), expected);
+            assert_eq!(records.iter().count(), expected.len());
+            assert!(!records.contains_key(&TileCoord::new(101, 101)));
+        }
+    }
+}

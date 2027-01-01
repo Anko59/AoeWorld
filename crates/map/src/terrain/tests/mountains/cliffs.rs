@@ -154,3 +154,26 @@ fn every_cliff_piece_is_one_sprite_on_an_impassable_cell() {
     assert_eq!(facings[3] + facings[4] + facings[5], 0);
     assert!(facings.iter().filter(|count| **count > 0).count() >= 3);
 }
+
+#[test]
+fn sculpted_ledge_raises_the_whole_wall_without_closing_passes() {
+    let source = plane(-432, 0);
+    let sculpted = source.clone().with_sculpted_relief();
+    let mut walls = 0;
+    for x in 96..300 {
+        for y in 600..612 {
+            let at = TileCoord::new(x, y);
+            let old = source.sample_base_tile(at);
+            let new = sculpted.sample_base_tile(at);
+            assert_eq!(is_cliff(old), is_cliff(new));
+            if is_cliff(old) {
+                walls += 1;
+                assert_eq!(
+                    new.surface.corner_game_height_levels,
+                    old.surface.corner_game_height_levels.map(|h| h + 3)
+                );
+            }
+        }
+    }
+    assert!(walls > 0);
+}

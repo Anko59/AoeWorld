@@ -79,3 +79,45 @@ fn test_remote_camp_under_attack_gets_its_own_tower_without_a_threatened_town_ce
         "a threatened remote site authorises its own tower: {towers:?}"
     );
 }
+
+#[test]
+fn lost_buildings_alert_the_last_known_cell_until_the_deadline() {
+    use crate::play::fortification::threat::observe;
+    let mut realm = kingdom(40, 1);
+    let kind = BuildingKind::LumberCamp;
+    realm.world.buildings.extend([
+        building(901, kind, (200, 200)),
+        building(900, kind, (400, 400)),
+        building(901, kind, (75, 55)),
+    ]);
+    let previous: std::collections::BTreeMap<_, _> = realm
+        .world
+        .buildings
+        .iter()
+        .map(|b| (b.id, b.center()))
+        .collect();
+    observe(&mut realm.ctx());
+    realm.world.buildings.retain(|b| b.id < 900);
+    let lost =
+        [(900, false), (901, true), (902, true)].map(|(id, mine)| Event::BuildingDestroyed {
+            id: EntityId(id),
+            kind,
+            owner: PlayerId(u16::from(!mine)),
+            mine,
+        });
+    observe(&mut realm.ctx_with(&lost));
+    let (x, y) = previous[&901];
+    let side = realm.config.fort_alert_cell;
+    let cell = (x.div_euclid(side), y.div_euclid(side));
+    let until = realm.world.tick + realm.ticks(realm.config.fort_threat_seconds);
+    assert_eq!(
+        realm.board.defence_alerts,
+        std::collections::BTreeMap::from([(cell, until)])
+    );
+    realm.world.tick = until - 1;
+    observe(&mut realm.ctx());
+    assert_eq!(realm.board.defence_alerts.get(&cell), Some(&until));
+    realm.world.tick = until;
+    observe(&mut realm.ctx());
+    assert!(realm.board.defence_alerts.is_empty());
+}

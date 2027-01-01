@@ -24,6 +24,8 @@ async fn siege_stone_scene_advances_every_native_cell_and_expires_at_impact() {
         overview: vec![],
     }));
     client.village.projectiles = vec![aoe_protocol::ProjectileState {
+        launcher: None,
+        chemistry: false,
         id: 1,
         attacker: None,
         from: WorldPosition::new(10_000, 10_000),
@@ -80,6 +82,8 @@ async fn galley_bolt_is_drawn_as_the_bolt_actor_until_impact() {
     }));
     client.village.tick = 105;
     client.village.projectiles = vec![aoe_protocol::ProjectileState {
+        launcher: None,
+        chemistry: false,
         id: 1,
         attacker: None,
         from: WorldPosition::new(10_000, 10_000),
@@ -112,6 +116,8 @@ async fn fire_stream_uses_its_dat_lifetime_after_the_damage_tick() {
     client.village.projectile_particles.insert(
         1,
         aoe_protocol::ProjectileState {
+            launcher: None,
+            chemistry: false,
             id: 1,
             attacker: None,
             from: WorldPosition::new(10_000, 10_000),
@@ -206,6 +212,8 @@ async fn owner_review_arrow_and_bolt_scene_actors_use_the_same_mapped_flight() {
         (372, SceneUnitKind::ScorpionBolt, 0),
     ] {
         client.village.projectiles = vec![aoe_protocol::ProjectileState {
+            launcher: None,
+            chemistry: false,
             id: 1,
             attacker: None,
             from: WorldPosition::new(10_000, 10_000),
@@ -220,4 +228,70 @@ async fn owner_review_arrow_and_bolt_scene_actors_use_the_same_mapped_flight() {
         assert_eq!(shot.facing, (phase << 4) | 2);
     }
     client.canvas.remove();
+}
+
+#[wasm_bindgen_test]
+fn pitch_follows_the_tangent_including_elevation_and_tower_height() {
+    let arrow = |t| flight(1.0, 1.0, 8.0, -0.25, t);
+    assert_eq!(arrow(0.0), (1.0, 1.0));
+    assert_eq!(arrow(0.5), (3.0, 0.0));
+    assert_eq!(arrow(1.0), (1.0, -1.0));
+    let phases = [0.0, 0.5, 1.0].map(|t| pitch(11, arrow(t).1));
+    assert!(phases[0] < phases[1] && phases[1] < phases[2]);
+    assert_eq!(phases[1], 5);
+    assert_eq!(pitch(1, -8.0), 0);
+    assert_eq!(flight(3.0, 3.0, 0.0, 0.2, 0.5), (3.0, 0.0));
+    let tower = |t| flight(7.0, 1.0, 4.0, 0.1, t);
+    assert_eq!(tower(0.0).0, 7.0);
+    assert!(tower(0.0).1 < 0.0);
+    assert_eq!(tower(1.0).0, 1.0);
+}
+
+#[wasm_bindgen_test]
+fn launch_offset_rotates_with_the_weapon_and_stops_at_point_blank_range() {
+    let from = [3.0, 4.0];
+    let offset = [0.25, 0.5, 2.0];
+    assert_eq!(muzzle(from, [6.0, 4.0], offset), [3.5, 4.25]);
+    assert_eq!(muzzle(from, [3.0, 7.0], offset), [2.75, 4.5]);
+    assert_eq!(muzzle(from, from, offset), from);
+    assert_eq!(muzzle(from, [3.25, 4.0], offset), from);
+}
+
+#[wasm_bindgen_test]
+fn volley_reuses_endpoint_heights_only_for_matching_paths() {
+    use aoe_core::{Tick, WorldPosition};
+    let shot = ProjectileState {
+        launcher: None,
+        chemistry: false,
+        id: 1,
+        attacker: None,
+        from: WorldPosition::new(0, 0),
+        to: WorldPosition::new(2048, 0),
+        launched: Tick(1),
+        impact: Tick(10),
+        kind: ProjectileKind::Arrow,
+    };
+    let next = ProjectileState {
+        id: 2,
+        launched: Tick(2),
+        ..shot
+    };
+    let moved = ProjectileState {
+        to: WorldPosition::new(4096, 0),
+        ..next
+    };
+    let calls = std::cell::Cell::new(0);
+    let ground = |at: [f64; 2]| {
+        calls.set(calls.get() + 1);
+        at[0]
+    };
+    let mut slot = None;
+    volley_path(&mut slot, &shot, None, &ground);
+    assert_eq!(volley_path(&mut slot, &next, None, &ground).end_height, 3.0);
+    assert_eq!(calls.get(), 2);
+    assert_eq!(
+        volley_path(&mut slot, &moved, None, &ground).end_height,
+        5.0
+    );
+    assert_eq!(calls.get(), 4);
 }

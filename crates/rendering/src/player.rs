@@ -43,7 +43,7 @@ impl SceneUnitVisual {
         self
     }
 
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", test))]
     pub(crate) fn is_roof_flag(self) -> bool {
         self.0 & (2048 | 4096) == 4096
     }
@@ -77,9 +77,25 @@ impl SceneUnitVisual {
         self
     }
 
+    /// A plain shaft needs contrast when downsampling would erase it.
+    pub fn with_plain_arrow(mut self) -> Self {
+        self.1 = [2, 0];
+        self
+    }
+
+    #[cfg(any(target_arch = "wasm32", test))]
+    pub(crate) fn sprite_style(self, zoom: f64) -> (f64, [f32; 4]) {
+        if self.1 == [2, 0] && zoom < 1.0 && !self.is_roof_flag() {
+            let shade = (zoom as f32).max(0.35);
+            (zoom.max(0.90), [shade, shade, shade, 1.0])
+        } else {
+            (zoom, [1.0; 4])
+        }
+    }
+
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn effect(self) -> bool {
-        self.1 == [1, 0] && !self.is_roof_flag()
+        matches!(self.1, [1 | 2, 0]) && !self.is_roof_flag()
     }
 
     #[cfg(target_arch = "wasm32")]

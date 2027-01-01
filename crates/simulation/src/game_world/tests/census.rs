@@ -118,3 +118,58 @@ fn the_watch_margin_still_deploys_files_at_the_map_edges() {
         assert_eq!(w.units().len(), 4);
     }
 }
+
+#[test]
+fn overview_matches_a_fresh_scan_across_capture_construction_and_fog() {
+    for workers in [1, 6] {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .build()
+            .unwrap()
+            .install(|| {
+                let mut w = world();
+                let id = w
+                    .place_town_center(PlayerId(0), TileCoord::new(65, 65))
+                    .unwrap();
+                let template = w.building(id).unwrap().into_owned();
+                for i in 100..8300 {
+                    let mut site = template.clone();
+                    site.id = aoe_core::EntityId(i);
+                    site.footprint = TileRect::from_xywh((i % 200) as i32, (i / 200) as i32, 2, 2);
+                    site.state = crate::ConstructionState::Planned;
+                    w.economy.buildings.insert(site.id, site);
+                }
+                let check = |w: &GameWorld| {
+                    for player in [PlayerId(0), PlayerId(1)] {
+                        for all in [false, true] {
+                            let mut expected = std::collections::BTreeMap::new();
+                            for key in w.minimap_buildings(player, all, |f| {
+                                let axis =
+                                    |x: i32, size: i32| (x * 128 / size).clamp(0, 255) as u16;
+                                axis(f.min.x + f.max.x, w.config.width_tiles)
+                                    + 256 * axis(f.min.y + f.max.y, w.config.height_tiles)
+                            }) {
+                                *expected.entry(key).or_insert(0u32) += 1;
+                            }
+                            let mut actual = std::collections::BTreeMap::new();
+                            for (cell, owner, n) in w.minimap_building_counts(player, all) {
+                                *actual.entry((cell, owner)).or_insert(0u32) += n;
+                            }
+                            assert_eq!(actual, expected);
+                        }
+                    }
+                };
+                check(&w);
+                w.economy.buildings.get_mut(&id).unwrap().player = PlayerId(1);
+                w.economy
+                    .buildings
+                    .get_mut(&aoe_core::EntityId(101))
+                    .unwrap()
+                    .state = crate::ConstructionState::Complete;
+                check(&w);
+                w.economy.buildings.remove(&aoe_core::EntityId(102));
+                w.set_fog_disabled(true);
+                check(&w);
+            });
+    }
+}

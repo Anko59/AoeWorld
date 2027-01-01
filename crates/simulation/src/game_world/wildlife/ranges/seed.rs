@@ -52,7 +52,7 @@ impl GameWorld {
     /// No building within what a predator sees, and a margin.
     fn far_from_villages(&self, tile: TileCoord, kind: AnimalKind) -> bool {
         let reach = i32::from(kind.rules().sight_tiles) + PREDATOR_MARGIN_TILES;
-        self.buildings().all(|b| {
+        self.economy.buildings.values().all(|b| {
             let ground = b.footprint;
             let dx = (ground.min.x - tile.x).max(tile.x - ground.max.x + 1);
             let dy = (ground.min.y - tile.y).max(tile.y - ground.max.y + 1);

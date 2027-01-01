@@ -234,6 +234,7 @@ fn install_colour(shared: Rc<RefCell<Client>>, colour: [u8; 3]) -> Result<(), Js
                         client.terrain_scene.get_mut().take();
                         client.native = native;
                         client.team_colour = client.watching.team_colour(colour);
+                        client.village.sites_sent.set(None);
                         client.rendered_frame.clear();
                         loaded.set(colour);
                     }

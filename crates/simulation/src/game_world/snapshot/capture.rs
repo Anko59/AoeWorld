@@ -122,6 +122,7 @@ impl GameWorld {
             animals: self.animal_records(),
             carcasses: self.carcass_records(),
             trades: self.trade_records(),
+            castle_guards: self.castle_guards(),
             vassal_released: self.vassal_releases(),
             labour: self.saved_labour(),
             transport_trips: self.saved_journeys(),

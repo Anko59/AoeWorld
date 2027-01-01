@@ -48,11 +48,17 @@ impl GameWorld {
         let Some(player) = self.economy.steward_homes.get(&from).map(|h| h.player) else {
             return sent;
         };
+        if workers.is_empty() {
+            return sent;
+        }
+        // Transfers change reservations, never the set of neighbouring towns.
+        let towns = self.transfer_towns(player, from, openings);
         for &worker in workers {
             let Some(at) = self.unit(worker).map(|u| u.position) else {
                 continue;
             };
-            let Some((dest, center)) = self.steward_with_room(player, from, at, incoming, openings)
+            let Some((dest, center)) =
+                self.transfer_destination(player, from, at, incoming, &towns)
             else {
                 if openings.is_some() {
                     self.route_metrics.awaiting_post += 1;
@@ -139,38 +145,49 @@ impl GameWorld {
             matches!(self.issue_move(worker, to), Ok(true))
         }
     }
-    pub(in crate::game_world) fn steward_with_room(
+    pub(in crate::game_world) fn transfer_towns(
+        &self,
+        player: PlayerId,
+        from: EntityId,
+        openings: Option<&IdMap<usize>>,
+    ) -> Vec<(EntityId, WorldPosition, usize)> {
+        let Some(towns) = self.economy.stewards.by_player.get(&player) else {
+            return Vec::new();
+        };
+        let local = !self.economy.steward_homes[&from].realm_office;
+        let eligible = |id| id != from && (!local || self.steward_neighbours(from, id));
+        if let Some(offers) = openings {
+            offers
+                .iter()
+                .filter(|&(&id, _)| eligible(id))
+                .filter_map(|(&id, &n)| Some((id, *towns.get(&id)?, n)))
+                .collect()
+        } else {
+            towns
+                .iter()
+                .filter(|&(&id, _)| eligible(id))
+                .map(|(&id, &center)| (id, center, usize::MAX))
+                .collect()
+        }
+    }
+
+    pub(in crate::game_world) fn transfer_destination(
         &self,
         player: PlayerId,
         from: EntityId,
         at: WorldPosition,
         incoming: &IdMap<usize>,
-        openings: Option<&IdMap<usize>>,
+        towns: &[(EntityId, WorldPosition, usize)],
     ) -> Option<(EntityId, WorldPosition)> {
-        let towns = self.economy.stewards.by_player.get(&player)?;
         let reserved = |id: EntityId| incoming.get(&id).copied().unwrap_or(0);
-        // An AI realm moves its villagers as it likes; others stay close.
-        let home = self.economy.steward_homes.get(&from);
-        let local = home.is_some_and(|h| !h.realm_office);
-        let candidate = |id: EntityId, center: WorldPosition, vacant: Option<usize>| {
-            let taken = vacant.is_some_and(|n| reserved(id) >= n);
-            let far = local && !self.steward_neighbours(from, id);
-            (id != from && !taken && !far).then_some((id, center))
-        };
+        let local = !self.economy.steward_homes[&from].realm_office;
         let room = |id| {
             self.steward_can_receive(id, reserved(id)) && !(local && self.steward_lacks_work(id))
         };
-        if let Some(offers) = openings {
-            let available = offers
-                .iter()
-                .filter_map(|(&id, &n)| candidate(id, *towns.get(&id)?, Some(n)));
-            self.nearest_walkable_steward(player, at, available, room)
-        } else {
-            let available = towns
-                .iter()
-                .filter_map(|(&id, &center)| candidate(id, center, None));
-            self.nearest_walkable_steward(player, at, available, room)
-        }
+        let available = towns
+            .iter()
+            .filter_map(|&(id, center, n)| (reserved(id) < n).then_some((id, center)));
+        self.nearest_walkable_steward(player, at, available, room)
     }
 
     /// Probe in distance and identifier order. A pending search gets its

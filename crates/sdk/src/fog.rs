@@ -51,7 +51,7 @@ pub struct FogMemory {
     /// The view the server last sent whole, with its changes since laid over.
     view: Option<FogState>,
     /// Explored chunks: 0 unexplored, 1 explored (never downgraded).
-    explored: BTreeMap<(i32, i32), Box<Explored>>,
+    explored: aoe_map::FastMap<(i32, i32), Box<Explored>>,
     /// Bounds of exact discoveries. There can still be holes inside.
     bounds: Option<TileRect>,
     /// Pixels of the strategic overview ever seen explored: the slot's whole
@@ -375,8 +375,8 @@ impl FogMemory {
 
 impl FogMemory {
     pub(crate) fn storage_bytes(&self) -> usize {
-        let chunks = self.explored.len()
-            * (size_of::<(i32, i32)>() + size_of::<Box<Explored>>() + size_of::<Explored>());
+        let chunks = self.explored.len() * size_of::<Explored>()
+            + self.explored.capacity() * size_of::<(Chunk, Box<Explored>)>();
         let view = self.view.as_ref().map_or(0, |v| {
             v.tiles.capacity() + v.overview.capacity() * size_of::<(u16, u8)>()
         });
