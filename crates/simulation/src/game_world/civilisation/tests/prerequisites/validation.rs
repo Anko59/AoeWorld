@@ -3,6 +3,9 @@ use super::*;
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "forced selectable grant",
+        "missing unit object",
+        "missing gated building object",
         "rival replacements",
         "different triggers on one unit",
         "unattainable enable command on unavailable card",
@@ -27,6 +30,18 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         let key = id(Tech::Loom);
         let row = civ.research.get_mut(&key).unwrap();
         match reason {
+            "forced selectable grant" => {
+                let bonus = (4, 4, -1, 0, 9.);
+                row.commands.push(bonus);
+                civ.passive.extend([(8, key as i16, 12, 0, 2.), bonus]);
+            }
+            "missing unit object" => {
+                civ.objects.remove(&24);
+            }
+            "missing gated building object" => {
+                row.commands.push((2, 82, 1, 0, 0.));
+            }
+
             "rival replacements" => {
                 let keep = civ.research.get_mut(&id(Tech::Keep)).unwrap();
                 keep.prerequisites = vec![id(Tech::GuardTower)];

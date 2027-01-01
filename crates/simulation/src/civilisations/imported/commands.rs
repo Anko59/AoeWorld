@@ -283,6 +283,17 @@ impl Commands {
             .filter(|(from, to)| from != to && buildings.contains(from) && buildings.contains(to))
             .filter_map(|&(_, to)| slots.building(to))
             .collect();
+        // The extractor flattens forced player and team research grants.
+        // Keeping a selectable copy would apply the same source twice.
+        let forced: BTreeSet<_> = civ
+            .passive
+            .iter()
+            .filter_map(|&(op, target, attr, _, state)| {
+                (matches!(op, 8 | 18) && attr == 12 && state == 2.)
+                    .then(|| u16::try_from(target).ok())
+                    .flatten()
+            })
+            .collect();
         for (&id, &tech) in &projection.cards {
             let producers: BTreeSet<_> = civ.research[&id]
                 .locations
@@ -299,6 +310,11 @@ impl Commands {
                 })
             });
             let reason = match () {
+                _ if forced.contains(&id)
+                    && civ.research[&id].locations.iter().any(|l| l.can_research()) =>
+                {
+                    "forced selectable grant"
+                }
                 _ if !producers.is_disjoint(&successors) => "research at replacement building",
                 _ if producers.len() > 1
                     && civ
@@ -335,6 +351,28 @@ impl Commands {
                     .insert(id, node.trigger_tech)
                     .is_some_and(|t| t != node.trigger_tech);
             let reason = match node.kind {
+                TreeKind::Unit
+                    if row.is_none()
+                        && (node.trigger_tech.is_some()
+                            || self.gates.contains_key(&id)
+                            || self.counted.contains_key(&id)
+                            || self.unavailable.contains_key(&id)
+                            || self
+                                .replacements
+                                .iter()
+                                .any(|(_, pairs)| pairs.iter().any(|p| p.1 == id))
+                            || self.age_replacements.iter().flatten().any(|p| p.1 == id)) =>
+                {
+                    "missing unit object"
+                }
+                TreeKind::Building
+                    if row.is_none()
+                        && (self.gates.contains_key(&id)
+                            || self.counted.contains_key(&id)
+                            || self.unavailable.contains_key(&id)) =>
+                {
+                    "missing gated building object"
+                }
                 TreeKind::Unit if mixed => "different triggers on one unit",
                 TreeKind::Unit | TreeKind::Building if overlap => {
                     "conditional and unconditional enables"
