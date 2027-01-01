@@ -69,7 +69,12 @@ pub fn observe(ctx: &mut Context<'_>) {
                 mine: true, tile, ..
             } => Some((tile.x, tile.y)),
             Event::BuildingDestroyed { mine: true, id, .. } => {
-                board.defence_buildings.get(&id.0).copied()
+                let sites = &board.defence_buildings;
+                let end = sites.partition_point(|&(key, _)| key <= id.0);
+                sites[..end]
+                    .last()
+                    .filter(|(key, _)| *key == id.0)
+                    .map(|&(_, at)| at)
             }
             _ => None,
         };
@@ -92,5 +97,13 @@ pub fn observe(ctx: &mut Context<'_>) {
         }
         board.defence_alerts.insert(cell, tick + wait);
     }
-    board.defence_buildings = ctx.buildings.iter().map(|b| (b.id, b.center())).collect();
+    // The SDK already returns the roster by id. Reuse the same allocation
+    // across decisions. For another View keep its last entry for a repeated
+    // key by sorting stably and looking just before the upper bound.
+    let sites = &mut board.defence_buildings;
+    sites.clear();
+    sites.extend(ctx.buildings.iter().map(|b| (b.id, b.center())));
+    if !sites.is_sorted_by_key(|&(key, _)| key) {
+        sites.sort_by_key(|&(key, _)| key);
+    }
 }
