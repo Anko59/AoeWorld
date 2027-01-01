@@ -390,6 +390,7 @@ fn commands_follow_their_source_instead_of_the_ability_name() {
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "unattainable enable command",
         "multiple selectable producers",
         "unsupported ability source",
         "separate technology trigger",
@@ -403,6 +404,11 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         let key = id(Tech::Loom);
         let row = civ.research.get_mut(&key).unwrap();
         match reason {
+            "unattainable enable command" => {
+                civ.objects.get_mut(&4).unwrap().enabled = false;
+                row.locations[0].building = 3000;
+                row.commands.push((2, 4, 1, -1, 0.));
+            }
             "multiple selectable producers" => {
                 let mut other = row.locations[0].clone();
                 other.building = 82;

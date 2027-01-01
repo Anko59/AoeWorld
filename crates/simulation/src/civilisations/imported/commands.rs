@@ -12,6 +12,8 @@ pub(super) struct Commands {
     pub cards: BTreeMap<Tech, Card>,
     pub age_replacements: [Vec<(u16, u16)>; 3],
     pub counted: BTreeMap<u16, ResearchPrerequisites>,
+    unavailable: BTreeMap<u16, u16>,
+    unconditional: BTreeSet<u16>,
     pub gates: BTreeMap<u16, Tech>,
     pub replacements: Vec<Replacements>,
 }
@@ -45,7 +47,19 @@ impl Commands {
             ..Self::default()
         };
         let mut warnings = BTreeMap::<_, usize>::new();
-        for &id in projection.needs.keys() {
+        // An unavailable tree card is different from a row belonging
+        // only to a different tree. The latter cannot gate this seat.
+        let offered: BTreeSet<_> = civ
+            .tree
+            .iter()
+            .filter(|n| n.available)
+            .flat_map(|n| n.research_ids())
+            .collect();
+        for (&id, row) in &civ.research {
+            let attainable = projection.needs.contains_key(&id);
+            if !attainable && !offered.contains(&id) {
+                continue;
+            }
             let key = projection.effect_key(id);
             let hidden_age = (!projection.cards.contains_key(&id))
                 .then(|| {
@@ -58,7 +72,17 @@ impl Commands {
             let mut stats = Vec::new();
             let mut prices = Vec::new();
             let mut throughput = Vec::new();
-            for &cmd @ (op, target, class, attr, _) in &civ.research[&id].commands {
+            for &cmd @ (op, target, class, attr, _) in &row.commands {
+                if !attainable {
+                    if op == 2 && class == 1 && target >= 0 {
+                        out.unavailable.insert(target as u16, id);
+                    }
+                    continue;
+                }
+                if op == 2 && class == 1 && target >= 0 && projection.trigger(id).is_none() {
+                    out.unconditional.insert(target as u16);
+                    continue;
+                }
                 // The extractor also flattens hidden grants into passive lists.
                 // Initial grants already ran. For rank changes consume one
                 // passive copy per hidden pair, preserving repeated commands.
@@ -258,7 +282,14 @@ impl Commands {
             let row = civ.objects.get(&id);
             let direct = row.and_then(|r| r.required_tech);
             let disabled = row.is_some_and(|r| !r.enabled);
+            let missing = disabled
+                && node.trigger_tech.is_none()
+                && self.unavailable.contains_key(&id)
+                && !self.unconditional.contains(&id)
+                && !self.gates.contains_key(&id)
+                && !self.counted.contains_key(&id);
             let reason = match node.kind {
+                TreeKind::Unit | TreeKind::Building if missing => "unattainable enable command",
                 TreeKind::Tech if node.trigger_tech.is_some_and(|t| t != id) => {
                     "separate technology trigger"
                 }
