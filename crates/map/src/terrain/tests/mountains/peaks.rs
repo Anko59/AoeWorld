@@ -183,3 +183,51 @@ fn sculpted_slopes_grow_trees_below_the_exposed_summits() {
         "{forest} trees on slopes, {bare} exposed tiles"
     );
 }
+
+#[test]
+fn verified_high_plateau_matches_the_sampled_field() {
+    let sampled = range(|_, _| 5_000).with_sculpted_relief();
+    let mut verified = range(|_, _| 5_000);
+    let field = verified.elevation.take().unwrap();
+    verified.elevation = Some(Arc::new(PreparedElevation::verified(
+        field.samples_per_axis,
+        field.compression,
+        field.pages.clone(),
+    )));
+    let verified = verified.with_sculpted_relief();
+    for x in 72..104 {
+        let expected = sampled.shaped_height(x, 80, &|| false).unwrap();
+        assert!(expected.is_some());
+        assert_eq!(verified.shaped_height(x, 80, &|| false).unwrap(), expected);
+    }
+}
+
+#[test]
+fn opposing_extreme_slopes_have_a_bounded_lift() {
+    let map = range(|x, y| match (x + y).cmp(&15) {
+        std::cmp::Ordering::Less => -21_474_836,
+        std::cmp::Ordering::Equal => 5_000,
+        std::cmp::Ordering::Greater => 21_474_836,
+    })
+    .with_sculpted_relief();
+    let lift = map
+        .sculpted_lift(TileCoord::new(96, 96), 500_000, &|| false)
+        .unwrap();
+    assert!((0..=800).contains(&lift));
+}
+
+#[test]
+fn steep_regional_faces_show_rock_below_the_tree_line() {
+    let map = relief(1, 13, |x, _| 1_200 + (2 * x - 15) * 900)
+        .with_latitude(0, 0)
+        .with_sculpted_relief();
+    let cover = map
+        .ground_cover(
+            TileCoord::new(384, 384),
+            120_000,
+            crate::Biome::Temperate,
+            &|| false,
+        )
+        .unwrap();
+    assert!(matches!(cover, Some(crate::terrain::relief::Cover::Rock)));
+}

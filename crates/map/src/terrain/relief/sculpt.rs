@@ -97,11 +97,11 @@ impl MapChunkGenerator {
         // the crests where water would. Four directions, weighed by how close
         // the fall is to each.
         let (gx, gy) = lie.fall;
-        let steep = (gx.saturating_mul(gx) + gy.saturating_mul(gy)).max(1);
+        let steep = (i128::from(gx).pow(2) + i128::from(gy).pow(2)).max(1);
         let (mut sum, mut weights) = (0_i64, 0_i64);
         for (dx, dy, double) in [(1, 0, 2), (1, 1, 1), (0, 1, 2), (-1, 1, 1)] {
             let dot = gx * dx + gy * dy;
-            let cos = (i128::from(dot) * i128::from(dot) * 500 * double / i128::from(steep)) as i64;
+            let cos = (i128::from(dot) * i128::from(dot) * 500 * double / steep) as i64;
             let weight = cos * cos / 1_000 + 30;
             let (along, across) = (x * dx + y * dy, y * dx - x * dy);
             sum += weight * fold(0x6775_6c6c + double as u64, along.div_euclid(4), across, 9);

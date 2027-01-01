@@ -167,7 +167,9 @@ impl MapChunkGenerator {
         }
         self.elevation
             .as_ref()
-            .filter(|elevation| elevation.has_relief())
+            .filter(|elevation| {
+                elevation.has_relief() || (self.sculpted && elevation.samples_per_axis > 1)
+            })
             .map(|elevation| {
                 elevation
                     .corner(x, y, self.width_tiles)

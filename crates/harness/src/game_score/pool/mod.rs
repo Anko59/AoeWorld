@@ -155,6 +155,17 @@ pub(crate) fn verdict(locations: &Locations, pool: &Pool) -> (bool, String) {
         );
     }
     let good = pool.places.iter().filter(|place| place.good).count();
+    if pool.generation_recipe_version != GENERATION_RECIPE_VERSION {
+        return (
+            true,
+            format!(
+                "The benchmark pool stays playable on schema {MAP_SCHEMA_VERSION} recipe {}. \
+                 {good} of {} places give a good start. This pool does not test new maps on recipe {GENERATION_RECIPE_VERSION}.",
+                pool.generation_recipe_version,
+                pool.places.len()
+            ),
+        );
+    }
     (
         true,
         format!(
@@ -169,8 +180,11 @@ pub(crate) fn verdict(locations: &Locations, pool: &Pool) -> (bool, String) {
 /// `make benchmark-pool-check`: one line, a warning annotation in GitHub Actions when the pool no
 /// longer matches. Never fails for that: the maps can only be made again where sources download.
 pub(crate) fn check(root: &Path) -> Result<()> {
-    let (matches, line) = verdict(&Locations::read(root)?, &Pool::read(root)?);
-    if !matches && std::env::var_os("GITHUB_ACTIONS").is_some() {
+    let pool = Pool::read(root)?;
+    let (matches, line) = verdict(&Locations::read(root)?, &pool);
+    // Keep the CI warning when fresh generation and the fixed benchmark differ.
+    let current = matches && pool.generation_recipe_version == GENERATION_RECIPE_VERSION;
+    if !current && std::env::var_os("GITHUB_ACTIONS").is_some() {
         println!("::warning title=Benchmark map pool::{line}");
     } else {
         println!("{line}");

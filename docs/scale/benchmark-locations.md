@@ -62,7 +62,9 @@ their original terrain and hashes. A new default recipe alone does not
 require rebuilding the pool.
 
 The `game-score` job runs `make benchmark-pool-check` in CI. It reports how
-many places give a good start or warns that the pool needs rebuilding.
+many places give a good start. It warns when the pool uses an older recipe
+so a successful benchmark cannot be mistaken for coverage of newly generated
+maps. It also warns when the pool needs rebuilding.
 Only a machine with access to the sources can rebuild it.
 
 When support for the pool's schema or recipe ends, regenerate the pool in

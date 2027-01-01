@@ -10,6 +10,7 @@ use crate::{EnvironmentPageError, Ratio};
 use aoe_core::TileCoord;
 
 pub(in crate::terrain) const MAX_UPLIFT: u8 = 8;
+const CLIFF_CAP: i16 = 3;
 
 impl crate::MapRequest {
     /// Conservative ceiling for culling terrain. A positive source peak can
@@ -18,7 +19,7 @@ impl crate::MapRequest {
         if source_max >= 0 {
             source_max.saturating_add(i16::from(MAX_UPLIFT))
         } else {
-            source_max
+            source_max.saturating_add(CLIFF_CAP)
         }
     }
 }
@@ -163,7 +164,11 @@ fn candidate_at<E>(
     let variant = (landscape::mix64(key ^ pair(i64::from(cell.0), i64::from(cell.1))) >> 24) as u8;
     // Give the entire contour the same cap above the surrounding
     // hillside. Keep old package heights and all pass locations intact.
-    let cap = if generator.sculpted { 3 } else { 0 };
+    let cap = if generator.sculpted {
+        i64::from(CLIFF_CAP)
+    } else {
+        0
+    };
     Ok(Some(CliffPiece {
         facing,
         variant,

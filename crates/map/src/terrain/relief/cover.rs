@@ -311,6 +311,9 @@ impl MapChunkGenerator {
         land.crest = rise > 0;
         land.face = if high - low >= RIDGE_FACE {
             STEEP_FACE + 1
+        } else if self.sculpted {
+            // Regional slopes can be steep well below the world-scale ridge threshold.
+            land.face
         } else {
             0
         };

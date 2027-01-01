@@ -134,4 +134,10 @@ fn a_pool_of_an_older_recipe_the_game_still_plays_stays_valid_under_its_own_numb
         line.contains(&format!("recipe {UNSCULPTED_RECIPE_VERSION}")),
         "{line}"
     );
+    assert!(
+        line.contains(&format!(
+            "does not test new maps on recipe {GENERATION_RECIPE_VERSION}"
+        )),
+        "{line}"
+    );
 }

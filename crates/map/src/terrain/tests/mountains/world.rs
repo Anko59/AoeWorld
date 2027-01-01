@@ -237,4 +237,5 @@ fn a_peak_below_one_game_level_still_has_room_for_relief() {
         ..MapRequest::default()
     };
     assert_eq!(request.maximum_surface_level(0), 8);
+    assert_eq!(request.maximum_surface_level(-8), -5);
 }
