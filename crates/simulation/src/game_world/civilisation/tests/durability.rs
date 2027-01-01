@@ -333,3 +333,33 @@ fn discounts_match_native_research_across_seat_slots() {
         vec![(second, 6)]
     );
 }
+
+#[test]
+fn a_dock_keeps_its_service_index_but_regenerates_only_as_its_current_actor() {
+    use BuildingKind::{Dock, Mill};
+    let mut rules = CivilisationRules::new(1);
+    rules.add_building_upgrade(BuildingUpgrade {
+        from: Dock,
+        to: Mill,
+        tech: Tech::Loom,
+    });
+    for (actor, tech) in [(Dock, Tech::TownWatch), (Mill, Tech::Forging)] {
+        rules.set_building_durability(
+            actor,
+            vec![NativeUnitEffect {
+                tech,
+                stat: NativeUnitStat::Regeneration,
+                change: NativeStatChange::Add(6000),
+            }],
+        );
+    }
+    let heals = |bits| {
+        rules
+            .regenerating_buildings(bits)
+            .any(|(service, _)| service == Dock)
+    };
+    assert!(heals(Tech::TownWatch.bit()));
+    assert!(!heals(Tech::Forging.bit()));
+    assert!(!heals(Tech::Loom.bit() | Tech::TownWatch.bit()));
+    assert!(heals(Tech::Loom.bit() | Tech::Forging.bit()));
+}

@@ -71,7 +71,15 @@ impl CivilisationRules {
                         && researched & effect.tech.bit() != 0
                 })
             })
-            .map(|(&kind, row)| (kind, row.effects.as_slice()))
+            // The dropoff index keeps the service kind for replacements
+            // that preserve a queue. Only the current actor supplies effects.
+            .flat_map(move |(&actor, row)| {
+                BuildingKind::CODES
+                    .iter()
+                    .copied()
+                    .filter(move |&service| self.current_building(service, researched) == actor)
+                    .map(move |service| (service, row.effects.as_slice()))
+            })
     }
 
     pub fn building_durability(&self, kind: BuildingKind) -> &[NativeUnitEffect] {

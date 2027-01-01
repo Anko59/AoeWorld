@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "rival replacements",
         "different triggers on one unit",
         "unattainable enable command on unavailable card",
         "extra training at replacement building",
@@ -26,6 +27,12 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         let key = id(Tech::Loom);
         let row = civ.research.get_mut(&key).unwrap();
         match reason {
+            "rival replacements" => {
+                let keep = civ.research.get_mut(&id(Tech::Keep)).unwrap();
+                keep.prerequisites = vec![id(Tech::GuardTower)];
+                keep.required_count = 1;
+                keep.commands = vec![(3, 79, 235, -1, 0.)];
+            }
             "different triggers on one unit" => {
                 let mut other = civ
                     .tree
