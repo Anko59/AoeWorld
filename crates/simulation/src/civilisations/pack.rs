@@ -70,6 +70,8 @@ pub struct NativeObject {
     pub speed_hundredths: Option<i32>,
     pub cost: Stockpile,
     pub locations: Vec<NativeLocation>,
+    /// DAT research initiated on building creation, despite the pack field name.
+    /// The extractor does not follow this reference when collecting tree cards.
     pub required_tech: Option<u16>,
     pub combat: Option<NativeCombat>,
 }

@@ -396,6 +396,7 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         "unit object prerequisite outside tree",
         "buildable site tree trigger",
         "passive building replacement",
+        "alternative counted promotions",
     ] {
         let mut pack = public();
         let civ = &mut pack.civilisations[0];
@@ -426,6 +427,27 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
                     .trigger_tech = Some(key)
             }
             "passive building replacement" => civ.age_passive[0].push((3, 79, 234, -1, 0.)),
+            "alternative counted promotions" => {
+                civ.tree
+                    .iter_mut()
+                    .find(|n| n.kind == TreeKind::Unit && n.id == 24)
+                    .unwrap()
+                    .trigger_tech = None;
+                let mut rank = civ.research.remove(&id(Tech::Crossbowman)).unwrap();
+                rank.locations.clear();
+                rank.cost = Default::default();
+                rank.required_count = 1;
+                for (i, pair) in [
+                    [Tech::Loom, Tech::TownWatch],
+                    [Tech::Forging, Tech::Fletching],
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    rank.prerequisites = pair.into_iter().map(id).collect();
+                    civ.research.insert(3100 + i as u16, rank.clone());
+                }
+            }
             _ => unreachable!(),
         }
         let error = civ.compiled(&Slots::default()).unwrap_err();
@@ -433,5 +455,22 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
             error.contains("row") && error.contains(reason),
             "{reason}: {error}"
         );
+    }
+}
+
+#[test]
+fn a_construction_grant_cannot_lock_its_own_building() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let mut castle = civ.objects[&4].clone();
+    castle.enabled = false;
+    for grant in [id(Tech::Loom), 3100] {
+        castle.required_tech = Some(grant);
+        civ.objects.insert(82, castle.clone());
+        let rules = civ.compiled(&Slots::default()).unwrap();
+        let site = Catalogue(Some(&rules))
+            .building(BuildingKind::Castle)
+            .unwrap();
+        assert!(site.buildable && site.required.is_none());
     }
 }

@@ -106,7 +106,7 @@ impl CivilisationRules {
         crate::civilisation::TriggeredUpgrade::check_chain(steps.iter().copied())?;
         for step in &steps {
             let edge = step.upgrade;
-            if step.requirement.required > 1
+            if step.requirement.technologies.count_ones() > 1
                 && steps.iter().any(|other| {
                     other.upgrade.to == edge.to && other.requirement != step.requirement
                 })

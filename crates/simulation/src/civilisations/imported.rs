@@ -230,7 +230,7 @@ impl Civilisation {
                     name: node.name.clone(),
                     age: age(node),
                     baseline,
-                    required: commands.building_gate(id, row, &projection),
+                    required: commands.building_gate(id, row),
                     population_support: row.housing,
                     garrison: row.garrison,
                     accepts,

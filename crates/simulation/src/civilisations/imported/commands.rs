@@ -23,19 +23,12 @@ pub(super) struct Card {
 }
 
 impl Commands {
-    pub fn building_gate(
-        &self,
-        id: u16,
-        row: &NativeObject,
-        projection: &Projection,
-    ) -> Option<Tech> {
-        row.required_tech
-            .and_then(|id| projection.effect_key(id))
-            .or_else(|| {
-                (!row.enabled)
-                    .then(|| self.gates.get(&id).copied())
-                    .flatten()
-            })
+    // The DAT building record names research initiated by construction.
+    // Only an enable command is a prerequisite for construction.
+    pub fn building_gate(&self, id: u16, row: &NativeObject) -> Option<Tech> {
+        (!row.enabled)
+            .then(|| self.gates.get(&id).copied())
+            .flatten()
     }
 
     pub fn compile(
@@ -272,13 +265,6 @@ impl Commands {
                 TreeKind::Unit if direct.is_some() => "unit object prerequisite outside tree",
                 TreeKind::Building if disabled && self.counted.contains_key(&id) => {
                     "counted building unlock"
-                }
-                TreeKind::Building
-                    if direct
-                        .and_then(|t| projection.trigger(t))
-                        .is_some_and(|n| n.technologies.count_ones() > 1) =>
-                {
-                    "counted building prerequisite"
                 }
                 TreeKind::Building
                     if node.trigger_tech.is_some()
