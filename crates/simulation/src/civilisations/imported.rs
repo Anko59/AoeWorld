@@ -278,6 +278,7 @@ impl Civilisation {
         }
         self.bind_roster(slots, rules, technology, &gates);
         roster::building_upgrades(self, &active, rules, slots, technology);
+        rules.check_search_limit()?;
         withhold_empty_research(rules);
         Ok(())
     }

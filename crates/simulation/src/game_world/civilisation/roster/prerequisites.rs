@@ -4,13 +4,69 @@ use super::CivilisationRules;
 use crate::Tech;
 use crate::civilisation::ResearchPrerequisites;
 
+// Per query, shared by its recursive branches. No state persists across orders.
+pub(crate) struct Search(std::cell::Cell<Option<usize>>);
+impl Default for Search {
+    fn default() -> Self {
+        Self(std::cell::Cell::new(Some(Self::STEPS)))
+    }
+}
+impl Search {
+    const STEPS: usize = 10_000;
+    fn step(&self) -> bool {
+        let remaining = self.0.get().and_then(|n| n.checked_sub(1));
+        self.0.set(remaining);
+        remaining.is_some()
+    }
+    fn check(&self) -> Result<(), String> {
+        self.0.get().map(|_| ()).ok_or_else(|| {
+            format!(
+                "catalogue prerequisite search exceeds {} steps",
+                Self::STEPS
+            )
+        })
+    }
+}
+
 impl CivilisationRules {
+    // At load time visit every alternative, even when the first one
+    // succeeds. A later choice may rule out that first path.
+    pub(crate) fn check_search_limit(&self) -> Result<(), String> {
+        for &tech in self.roster.cards.keys() {
+            let search = Search::default();
+            self.effect_after(&search, tech, self.mandatory_research(tech));
+            search.check()?;
+        }
+        for need in self
+            .roster
+            .cards
+            .keys()
+            .map(|t| ResearchPrerequisites {
+                technologies: t.bit(),
+                required: 1,
+            })
+            .chain(self.replacements().map(|step| step.requirement))
+            .chain(self.roster.units.values().filter_map(|unit| unit.counted))
+        {
+            let search = Search::default();
+            self.reachable(&search, 0, self.unavailable_techs, need, &|_| false);
+            search.check()?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn conflicting_prerequisites(&self, tech: Tech) -> bool {
         let need = ResearchPrerequisites {
             technologies: tech.bit(),
             required: 1,
         };
-        !self.reachable(tech.bit(), self.unavailable_techs, need, &|_| true)
+        !self.reachable(
+            &Search::default(),
+            tech.bit(),
+            self.unavailable_techs,
+            need,
+            &|_| true,
+        )
     }
 
     pub(in crate::game_world::civilisation) fn contributes(
@@ -18,12 +74,14 @@ impl CivilisationRules {
         tech: Tech,
         need: ResearchPrerequisites,
         before: u128,
+        search: &Search,
         changes: impl Fn(u128) -> bool,
     ) -> bool {
         let bit = tech.bit();
         need.technologies & bit != 0
             && !need.met(before)
             && self.reachable(
+                search,
                 (before & !self.unavailable_techs) | bit,
                 self.unavailable_techs,
                 need,
@@ -33,6 +91,7 @@ impl CivilisationRules {
 
     pub(in crate::game_world::civilisation) fn unlocks_unit(
         &self,
+        search: &Search,
         unit: &crate::civilisation::UnitEntry<'_>,
         tech: Tech,
         before: u128,
@@ -70,7 +129,7 @@ impl CivilisationRules {
                 technologies: tech.bit(),
                 required: 1,
             });
-            self.reachable(chosen, self.unavailable_techs, goal, &|done| {
+            self.reachable(search, chosen, self.unavailable_techs, goal, &|done| {
                 direct || !goal.met(done & !tech.bit())
             })
         })
@@ -78,11 +137,15 @@ impl CivilisationRules {
 
     fn reachable(
         &self,
+        search: &Search,
         chosen: u128,
         mut blocked: u128,
         goal: ResearchPrerequisites,
         accept: &impl Fn(u128) -> bool,
     ) -> bool {
+        if !search.step() {
+            return false;
+        }
         for (tech, rivals) in &self.roster.exclusions {
             if chosen & tech.bit() != 0 {
                 blocked |= rivals;
@@ -158,12 +221,12 @@ impl CivilisationRules {
             }
         };
         let mut choices = need.technologies & !(blocked | chosen);
-        while need.met(chosen | choices) {
+        while search.0.get().is_some() && need.met(chosen | choices) {
             if (need.technologies & (chosen | choices)).count_ones() == u32::from(need.required) {
-                return self.reachable(chosen | choices, blocked, goal, accept);
+                return self.reachable(search, chosen | choices, blocked, goal, accept);
             }
             let bit = choices & choices.wrapping_neg();
-            if self.reachable(chosen | bit, blocked, goal, accept) {
+            if self.reachable(search, chosen | bit, blocked, goal, accept) {
                 return true;
             }
             choices ^= bit;

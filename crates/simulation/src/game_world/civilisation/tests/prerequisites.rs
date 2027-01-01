@@ -410,10 +410,15 @@ mod choices;
 
 #[test]
 fn independent_duplicate_assignments_hide_the_second_card() {
+    for command in [(1, 78, 0, -1, 0.15), (0, 83, -1, 103, 23.)] {
+        check_duplicate_assignment(command);
+    }
+}
+fn check_duplicate_assignment(command: crate::civilisations::NativeEffectCommand) {
     let mut pack = public();
     let civ = &mut pack.civilisations[0];
     for tech in [Tech::Loom, Tech::TownWatch] {
-        civ.research.get_mut(&id(tech)).unwrap().commands = vec![(1, 78, 0, -1, 0.15)];
+        civ.research.get_mut(&id(tech)).unwrap().commands = vec![command];
     }
     let rules = civ.compiled(&Slots::default()).unwrap();
     let menu = crate::BrowserContent::decode(&crate::browser_content_for(Some(&rules))).unwrap();

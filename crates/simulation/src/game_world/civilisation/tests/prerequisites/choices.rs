@@ -445,3 +445,28 @@ fn hidden_counted_promotion_checks_both_choices_in_the_browser() {
         );
     }
 }
+
+#[test]
+fn catalogue_refuses_more_than_ten_thousand_prerequisite_steps() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let choices: Vec<_> = bindings::TECHS
+        .iter()
+        .map(|&(_, key)| key)
+        .filter(|&key| key != id(Tech::Gillnets) && civ.research.contains_key(&key))
+        .take(18)
+        .collect();
+    for key in &choices {
+        let row = civ.research.get_mut(key).unwrap();
+        row.prerequisites.clear();
+        row.required_count = 0;
+    }
+    let row = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
+    row.prerequisites = choices;
+    row.required_count = 9;
+    let err = civ.compiled(&Slots::default()).unwrap_err();
+    assert!(
+        err.contains("prerequisite search exceeds 10000 steps"),
+        "{err}"
+    );
+}

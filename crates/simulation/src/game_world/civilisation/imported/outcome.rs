@@ -1,5 +1,6 @@
 //! Decide whether a paid card changes play before presentation rounds the result.
 use super::{Catalogue, NativeUnitEffect, NativeUnitStat, effects};
+use crate::civilisation::roster::Search;
 use crate::civilisation::{CivilisationRules, CreationTarget, NativeDamage, PriceTarget};
 use crate::{Tech, UnitCombat, UnitKind};
 
@@ -72,24 +73,35 @@ impl CivilisationRules {
 
     /// Lines for which this card can complete a reachable promotion.
     pub fn upgraded_sources(&self, tech: Tech) -> impl Iterator<Item = UnitKind> + '_ {
-        self.upgrades_after(tech, self.mandatory_research(tech))
+        self.upgrades_after(tech, self.mandatory_research(tech), Search::default())
     }
 
-    fn upgrades_after(&self, tech: Tech, before: u128) -> impl Iterator<Item = UnitKind> + '_ {
+    fn upgrades_after<'a>(
+        &'a self,
+        tech: Tech,
+        before: u128,
+        search: impl std::borrow::Borrow<Search> + 'a,
+    ) -> impl Iterator<Item = UnitKind> + 'a {
         let mask = tech.bit();
         self.replacements()
             .filter(move |step| {
-                self.contributes(tech, step.requirement, before, |complete| {
-                    let source = step.upgrade.from;
-                    self.resolve_rank(source, complete & !mask)
-                        != self.resolve_rank(source, complete)
-                })
+                self.contributes(
+                    tech,
+                    step.requirement,
+                    before,
+                    search.borrow(),
+                    |complete| {
+                        let source = step.upgrade.from;
+                        self.resolve_rank(source, complete & !mask)
+                            != self.resolve_rank(source, complete)
+                    },
+                )
             })
             .map(|step| step.upgrade.from)
     }
 
     pub(crate) fn has_permanent_effect(&self, tech: Tech) -> bool {
-        self.effect_after(tech, self.mandatory_research(tech))
+        self.effect_after(&Search::default(), tech, self.mandatory_research(tech))
     }
 
     /// Re-evaluate the remaining paths after the seat chooses a rival.
@@ -99,17 +111,31 @@ impl CivilisationRules {
                 && self.tech(tech).is_some_and(|row| !row.is_automatic())
                 && chosen & tech.bit() == 0
                 && self.ability(tech, tech.bit()).is_none()
-                && !self.effect_after(tech, self.mandatory_research(tech) | chosen))
+                && !self.effect_after(
+                    &Search::default(),
+                    tech,
+                    self.mandatory_research(tech) | chosen,
+                ))
     }
 
     pub(crate) fn prerequisite_only(&self, tech: Tech) -> bool {
         self.tech_available(tech)
             && self.ability(tech, tech.bit()).is_none()
-            && !self.direct_effect(tech, self.mandatory_research(tech), false)
+            && !self.direct_effect(
+                &Search::default(),
+                tech,
+                self.mandatory_research(tech),
+                false,
+            )
     }
 
-    fn effect_after(&self, tech: Tech, before: u128) -> bool {
-        self.direct_effect(tech, before, true)
+    pub(in crate::game_world::civilisation) fn effect_after(
+        &self,
+        search: &Search,
+        tech: Tech,
+        before: u128,
+    ) -> bool {
+        self.direct_effect(search, tech, before, true)
             || (0..Tech::CODE_COUNT)
                 .filter_map(|i| Tech::from_code(i as u8))
                 .any(|other| {
@@ -121,9 +147,10 @@ impl CivilisationRules {
                             .tech(other)
                             .and_then(|row| row.requirement)
                             .is_some_and(|need| {
-                                self.contributes(tech, need, before | other.bit(), |done| {
+                                self.contributes(tech, need, before | other.bit(), search, |done| {
                                     self.ability(other, other.bit()).is_some()
                                         || self.effect_after(
+                                            search,
                                             other,
                                             (done & !other.bit()) | self.mandatory_research(other),
                                         )
@@ -132,12 +159,18 @@ impl CivilisationRules {
                 })
     }
 
-    fn direct_effect(&self, tech: Tech, before: u128, include_gates: bool) -> bool {
+    fn direct_effect(
+        &self,
+        search: &Search,
+        tech: Tech,
+        before: u128,
+        include_gates: bool,
+    ) -> bool {
         let mask = tech.bit();
         let after = before | mask;
         if tech.advances_to().is_some()
             || self.changes_economy(tech, before)
-            || (include_gates && self.upgrades_after(tech, before).next().is_some())
+            || (include_gates && self.upgrades_after(tech, before, search).next().is_some())
             || self.building_upgrades().iter().any(|step| {
                 step.tech == tech
                     && self.current_building(step.from, before)
@@ -155,7 +188,7 @@ impl CivilisationRules {
             if ((include_gates
                 || unit.required == Some(tech)
                 || unit.sites.iter().any(|s| s.required == Some(tech)))
-                && self.unlocks_unit(&unit, tech, before))
+                && self.unlocks_unit(search, &unit, tech, before))
                 || unit.combat.training.is_some_and(|training| {
                     price(PriceTarget::Unit(unit.kind), training.cost.into())
                 })

@@ -27,6 +27,8 @@ pub(super) enum RockQuery {
 /// passability and the corner mesh, including the faces of loose rocks.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RasterSurface {
+    /// An exposed ledge. Submerged slopes keep their water colour.
+    pub cliff: bool,
     pub water: WaterKind,
     pub water_provenance: Provenance,
     pub historical_land_use: crate::historical_parcels::LandUse,
@@ -41,6 +43,7 @@ impl From<&LandscapePoint> for RasterSurface {
     fn from(point: &LandscapePoint) -> Self {
         let terrain = &point.tile.terrain;
         Self {
+            cliff: terrain.water == WaterKind::None && terrain.surface.is_cliff(),
             water: terrain.water,
             water_provenance: terrain.water_provenance,
             historical_land_use: point.historical_land_use,

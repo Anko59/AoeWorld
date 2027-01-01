@@ -10,6 +10,7 @@ mod lines;
 mod names;
 mod prerequisites;
 pub use names::KindNames;
+pub(super) use prerequisites::Search;
 mod timing;
 pub use timing::UnitTiming;
 
@@ -254,6 +255,11 @@ impl CivilisationRules {
                 for other in effects.iter().filter(|e| e.stat == target.stat) {
                     candidates |= other.tech.bit();
                 }
+            }
+        }
+        for target in self.prices().targets_for(tech) {
+            for other in &self.prices().by_target[&target] {
+                candidates |= other.tech.bit();
             }
         }
         candidates &= !tech.bit();
