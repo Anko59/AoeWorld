@@ -154,7 +154,12 @@ def look(service):
         if group:
             issued, lane, returned = group
             if issued["identity"] == plan.identity():
-                service.checking = Batch(hosted.ORIGIN, issued["identity"], returned, {}, lane)
+                batch = Batch(hosted.ORIGIN, issued["identity"], returned, {}, lane)
+                if hosted.proven():  # one replay per engine shows that both machines agree, later groups count at once
+                    batch.accept(service, next(iter(returned)).split("-")[1])
+                    service.note(f"GitHub played {len(returned)} ranked games of {issued['batch']}, lane {lane}.")
+                else:
+                    service.checking = batch
         elif isinstance(found, str):
             service.note(found)
         elif found:
@@ -221,12 +226,18 @@ class Batch:
         self.checks.remove(name)
         self.returned[name] = (game.spec, None, row)
         if not self.checks:
-            self.release(service)
-            if self.lane is not None:
-                store.write(group, dict(checked=name, sha256=here, accepted=list(self.returned)))
+            if self.lane is None:
+                self.release(service)
+            else:
+                self.accept(service, name.split("-")[1], checked=name, sha256=here)
                 store.write(hosted.root() / "verified.json", self.identity)
                 (hosted.root() / "handed-over").touch()  # the old workflow may go (kit.py)
             service.checking = None
+
+    def accept(self, service, batch, **check):
+        """Takes the games of one GitHub runner in and marks its lane, so that it is not fetched again."""
+        self.release(service)
+        store.write(hosted.root() / f"{batch}.lane{self.lane}", dict(check, accepted=list(self.returned)))
 
     def release(self, service):
         played = {g["id"] for g in service.league.games}

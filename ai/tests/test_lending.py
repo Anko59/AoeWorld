@@ -277,6 +277,26 @@ def test_hosted_replay_checks_one_game_without_blocking_a_guest(home, monkeypatc
     assert hosted.proven() == match and ("BUG" in said[0]) != match
 
 
+def test_a_proven_engine_counts_the_next_waves_without_a_replay(home, monkeypatch):
+    from league.guest.lending import hosted
+
+    (home / "lending").mkdir()
+    issued = issued_games(home, 2)
+    group = {n: (spec, None, dict(id=n)) for n, spec in issued["games"].items()}
+    accepted = []
+    service = SimpleNamespace(league=SimpleNamespace(games=[], add=accepted.append, cards={}), note=lambda _: None,
+                              beside=lambda work, then: then(work[0](*work[1:])))
+    monkeypatch.setattr(hosted, "fetch", lambda *_: (False, (issued, 1, group)))
+    intake.look(service)
+    assert service.checking and not accepted, "the first group of an engine waits for its replay"
+    service.checking = None
+    store.write(hosted.root() / "verified.json", plan.identity())
+    intake.look(service)
+    assert service.checking is None and [row["id"] for row in accepted] == list(group)
+    batch = next(iter(group)).split("-")[1]
+    assert store.read(hosted.root() / f"{batch}.lane1")["accepted"] == list(group)
+
+
 @pytest.mark.parametrize("conclusion", ["success", "failure"])
 def test_completed_runs_return_games_but_reserve_no_slots(home, monkeypatch, conclusion):
     from league.guest.lending import hosted

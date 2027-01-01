@@ -24,8 +24,8 @@ SOURCE = re.compile(r"ai(\.rs|(/[A-Za-z0-9_]+)+\.rs)")
 MOST = 1900  # letters of an answer
 
 
-def get(path, body=None):
-    command = ["gh", "api", f"repos/{REPOSITORY}/{path}", *(["--method", "POST", "--input", "-"] if body else [])]
+def get(path, body=None, method="POST"):
+    command = ["gh", "api", f"repos/{REPOSITORY}/{path}", *(["--method", method, "--input", "-"] if body else [])]
     done = subprocess.run(command, input=json.dumps(body) if body else None, capture_output=True, text=True, timeout=60)
     if done.returncode:
         raise RuntimeError(done.stderr.strip()[-300:])
@@ -82,12 +82,18 @@ def look(service):
     left = {login: A_DAY - today.count(login) for login in allowed}
     known = {c.get("commit") for c in cards}
     news = [(c, answer(c)) for c in cards if c.get("pull") and c["state"] not in ("new", "building", "trial") and c.get("answered") != c["state"]]
+    # A paused AI is tried again, so its pull request stays open. All others are finished with the answer.
+    finished = [c for c in cards if c.get("pull") and c["state"] in ("active", "failed", "duplicate", "dropped") and not c.get("closed")]
 
     def work():
         try:
             for card, words in news:
                 get(f"issues/{card['pull']}/comments", {"body": words})
                 card["answered"] = card["state"]
+                store.save(card)
+            for card in finished:
+                get(f"pulls/{card['pull']}", {"state": "closed"}, "PATCH")
+                card["closed"] = True
                 store.save(card)
             return fetch(known, left), None
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as error:

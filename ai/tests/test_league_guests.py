@@ -70,11 +70,12 @@ def test_a_guest_is_answered_once_when_it_is_known_how_his_ai_does(tmp_path, mon
     new = {"id": "g", "name": "Lance", "author": {"by": "ann"}, "pull": 4, "commit": "1", "created": "2026-01-01", "state": "trial", "why": "in its trial duels"}
     league.cards["g"] = new
     service = type("S", (), {"league": league, "beside": lambda self, work, then: then(work[0]())})()
-    monkeypatch.setattr(guests, "get", lambda path, body=None: told.append((path, body)) if body else [])
-    for state in ("trial", "failed", "failed"):
+    monkeypatch.setattr(guests, "get", lambda path, body=None, method="POST": told.append((path, body)) if body else [])
+    for state in ("trial", "paused", "failed", "failed"):
         new["state"], service.asked = state, 0
         guests.look(service)
-    assert [path for path, _ in told] == ["issues/4/comments"] and "does not take part: in its trial duels" in told[0][1]["body"]
+    assert [path for path, _ in told] == ["issues/4/comments", "issues/4/comments", "pulls/4"], "a paused one stays open, a finished one closes"
+    assert "does not take part: in its trial duels" in told[1][1]["body"] and told[2][1] == {"state": "closed"}
 
 
 def test_a_guest_has_six_ais_a_day(tmp_path, monkeypatch):
