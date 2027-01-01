@@ -131,7 +131,7 @@ const DEFAULTS: &[(u8, &[Tech])] = {
         // Second page: the University's maritime research.
         (15, &[Careening, DryDock]),
         (16, &[ClinkerConstruction, CarvelHull]),
-        (17, &[Siphons, Incendiaries]),
+        (17, &[Incendiaries]),
         (18, &[Shipwright]),
     ]
 };

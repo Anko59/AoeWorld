@@ -165,7 +165,7 @@ fn an_earlier_saves_herds_are_read_past() {
     let herd: Herd = (7, 1, 3, vec![7, 8], Some(9));
     let single = postcard::to_allocvec(&(vec![herd.clone()], 300_u16)).unwrap();
     let mixed = postcard::to_allocvec(&(vec![(herd, vec![2_u8])], 300_u16)).unwrap();
-    for (version, bytes) in [(104, single), (105, mixed.clone()), (114, mixed)] {
+    for (version, bytes) in [(104, single), (105, mixed.clone()), (119, mixed)] {
         let changes = super::super::older::Changes::since(version);
         let mut reader = postcard::Deserializer::from_bytes(&bytes);
         let world = <WorldSnapshot as serde::Deserialize>::deserialize(

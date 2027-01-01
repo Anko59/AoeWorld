@@ -2,8 +2,8 @@
 //! may leave the receiving player with a type they cannot produce. Keep its
 //! baseline, but apply only research shared by both seats.
 use super::{BuildingBaseline, ImportedUnit, NativeUnitEffect, NativeUnitStat};
-use crate::game_world::combat::{self, military};
-use crate::{Age, BuildingKind, GameWorld, UnitCombat, UnitKind};
+use crate::game_world::combat;
+use crate::{BuildingKind, GameWorld, UnitCombat, UnitKind};
 use aoe_core::PlayerId;
 
 /// Which signed armour and attack entries still need research applied.
@@ -92,23 +92,6 @@ impl GameWorld {
         crate::civilisation::BuildingUpgrade::resolve(kind, mask, steps)
     }
 
-    /// The new baseline already contains the replacement technology's
-    /// durability bonus. Other research still acts on the new baseline.
-    pub(crate) fn building_modifiers(
-        &self,
-        player: PlayerId,
-        kind: BuildingKind,
-        researched: u128,
-    ) -> u128 {
-        self.civilisation_rules(player).map_or(researched, |rules| {
-            rules
-                .building_upgrades()
-                .iter()
-                .filter(|step| step.from == kind)
-                .fold(researched, |mask, step| mask & !step.tech.bit())
-        })
-    }
-
     pub(crate) fn building_baseline(
         &self,
         player: PlayerId,
@@ -118,28 +101,11 @@ impl GameWorld {
         self.entity_building_rules(player, kind)?.building(kind)
     }
 
-    pub(crate) fn building_age_stats(
-        &self,
-        player: PlayerId,
-        kind: BuildingKind,
-        age: Age,
-    ) -> (u16, u8) {
-        let kind = self.site_actor(player, kind);
-        let (hp, los) = kind.age_stats(age);
-        let Some(rules) = self.entity_building_rules(player, kind) else {
-            return (hp, los);
-        };
-        let Some(base) = rules.building(kind) else {
-            return (hp, los);
-        };
-        if crate::BUILDING_RULES.get(kind as usize).is_none() {
-            return (base.hp, base.los);
-        }
-        let (generic_hp, generic_los) = kind.age_stats(kind.rules().age);
-        let hp_delta = rules.building_age_hp_delta(kind, i64::from(hp) - i64::from(generic_hp));
-        (
-            (i64::from(base.hp) + hp_delta).clamp(1, 60_000) as u16,
-            (i32::from(los) + i32::from(base.los) - i32::from(generic_los)).clamp(0, 64) as u8,
+    pub(crate) fn building_base_stats(&self, player: PlayerId, kind: BuildingKind) -> (u16, u8) {
+        let actor = self.site_actor(player, kind);
+        self.building_baseline(player, kind).map_or_else(
+            || (actor.rules().max_hp, actor.rules().los),
+            |base| (base.hp, base.los),
         )
     }
 
@@ -208,9 +174,13 @@ impl GameWorld {
         if let Some((row, known)) = self.imported_unit_with_research(player, kind, researched) {
             return row.researched_combat(known);
         }
-        let base =
-            military::apply_research_stats(*self.base_unit_stats(player, kind), feudal, researched);
-        self.stock_unit_combat(player, researched, base)
+        let known = researched
+            | if feudal {
+                crate::Tech::FeudalAge.bit()
+            } else {
+                0
+            };
+        self.stock_unit_combat(player, known, *self.base_unit_stats(player, kind))
     }
 
     /// Just the speed terms on the movement path. The profile lookup and
@@ -239,14 +209,15 @@ impl GameWorld {
             || crate::unit_combat(kind),
             |owner| self.base_unit_stats(owner, kind),
         );
-        if kind == UnitKind::FishingShip && stats.speed_hundredths.is_none() {
-            return Some(combat::FISHING_SHIP_SPEED_HUNDREDTHS);
-        }
-        let mut speed =
-            military::apply_movement_speed(kind, stats.speed_hundredths, feudal, researched)?;
-        if kind.is_naval() {
-            speed = military::naval_speed(kind, speed, researched);
-        }
+        let mut speed = stats.speed_hundredths.or_else(|| {
+            (kind == UnitKind::FishingShip).then_some(combat::FISHING_SHIP_SPEED_HUNDREDTHS)
+        })?;
+        let researched = researched
+            | if feudal {
+                crate::Tech::FeudalAge.bit()
+            } else {
+                0
+            };
         if researched != 0
             && let Some(owner) = player
         {
@@ -366,22 +337,14 @@ impl GameWorld {
     ) -> u8 {
         match kind {
             kind if let Some(sight) = self.unit_sight_override(player, kind, researched) => sight,
-            UnitKind::Scout if self.civilisation_rules(player).is_none() => {
-                if researched & crate::Tech::CastleAge.bit() != 0 {
-                    8
-                } else if researched & crate::Tech::FeudalAge.bit() != 0 {
-                    6
-                } else {
-                    4
-                }
-            }
             kind => {
-                let base = military::researched_los(
-                    kind,
-                    self.base_unit_stats(player, kind).los,
-                    feudal,
-                    researched,
-                );
+                let base = self.base_unit_stats(player, kind).los;
+                let researched = researched
+                    | if feudal {
+                        crate::Tech::FeudalAge.bit()
+                    } else {
+                        0
+                    };
                 self.stock_unit_sight(player, kind, researched, base)
             }
         }

@@ -207,12 +207,15 @@ fn inconsistent_building_state_is_rejected() {
 
 #[test]
 fn building_flags_carry_a_seat_under_siege() {
-    let flags = aoe_protocol::BuildingFlags::new(true, false).with_siege(true, false, 9);
-    let byte = u8::from(flags);
+    let side = Some(aoe_core::PlayerId(300));
+    let flags = BuildingFlags::new(true, false).with_siege(true, false, 9, side);
+    assert_eq!(postcard::to_allocvec(&flags).unwrap(), [0x95, 0xd9, 4]);
+    let byte = u32::from(flags) as u8;
     assert_eq!(byte, 0b1001_0101);
-    let read = aoe_protocol::BuildingFlags::from(byte);
+    let read: BuildingFlags = postcard::from_bytes(&[0x95, 0xd9, 4]).unwrap();
+    assert_eq!(read.occupier(), side);
     assert!(read.gate_open() && read.fire_held());
     assert!(!read.occupied() && !read.razing());
     assert_eq!(read.occupation(), 9);
-    assert_eq!(read.with_siege(false, true, 200).occupation(), 15);
+    assert_eq!(read.with_siege(false, true, 200, side).occupation(), 15);
 }

@@ -199,9 +199,9 @@ pub fn wants_loom(ctx: &Context<'_>) -> bool {
 }
 
 fn researching_age(ctx: &Context<'_>, tech: Tech) -> bool {
-    ctx.center
-        .as_ref()
-        .is_some_and(|c| c.queued_technologies.contains(&tech))
+    ctx.buildings
+        .iter()
+        .any(|b| b.queued_technologies.contains(&tech))
 }
 
 fn barracks_placed(ctx: &Context<'_>) -> bool {
@@ -333,6 +333,24 @@ pub fn wants_urgent_market(ctx: &mut Context<'_>) -> bool {
 /// Dark Age drop-offs (Lumber Camp, Mill, mining camps) follow the resources,
 /// see the constructor.
 pub fn wanted_buildings(ctx: &mut Context<'_>) -> Vec<(BuildingKind, usize)> {
+    let next = match stage(ctx) {
+        Stage::Advance => Some(Tech::FeudalAge),
+        Stage::CastleAdvance => Some(Tech::CastleAge),
+        Stage::ImperialAdvance => Some(Tech::ImperialAge),
+        _ => None,
+    };
+    let mut wants = ordinary_buildings(ctx);
+    if let Some(row) = ctx.technologies().iter().find(|r| Some(r.tech) == next)
+        && row.building != BuildingKind::TownCenter
+        && ctx.building_available(row.building)
+        && planned_count(ctx, row.building) == 0
+    {
+        wants.insert(0, (row.building, 1));
+    }
+    wants
+}
+
+fn ordinary_buildings(ctx: &mut Context<'_>) -> Vec<(BuildingKind, usize)> {
     let cfg = ctx.config;
     let villagers = ctx.villagers.len();
     if !ctx.feudal() {

@@ -111,11 +111,16 @@ fn archery_range() -> Vec<NativeLocation> {
 
 #[test]
 fn native_research_price_changes_apply_to_new_training_and_cancel_refunds_original_price() {
-    let mut civ = invented(1, "Northlanders", true);
+    let mut civ = with_castle_age(invented(1, "Northlanders", true));
     let mut archer = row(45);
     archer.unit_class = 18;
     archer.cost = prices(0, 25, 45, 0);
     archer.locations = archery_range();
+    civ.tree.push(CivilisationTreeNode {
+        kind: TreeKind::Building,
+        node_type: None,
+        ..unit(87, "Archery Range", 2, None, None)
+    });
     civ.objects.insert(4, archer);
     civ.tree.push(unit(4, "Archer", 2, None, None));
     let mut trader = row(70);
@@ -171,7 +176,7 @@ fn native_research_price_changes_apply_to_new_training_and_cancel_refunds_origin
 
 #[test]
 fn a_civilisations_own_technology_costs_by_its_age_and_says_what_it_does() {
-    let mut civ = invented(1, "Northlanders", true);
+    let mut civ = with_castle_age(invented(1, "Northlanders", true));
     civ.objects.insert(4, row(45));
     civ.tree.push(unit(4, "Archer", 2, None, None));
     research(&mut civ, vec![(4, 4, -1, 0, 10.0)]);
@@ -189,7 +194,7 @@ fn a_civilisations_own_technology_costs_by_its_age_and_says_what_it_does() {
 
 /// The text of a technology made of `commands`, for one Archer.
 fn text_of(commands: Vec<NativeEffectCommand>) -> String {
-    let mut civ = invented(1, "Northlanders", true);
+    let mut civ = with_castle_age(invented(1, "Northlanders", true));
     civ.objects.insert(4, row(45));
     civ.tree.push(unit(4, "Archer", 2, None, None));
     research(&mut civ, commands);
@@ -243,14 +248,14 @@ fn a_text_says_what_the_player_gets() {
     assert_eq!(text_of(prices), "Archer: costs 50 more wood, 50 less stone");
     let fixed = vec![(0, 4, -1, 105, 0.0), (0, 4, -1, 103, 80.0)];
     assert_eq!(text_of(fixed), "Archer: costs 0 gold, 80 food");
-    assert_eq!(text_of(vec![(5, 4, -1, 0, 1.2695)]), "Archer: +27% HP");
+    assert_eq!(text_of(vec![(5, 4, -1, 0, 1.2695)]), "Archer: +26.95% HP");
     let reload = vec![(5, 4, -1, 10, 0.8333)];
-    assert_eq!(text_of(reload), "Archer: -17% time between attacks");
+    assert_eq!(text_of(reload), "Archer: -16.67% time between attacks");
 }
 
 #[test]
-fn a_technology_that_would_do_nothing_is_not_offered() {
-    let mut civ = invented(1, "Northlanders", true);
+fn a_technology_without_a_current_target_is_offered() {
+    let mut civ = with_castle_age(invented(1, "Northlanders", true));
     let mut trader = row(70);
     trader.cost = prices(0, 100, 50, 0);
     civ.objects.insert(2999, trader);
@@ -264,5 +269,5 @@ fn a_technology_that_would_do_nothing_is_not_offered() {
         .find(|(_, row)| row.native_id == TECH)
         .expect("the technology has a card");
     assert_eq!(rules.research_effect(tech), "");
-    assert!(!rules.tech_available(tech));
+    assert!(rules.tech_available(tech));
 }

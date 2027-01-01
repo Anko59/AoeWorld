@@ -19,15 +19,15 @@ fn hunter_load(amount: u16, task: UnitTask) -> GameplayServerMessage {
 }
 
 #[test]
-fn hunter_food_loads_roundtrip_up_to_current_dat_limit_even_after_stop() {
+fn seat_upgraded_hunter_loads_roundtrip_even_after_stop() {
     for task in [UnitTask::Hunting, UnitTask::Returning, UnitTask::Idle] {
-        for amount in [35, 45, 67] {
+        for amount in [35, 45, 67, 68, u16::MAX] {
             let message = hunter_load(amount, task);
             let bytes = encode_gameplay_server(&message).unwrap();
             assert_eq!(decode_gameplay_server(&bytes).unwrap(), message);
         }
-        let too_much = hunter_load(68, task);
-        assert!(encode_gameplay_server(&too_much).is_err());
-        assert!(decode_gameplay_server(&postcard::to_allocvec(&too_much).unwrap()).is_err());
+        let empty = hunter_load(0, task);
+        assert!(encode_gameplay_server(&empty).is_err());
+        assert!(decode_gameplay_server(&postcard::to_allocvec(&empty).unwrap()).is_err());
     }
 }

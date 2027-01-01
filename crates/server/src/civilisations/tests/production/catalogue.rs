@@ -125,7 +125,13 @@ fn walk(civ: &Civilisation, rules: &CivilisationRules) {
             "{}",
             civ.name
         );
-        assert!(menu.build_place(step.from).is_some());
+        // An intermediate rank has an outgoing upgrade but is never
+        // offered for free. Only the root has a construction button.
+        let root = !rules
+            .building_upgrades()
+            .iter()
+            .any(|edge| edge.to == step.from);
+        assert_eq!(menu.build_place(step.from).is_some(), root);
         assert_eq!(
             menu.build_place(step.to),
             None,
@@ -265,7 +271,27 @@ fn walk(civ: &Civilisation, rules: &CivilisationRules) {
                         })
                         .unwrap_or_else(|| panic!("no research for {label}"));
                     assert_eq!(row.required, Some(trigger), "{label}");
-                    check_rank_card(&bot, trigger, code, profile.line, &label);
+                    // A later card may repeat the base actor of a required
+                    // earlier promotion instead of naming the intermediate.
+                    let research = &civ.research[&trigger_id];
+                    let replaces = research.upgrades().any(|(source, target)| {
+                        target == node.id
+                            && (source == previous
+                                || (usize::from(research.required_count)
+                                    == research.prerequisites.len()
+                                    && research.prerequisites.iter().any(|key| {
+                                        civ.research.get(key).is_some_and(|prior| {
+                                            prior.upgrades().any(|pair| pair == (source, previous))
+                                        })
+                                    })))
+                    });
+                    check_rank_card(
+                        &bot,
+                        trigger,
+                        code,
+                        replaces.then_some(profile.line),
+                        &label,
+                    );
                     let mask = trigger.bit();
                     for site in row.sites {
                         let gate = site.required.map_or(0, |tech| tech.bit());
@@ -273,23 +299,53 @@ fn walk(civ: &Civilisation, rules: &CivilisationRules) {
                             !menu.offered(site.building, kind, gate & !mask),
                             "early {label}"
                         );
-                        assert!(
-                            menu.offered(site.building, kind, gate | mask),
-                            "locked {label}"
-                        );
-                    }
-                    assert_eq!(rules.upgrade_unit(before.kind, mask), kind, "{label}");
-                    assert_eq!(menu.current(before.kind, mask), kind, "{label}");
-                    assert_eq!(menu.line(before.kind), menu.line(kind), "{label}");
-                    for prior in before.sites {
-                        assert!(!menu.offered(prior.building, before.kind, mask), "{label}");
-                        if row.site(prior.building).is_some() {
-                            assert_eq!(
-                                menu.train_place(prior.building, before.kind),
-                                menu.train_place(prior.building, kind),
-                                "{label}"
+                        if let Some(choice) = row.counted {
+                            // A secondary producer has a separate unlock from the rank.
+                            assert_eq!(choice.required, 1, "{label}");
+                            assert_ne!(site.building, BuildingKind::Castle, "{label}");
+                            assert!(
+                                !menu.offered(site.building, kind, gate | mask),
+                                "ungated site {label}"
+                            );
+                            let mut options = choice.technologies;
+                            while options != 0 {
+                                let option = 1u128 << options.trailing_zeros();
+                                assert!(
+                                    !menu.offered(site.building, kind, gate | option),
+                                    "early rank {label}"
+                                );
+                                assert!(
+                                    menu.offered(site.building, kind, gate | option | mask),
+                                    "locked choice {label}"
+                                );
+                                options &= options - 1;
+                            }
+                        } else {
+                            assert!(
+                                menu.offered(site.building, kind, gate | mask),
+                                "locked {label}"
                             );
                         }
+                    }
+                    // A tree link may only unlock a neighbour. The command
+                    // determines whether existing troops change identity.
+                    let current = rules.upgrade_unit(before.kind, mask);
+                    assert_eq!(menu.current(before.kind, mask), current, "{label}");
+                    if replaces {
+                        assert_eq!(current, kind, "{label}");
+                        assert_eq!(menu.line(before.kind), menu.line(kind), "{label}");
+                        for prior in before.sites {
+                            assert!(!menu.offered(prior.building, before.kind, mask), "{label}");
+                            if row.site(prior.building).is_some() {
+                                assert_eq!(
+                                    menu.train_place(prior.building, before.kind),
+                                    menu.train_place(prior.building, kind),
+                                    "{label}"
+                                );
+                            }
+                        }
+                    } else {
+                        assert_ne!(current, kind, "tree link alone replaced {label}");
                     }
                 }
                 let producer = node.building.expect("tree unit without a producer");

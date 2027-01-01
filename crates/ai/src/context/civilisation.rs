@@ -126,6 +126,7 @@ impl<'a> Context<'a> {
 
     pub fn research_price(&self, tech: Tech) -> Cost {
         if tech == Tech::Spies
+            && self.civilisation().is_none_or(|civ| civ.spies_service())
             && let Some(eco) = &self.economy
         {
             return [0, 0, eco.spies.gold, 0];
@@ -157,6 +158,7 @@ impl<'a> Context<'a> {
 
     pub fn meets_technology_prerequisite(&self, row: &Technology) -> bool {
         if row.tech == Tech::Spies
+            && self.civilisation().is_none_or(|civ| civ.spies_service())
             && self
                 .economy
                 .as_ref()

@@ -1,7 +1,5 @@
 //! The single building data table: costs, times, hit points, sizes and roles.
 //! Values and data provenance: docs/economy.md. Times are seconds for one builder.
-#[path = "buildings/age.rs"]
-mod age;
 #[path = "buildings/barriers.rs"]
 mod barriers;
 #[path = "buildings/fishing.rs"]

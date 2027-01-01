@@ -101,9 +101,9 @@ impl GameWorld {
             };
             super::construction::scaled(self.building_cost(player, kind), segments)
         };
-        let kind = crate::game_world::research::researched_building_kind(kind, researched);
+        let kind = self.research_rules(player).service_kind(kind, researched);
         let rules = kind.rules();
-        let (base_hp, los) = self.building_age_stats(player, kind, age);
+        let (base_hp, los) = self.building_base_stats(player, kind);
         let max_hp = self.building_hp_with_research(player, kind, base_hp, researched);
         if complete {
             self.install_building_collision(kind, footprint, true, bridge_span)?;
@@ -121,8 +121,8 @@ impl GameWorld {
             } else {
                 1
             }
-            * 100
-            / crate::build_speed_percent(researched);
+            * 10_000
+            / self.research_rules(player).construction_rate(researched);
         let work_total = scale_creation_time(
             work_total,
             self.team_creation_factor(player, CreationTarget::Building(kind)),
@@ -151,19 +151,7 @@ impl GameWorld {
                 construction_paid,
                 hp: if complete { max_hp } else { 1 },
                 max_hp,
-                los: los
-                    .saturating_add(self.researched_los_bonus(player))
-                    .saturating_add(
-                        if kind.is_tower()
-                            || matches!(kind, BuildingKind::TownCenter | BuildingKind::Castle)
-                        {
-                            u8::from(self.has_researched(player, crate::Tech::Fletching))
-                                + u8::from(self.has_researched(player, crate::Tech::BodkinArrow))
-                                + u8::from(self.has_researched(player, crate::Tech::Bracer))
-                        } else {
-                            0
-                        },
-                    ),
+                los,
                 gate_open: false,
                 gate_locked: false,
                 rally_point: None,

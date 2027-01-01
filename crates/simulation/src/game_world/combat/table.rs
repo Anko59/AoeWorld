@@ -148,39 +148,6 @@ const fn tower(kind: BuildingKind, attack: u16, melee: i16, pierce: u16) -> Buil
     }
 }
 
-pub(crate) fn age_armour(kind: BuildingKind, age: crate::Age) -> BuildingCombat {
-    let mut stats = *building_combat(kind);
-    if age >= crate::Age::Feudal
-        && matches!(
-            kind,
-            BuildingKind::TownCenter
-                | BuildingKind::House
-                | BuildingKind::LumberCamp
-                | BuildingKind::MiningCamp
-                | BuildingKind::Mill
-                | BuildingKind::Barracks
-        )
-    {
-        let bonus = if age >= crate::Age::Castle { 2 } else { 1 };
-        stats.melee_armour += bonus;
-        stats.pierce_armour += bonus as u16;
-    }
-    if age >= crate::Age::Castle
-        && matches!(
-            kind,
-            BuildingKind::ArcheryRange
-                | BuildingKind::Stable
-                | BuildingKind::Blacksmith
-                | BuildingKind::Market
-                | BuildingKind::Dock
-        )
-    {
-        stats.melee_armour += 1;
-        stats.pierce_armour += 1;
-    }
-    stats
-}
-
 pub const fn unit_combat(kind: UnitKind) -> &'static UnitCombat {
     static ROWS: [UnitCombat; UnitKind::COUNT] = units::public_units();
     &ROWS[kind as usize]

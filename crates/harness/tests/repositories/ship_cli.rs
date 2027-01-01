@@ -49,7 +49,11 @@ printf '%s\n' 'Input #0' 'Duration: 00:00:02.00, start: 0' 'Stream #0: Video: VP
 [ "$AOE_AGENT_ROLE" = reviewer ]
 [ "$MODE" = blocked ]
 echo review >> ../log
-printf '%s\n' '{"result":"{\"grade\":4,\"summary\":\"Blocking defect\",\"findings\":[]}"}'"#,
+case "$*" in
+  *"Another reviewer"*) finding= ruling='{\"id\":1,\"stands\":true,\"evidence\":\"read\"}' ;;
+  *) finding='{\"severity\":\"major\",\"detail\":\"Blocking defect\",\"test_integrity\":false}' ruling= ;;
+esac
+printf '%s\n' '{"result":"{\"grade\":4,\"summary\":\"Read\",\"findings\":['"$finding"'],\"rulings\":['"$ruling"']}"}'"#,
     );
     stub(
         "codex",
@@ -57,7 +61,9 @@ printf '%s\n' '{"result":"{\"grade\":4,\"summary\":\"Blocking defect\",\"finding
 [ "$AOE_AGENT_ROLE" = reviewer ]
 [ "$MODE" != blocked ]
 echo review >> ../log
-printf '%s\n' '{"grade":9,"summary":"Checked the diff.","findings":[{"severity":"minor","detail":"Suggestion","test_integrity":false}]}'"#,
+ruling=
+case "$*" in *"Blocking defect"*) ruling='{"id":1,"stands":false,"evidence":"fixed"}' ;; esac
+printf '%s\n' '{"grade":9,"summary":"Checked the diff.","findings":[{"severity":"minor","detail":"Suggestion","test_integrity":false}],"rulings":['"$ruling"']}'"#,
     );
     stub(
         "gh",
@@ -101,8 +107,9 @@ fi"#,
             .env("CI", "1")
             .output()
             .unwrap();
-        let calls = fs::read_to_string(dir.path().join("log")).unwrap();
-        fs::remove_file(dir.path().join("log")).unwrap();
+        let log = dir.path().join("log");
+        let calls = fs::read_to_string(&log).unwrap_or_default();
+        let _ = fs::remove_file(log);
         (out, calls)
     };
     let (out, calls) = publish(&head, "publish");
@@ -127,6 +134,15 @@ fi"#,
             && !calls.contains("harness/review")
             && !calls.contains("AutoMerge")
     );
+    let (out, _) = publish(&head, "publish");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("commit the fixes first"),
+        "{out:?}"
+    );
+    // The fixture has no Makefile for the commit hook, so the next commit is written directly.
+    let fix = ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "fix"];
+    let head = git(&root, &fix);
+    git(&root, &["update-ref", "HEAD", &head]);
     let (out, calls) = publish(&head, "draft");
     assert!(
         out.status.success() && calls.contains("push origin"),

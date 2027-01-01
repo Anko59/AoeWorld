@@ -19,16 +19,11 @@ fn valid_discounts(discounts: &[ResearchDiscount]) -> bool {
     })
 }
 fn valid_research(player: &GameplayPlayerState) -> bool {
-    let known = Tech::ALL.iter().fold(0, |bits, tech| bits | tech.bit());
-    let imported_mask = (Tech::Imported021.bit() << 1) - 1;
-    player.researched & !(known | imported_mask) == 0
-        && (player.age >= Age::Feudal || player.researched & known & !Tech::Loom.bit() == 0)
-        && (player.age >= Age::Feudal) == (player.researched & Tech::FeudalAge.bit() != 0)
+    // A seat owns the minimum age of each card. Only the age advances
+    // themselves are universal facts encoded in this message.
+    (player.age >= Age::Feudal) == (player.researched & Tech::FeudalAge.bit() != 0)
         && (player.age >= Age::Castle) == (player.researched & Tech::CastleAge.bit() != 0)
         && (player.age == Age::Imperial) == (player.researched & Tech::ImperialAge.bit() != 0)
-        && Tech::ALL
-            .iter()
-            .all(|tech| player.researched & tech.bit() == 0 || player.age >= tech.min_age())
 }
 
 fn upkeep_bound(player: &GameplayPlayerState) -> u32 {
@@ -109,11 +104,6 @@ fn rally_rule(building: &GameplayBuildingState) -> Option<&'static str> {
         .then_some("building.rally_point")
 }
 
-/// Whether `building` may train `unit`.
-fn trains(building: BuildingKind, unit: UnitKind) -> bool {
-    building.may_train(unit)
-}
-
 /// The first rule `building` breaks.
 pub(crate) fn building_rule(building: &GameplayBuildingState) -> Option<&'static str> {
     let complete = building.construction == ConstructionState::Complete;
@@ -186,11 +176,15 @@ pub(crate) fn building_rule(building: &GameplayBuildingState) -> Option<&'static
         || (!complete && !queue.is_empty())
         || queue.iter().enumerate().any(|(index, entry)| {
             let valid_kind = match entry.kind {
-                ProductionKind::Unit(unit) => trains(building.kind, unit),
+                // The simulation checks the actual producer against the seat
+                // catalogue. This frame carries neither its sites nor its prices.
+                ProductionKind::Unit(unit) => {
+                    unit.public_trainers().is_none_or(|sites| !sites.is_empty())
+                }
                 ProductionKind::Technology(tech) => {
                     let unique = technologies & tech.bit() == 0;
                     technologies |= tech.bit();
-                    unique && tech.producer().is_none_or(|site| building.kind == site)
+                    unique
                 }
             };
             let ordered = entry.id > previous_id;
@@ -219,18 +213,10 @@ fn carried_rule(unit: &UnitState) -> bool {
     unit.carried.is_none_or(|load| {
         load.amount > 0
             && match unit.kind {
-                // Hunters start at 35; DAT carry upgrades ceil to 67.
-                // A stopped hunter keeps that food even without a job.
-                UnitKind::Villager => {
-                    let limit = if load.kind == ResourceKind::Food {
-                        67
-                    } else {
-                        21
-                    };
-                    load.amount <= limit
-                }
-                // 15 base, 15 Dravidian bonus, 5 each from Fishing Lines and Gillnets.
-                UnitKind::FishingShip => load.kind == ResourceKind::Food && load.amount <= 40,
+                // The carrier may have stopped or changed jobs. Its capacity depends
+                // on seat research, while the wire bounds amounts to nonzero u16.
+                UnitKind::Villager => true,
+                UnitKind::FishingShip => load.kind == ResourceKind::Food,
                 _ => false,
             }
     })

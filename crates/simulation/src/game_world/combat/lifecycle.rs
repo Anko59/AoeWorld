@@ -288,7 +288,12 @@ impl GameWorld {
                 self.chunks.presence.remove(bucket, unit.player);
             }
             if unit.kind.is_fire_line()
-                && self.has_researched(unit.player, crate::Tech::Incendiaries)
+                && self.has_ability(
+                    unit.player,
+                    crate::Tech::Incendiaries,
+                    Some(unit.kind),
+                    None,
+                )
             {
                 self.combat.records.launch((unit.id, unit.player));
                 self.combat

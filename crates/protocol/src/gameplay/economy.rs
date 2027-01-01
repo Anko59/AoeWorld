@@ -65,7 +65,6 @@ impl Default for MarketPrices {
 }
 
 mod kinds;
-mod tech_rules;
 pub use kinds::{Age, BuildingKind, Tech, TechMask, UnitKind};
 
 /// A foundation is built by villagers; only a complete building works.
@@ -138,7 +137,7 @@ pub struct ManagerReserve {
 }
 
 /// Every technology has at most one discount.
-pub const MAX_RESEARCH_DISCOUNTS: usize = 127;
+pub const MAX_RESEARCH_DISCOUNTS: usize = Tech::CODE_COUNT;
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct GameplayPlayerState {
     pub player: PlayerId,
@@ -217,15 +216,15 @@ pub struct ProductionState {
     pub progress_ticks: u64,
     pub total_ticks: u64,
 }
-/// Public visual state. Keep gate, garrison and siege markers in one wire byte;
-/// the occupant roster is a separate, owner-only field in ordinary play.
+/// Public visual state. One postcard byte outside an occupation.
+/// The occupant roster is a separate, owner-only field in ordinary play.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(from = "u8", into = "u8")]
-pub struct BuildingFlags(u8);
+#[serde(from = "u32", into = "u32")]
+pub struct BuildingFlags(u32);
 
 impl BuildingFlags {
     pub const fn new(gate_open: bool, occupied: bool) -> Self {
-        Self((gate_open as u8) | ((occupied as u8) << 1))
+        Self((gate_open as u32) | ((occupied as u32) << 1))
     }
 
     pub const fn gate_open(self) -> bool {
@@ -238,9 +237,25 @@ impl BuildingFlags {
 
     /// Adds what a seat under siege shows: soldiers holding their fire, the
     /// viewer's order to raze it, and occupation progress from 0 to 15.
-    pub const fn with_siege(self, held: bool, razing: bool, progress: u8) -> Self {
+    pub const fn with_siege(
+        self,
+        held: bool,
+        razing: bool,
+        progress: u8,
+        occupier: Option<PlayerId>,
+    ) -> Self {
         let progress = if progress > 15 { 15 } else { progress };
-        Self((self.0 & 3) | ((held as u8) << 2) | ((razing as u8) << 3) | (progress << 4))
+        let side = match occupier {
+            Some(player) => player.0 as u32,
+            None => 0,
+        };
+        Self(
+            (self.0 & 3)
+                | ((held as u32) << 2)
+                | ((razing as u32) << 3)
+                | ((progress as u32) << 4)
+                | (side << 8),
+        )
     }
 
     pub const fn fire_held(self) -> bool {
@@ -252,17 +267,22 @@ impl BuildingFlags {
     }
 
     pub const fn occupation(self) -> u8 {
-        self.0 >> 4
+        (self.0 as u8) >> 4
+    }
+
+    /// Positive progress distinguishes player zero from an empty bar.
+    pub fn occupier(self) -> Option<PlayerId> {
+        (self.occupation() != 0).then_some(PlayerId((self.0 >> 8) as u16))
     }
 }
 
-impl From<u8> for BuildingFlags {
-    fn from(value: u8) -> Self {
+impl From<u32> for BuildingFlags {
+    fn from(value: u32) -> Self {
         Self(value)
     }
 }
 
-impl From<BuildingFlags> for u8 {
+impl From<BuildingFlags> for u32 {
     fn from(flags: BuildingFlags) -> Self {
         flags.0
     }

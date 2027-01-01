@@ -51,7 +51,9 @@ impl<'a> Catalogue<'a> {
             name: binding.map_or(name, |row| row.name.as_str()),
             portrait: binding.map(|row| row.native_id).or(portrait),
             age: detail.map_or(rule.age, |row| row.age),
-            required: detail.and_then(|row| row.required),
+            required: binding
+                .and_then(|row| row.required)
+                .or_else(|| detail.and_then(|row| row.required)),
             requires: rule.requires,
             buildable: buildable && available,
             footprint: base.map_or([rule.side, rule.depth], |base| {

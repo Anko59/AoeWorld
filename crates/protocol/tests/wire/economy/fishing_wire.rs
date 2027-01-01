@@ -30,7 +30,7 @@ fn assert_intact(mut message: GameplayServerMessage) {
 
 #[test]
 fn stopped_ships_keep_upgraded_and_civilisation_food_loads() {
-    for amount in [15, 20, 25, 30, 35, 40] {
+    for amount in [15, 20, 25, 30, 35, 40, 41, u16::MAX] {
         assert_intact(fishing_frame(2, 2, ResourceKind::Food, amount));
     }
     assert_intact(fishing_frame(1, 1, ResourceKind::Food, 25));
@@ -44,7 +44,6 @@ fn malformed_traps_and_invalid_ship_loads_still_fail_both_directions() {
         fishing_frame(3, 3, ResourceKind::Food, 15),
         fishing_frame(2, 2, ResourceKind::Wood, 15),
         fishing_frame(2, 2, ResourceKind::Food, 0),
-        fishing_frame(2, 2, ResourceKind::Food, 41),
     ] {
         assert!(encode_gameplay_server(&message).is_err());
         assert!(decode_gameplay_server(&postcard::to_allocvec(&message).unwrap()).is_err());

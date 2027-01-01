@@ -44,9 +44,17 @@ fn fixture() -> serde_json::Value {
 #[wasm_bindgen_test]
 fn generated_content_preserves_native_actor_sampling_and_game_rules() {
     let data = serde_json::to_vec(&fixture()).unwrap();
+    assert!(
+        data.len() <= 32768,
+        "startup document is {} bytes",
+        data.len()
+    );
     let (content, tooltips) = decode(&data).unwrap();
     let tooltips: Array = tooltips.unchecked_into();
-    assert_eq!(tooltips.length() as usize, aoe_protocol::Tech::ALL.len());
+    assert_eq!(
+        tooltips.length() as usize,
+        aoe_protocol::Tech::ALL.len() + 1
+    );
     assert_eq!(content.rules.units.len(), aoe_protocol::UnitKind::ALL.len());
     for (actor, source) in content
         .actors

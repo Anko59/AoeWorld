@@ -5,6 +5,9 @@ use aoe_protocol::{ResearchDiscount, Stockpile, UnitKind};
 use js_sys::Array;
 use wasm_bindgen::JsValue;
 
+#[cfg(test)]
+mod tests;
+
 pub(super) fn refresh(
     researched: &'static std::thread::LocalKey<std::cell::Cell<u128>>,
     discounts: &'static std::thread::LocalKey<std::cell::RefCell<Vec<ResearchDiscount>>>,
@@ -19,16 +22,15 @@ fn stock_values(stock: Stockpile) -> [f64; 4] {
 
 /// The one technology list every menu reads: each technology of the seat, built
 /// in or imported, as `[code, site, card cell, food, wood, gold, stone, name,
-/// art, effect, seconds]`. The price is what the viewer pays now. Name, art and
+/// art, effect, seconds, spies service]`. The price is what the viewer pays now. Name, art and
 /// effect are null for the built-in ones, which the page names and describes.
 pub(super) fn research(researched: u128, discounts: &[ResearchDiscount]) -> Array {
     let rules = building_ui::content::menu_rules();
     let native = building_ui::content::native_roster();
-    let seat = native.as_ref().and_then(|native| native.owner());
+    let native = native.as_deref().or(rules.roster.as_ref());
+    let seat = native.and_then(|native| native.owner());
     let cells = aoe_simulation::research_cells(&rules.techs, |code| {
-        native
-            .as_ref()
-            .map_or(0, |native| native.research_button(code))
+        native.map_or(0, |native| native.research_button(code))
     });
     let rows = Array::new();
     for tech in &rules.techs {
@@ -44,12 +46,15 @@ pub(super) fn research(researched: u128, discounts: &[ResearchDiscount]) -> Arra
             row.push(&JsValue::from_f64(value));
         }
         let imported = seat.and_then(|seat| seat.technology(tech.tech));
-        row.push(&imported.map_or(JsValue::NULL, |row| JsValue::from_str(&row.name)));
-        row.push(&imported.map_or(JsValue::NULL, |row| {
+        let identity =
+            imported.filter(|_| usize::from(tech.tech) >= aoe_simulation::Tech::ALL.len());
+        row.push(&identity.map_or(JsValue::NULL, |row| JsValue::from_str(&row.name)));
+        row.push(&identity.map_or(JsValue::NULL, |row| {
             JsValue::from_f64(f64::from(row.native_id))
         }));
         row.push(&imported.map_or(JsValue::NULL, |row| JsValue::from_str(&row.effect)));
         row.push(&JsValue::from_f64(f64::from(tech.seconds)));
+        row.push(&JsValue::from_bool(tech.spies_service));
         rows.push(&row);
     }
     rows

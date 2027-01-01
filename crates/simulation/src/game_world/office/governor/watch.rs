@@ -159,10 +159,7 @@ impl GameWorld {
             plan.stop(GovernorWork::Outpost, GovernorStop::NoBuilder);
             return;
         }
-        let Some(state) = self.player_economy(player) else {
-            return;
-        };
-        let (_, base) = self.building_age_stats(player, POST, state.age);
+        let (_, base) = self.building_base_stats(player, POST);
         let sight = i32::from(self.team_building_sight(player, POST, base));
         let turn = self.governor_turn();
         let mut stop = GovernorStop::NoGround;

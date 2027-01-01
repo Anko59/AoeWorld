@@ -32,15 +32,7 @@ pub fn unit_production_price(
     base: Stockpile,
 ) -> Stockpile {
     let target = PriceTarget::Unit(kind);
-    let mut price = prices.map_or(base, |prices| prices.price(target, researched, base));
-    // Keep the stock Shipwright rule for recipes without a native wood effect.
-    if kind.is_naval()
-        && researched & Tech::Shipwright.bit() != 0
-        && !prices.is_some_and(|prices| prices.has_shipwright_wood_effect(target))
-    {
-        price.wood = (u64::from(price.wood) * 4 / 5) as u32;
-    }
-    price
+    prices.map_or(base, |prices| prices.price(target, researched, base))
 }
 
 impl NativePrices {
@@ -67,15 +59,6 @@ impl NativePrices {
             gold: amount(base.gold),
             stone: amount(base.stone),
         }
-    }
-
-    fn has_shipwright_wood_effect(&self, target: PriceTarget) -> bool {
-        self.by_target.get(&target).is_some_and(|effects| {
-            effects.iter().any(|effect| {
-                effect.tech == Tech::Shipwright
-                    && matches!(effect.resource, None | Some(ResourceKind::Wood))
-            })
-        })
     }
 
     pub fn price(&self, target: PriceTarget, researched: u128, base: Stockpile) -> Stockpile {

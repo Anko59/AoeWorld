@@ -99,8 +99,7 @@ pub(crate) enum Availability {
     Stone,
     QueueFull,
     Construction,
-    Requirement,
-    NotOwner,
+    NotOwner = 12,
     RequiresCastle,
     UniqueUnit,
     RequiresImperial,
@@ -153,7 +152,7 @@ pub(crate) fn research(
     let Some(p) = player else {
         return Availability::NotOwner;
     };
-    if p.researched & (1_u128 << r.tech) != 0 {
+    if !r.spies_service && p.researched & (1_u128 << r.tech) != 0 {
         return Availability::Researched;
     }
     if (p.age as u8) < r.age
@@ -174,7 +173,7 @@ pub(crate) fn research(
     if b.production_queue.len() >= aoe_protocol::MAX_PRODUCTION_QUEUE {
         return Availability::QueueFull;
     }
-    if r.tech == aoe_protocol::Tech::Spies as u8 {
+    if r.spies_service {
         return if p.spies.targets.is_empty() {
             Availability::NoEnemyKings
         } else if p.stockpile.gold < p.spies.gold {
@@ -287,7 +286,8 @@ fn training_price(
 ) -> Option<Stockpile> {
     let native = super::content::native_roster();
     let prices = native
-        .as_ref()
+        .as_deref()
+        .or(rules.roster.as_ref())
         .and_then(|catalog| catalog.owner())
         .map(|seat| seat.prices());
     let native_kind = sim::UnitKind::from_code(kind as u16)?;

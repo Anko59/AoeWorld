@@ -257,3 +257,108 @@ fn after_a_load_people_who_could_not_leave_a_destroyed_building_stand_there() {
         assert!(near.contains(tile), "{tile:?}");
     }
 }
+
+#[test]
+fn a_garrisoned_archer_uses_its_seat_attack_in_the_tower() {
+    use crate::{
+        Tech,
+        civilisation::{CivilisationRules, NativeStatChange, NativeUnitEffect, NativeUnitStat},
+    };
+    let mut world = world();
+    let owner = PlayerId(0);
+    let mut rules = CivilisationRules::new(1);
+    rules.set_stock_unit_effects(
+        UnitKind::Archer,
+        vec![NativeUnitEffect {
+            tech: Tech::Fletching,
+            stat: NativeUnitStat::Attack(3),
+            change: NativeStatChange::Add(3000),
+        }],
+    );
+    world.set_civilisation_rules(owner, rules).unwrap();
+    let tower = world
+        .insert_building(
+            owner,
+            BuildingKind::WatchTower,
+            TileRect::from_xywh(100, 100, 1, 1),
+            true,
+        )
+        .unwrap();
+    enter(&mut world, tower, UnitKind::Archer);
+    let before = world.building_arrow_count(tower);
+    world.complete_research(owner, Tech::Fletching, &mut Vec::new());
+    assert!(world.building_arrow_count(tower) > before + 1);
+}
+
+#[test]
+fn archer_only_research_does_not_raise_villager_firepower() {
+    use crate::{
+        Tech,
+        civilisation::{CivilisationRules, NativeStatChange, NativeUnitEffect, NativeUnitStat},
+    };
+    let mut world = world();
+    let owner = PlayerId(0);
+    let mut rules = CivilisationRules::new(1);
+    rules.set_building_durability(
+        BuildingKind::WatchTower,
+        vec![NativeUnitEffect {
+            tech: Tech::Masonry,
+            stat: NativeUnitStat::HitPoints,
+            change: NativeStatChange::Add(100),
+        }],
+    );
+    world.set_civilisation_rules(owner, rules).unwrap();
+    let tower = world
+        .insert_building(
+            owner,
+            BuildingKind::WatchTower,
+            TileRect::from_xywh(100, 100, 1, 1),
+            true,
+        )
+        .unwrap();
+    for _ in 0..3 {
+        enter(&mut world, tower, UnitKind::Villager);
+    }
+    let before = world.building_arrow_count(tower);
+    for tech in [Tech::Fletching, Tech::BodkinArrow, Tech::Bracer] {
+        world.complete_research(owner, tech, &mut Vec::new());
+    }
+    assert_eq!(world.building_arrow_count(tower), before);
+}
+
+#[test]
+fn ballistics_leads_a_moving_target_from_a_garrisoned_town_center() {
+    fn aim(researched: bool) -> i32 {
+        let (mut w, center) = shelter(BuildingKind::TownCenter);
+        if researched {
+            w.complete_research(PlayerId(0), crate::Tech::Ballistics, &mut Vec::new());
+        }
+        let target = w
+            .spawn_kind(PlayerId(1), UnitKind::Knight, at(106, 100))
+            .unwrap();
+        w.issue_move(target, at(106, 110)).unwrap();
+        advance(&mut w, 2);
+        enter(&mut w, center, UnitKind::Villager);
+        w.projectiles()
+            .find(|p| p.attacker == center && p.target == target)
+            .unwrap()
+            .to
+            .y
+    }
+    assert!(aim(true) > aim(false));
+}
+
+#[test]
+fn guard_tower_villagers_share_bow_research_but_not_tower_attack() {
+    let (mut world, tower) = shelter(BuildingKind::GuardTower);
+    enter(&mut world, tower, UnitKind::Villager);
+    assert_eq!(world.building_arrow_count(tower), 1);
+    for _ in 0..3 {
+        enter(&mut world, tower, UnitKind::Villager);
+    }
+    assert_eq!(world.building_arrow_count(tower), 3);
+    world.complete_research(PlayerId(0), crate::Tech::Fletching, &mut Vec::new());
+    assert_eq!(world.building_arrow_count(tower), 4);
+    world.complete_research(PlayerId(0), crate::Tech::Arrowslits, &mut Vec::new());
+    assert_eq!(world.building_arrow_count(tower), 3);
+}

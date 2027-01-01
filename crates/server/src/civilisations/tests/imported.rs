@@ -74,6 +74,7 @@ fn all_seats_share_native_slots_and_compile_elite_effects_and_sites() {
     let mut b = invented(2, "Riverfolk", true);
     let base = 2999;
     let elite = 3010;
+    super::roster_import::advance(&mut a, 103);
     let upgrade = 1400;
     a.tree.push(unit(base, "Bog hunter", 3, None, None));
     a.tree.push(unit(
@@ -127,7 +128,10 @@ fn all_seats_share_native_slots_and_compile_elite_effects_and_sites() {
         [(4, 8), (8, 4)]
     );
     assert_eq!(profiles[1].imported_unit(kind).unwrap().combat.hp, 70);
-    let (tech, research) = profiles[0].imported_technologies().next().unwrap();
+    let (tech, research) = profiles[0]
+        .imported_technologies()
+        .find(|(_, r)| r.native_id == upgrade)
+        .unwrap();
     assert_eq!(research.native_id, upgrade);
     assert_eq!(research.upgrades[0].from, kind);
     assert_eq!(research.upgrades[0].to, elite_kind);
@@ -146,6 +150,7 @@ fn age_triggered_native_replacements_use_the_age_unlock_without_a_queue() {
     civ.tree.push(unit(2902, "Ram", 3, Some(2901), None));
     civ.objects.insert(2901, row(65));
     civ.objects.insert(2902, row(82));
+    super::roster_import::advance(&mut civ, 102);
     civ.age_passive[1].push((3, 2901, 2902, -1, 0.0));
 
     let catalog = catalog_for(vec![civ]);
@@ -184,6 +189,26 @@ fn companion_rows_keep_castle_training_open_and_gate_the_secondary_site() {
             required_count: 0,
         },
     );
+    let mut choice = civ.clone();
+    choice.tree.push(CivilisationTreeNode {
+        kind: TreeKind::Tech,
+        ..unit(901, "Second unlock", 3, None, None)
+    });
+    choice.research.insert(901, choice.research[&900].clone());
+    choice.objects.get_mut(&2901).unwrap().enabled = false;
+    choice.objects.get_mut(&2902).unwrap().enabled = false;
+    let profiles = catalog_for(vec![choice]).chosen(&[1]);
+    let rules = &profiles[0];
+    let menu = aoe_simulation::civilisation::Catalogue(Some(rules));
+    let primary = menu.unit(UnitKind::from_imported_land(0).unwrap()).unwrap();
+    let secondary = menu.unit(UnitKind::from_imported_land(1).unwrap()).unwrap();
+    assert!(primary.unlocked(primary.sites[0], 0));
+    assert!(!secondary.unlocked(secondary.sites[0], 0));
+    assert_eq!(rules.imported_technologies().count(), 2);
+    for (tech, _) in rules.imported_technologies() {
+        assert!(secondary.unlocked(secondary.sites[0], tech.bit()));
+    }
+
     let catalog = catalog_for(vec![civ]);
     let profiles = catalog.chosen(&[1]);
     let profile = &profiles[0];
@@ -207,4 +232,25 @@ fn companion_rows_keep_castle_training_open_and_gate_the_secondary_site() {
 fn a_civilisation_without_a_farm_in_its_tree_may_still_farm() {
     let catalog = catalog_for(vec![invented(1, "Northlanders", true)]);
     assert!(catalog.chosen(&[1])[0].building_available(BuildingKind::Farm));
+}
+
+#[test]
+fn projectile_selectors_grant_ballistics_to_their_firing_units() {
+    use aoe_simulation::civilisations::{CivilisationPack, imported::Slots};
+    let mut pack: CivilisationPack = serde_json::from_str(include_str!(
+        "../../../../simulation/src/civilisations/default.json"
+    ))
+    .unwrap();
+    let civ = &mut pack.civilisations[0];
+    let archer = civ.objects.get_mut(&4).unwrap();
+    archer.combat = row(40).combat;
+    let projectile = archer.combat.as_ref().unwrap().projectile.unwrap();
+    let tech = bindings::TECHS
+        .iter()
+        .find(|entry| entry.0 == Tech::Ballistics)
+        .unwrap()
+        .1;
+    civ.research.get_mut(&tech).unwrap().commands = vec![(0, projectile.id as i16, -1, 19, 1.)];
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(rules.tech_available(Tech::Ballistics));
 }

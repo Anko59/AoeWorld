@@ -61,7 +61,7 @@ pub(super) const NEW_FIELDS: [Field; 28] = [
     (108, "Conquests", "sieges", &[0]),
     (114, "WorldSnapshot", "castle_guards", &[0]),
     // Older games count their living animals on first use.
-    (115, "WorldSnapshot", "wildlife_ranges", &[0]),
+    (120, "WorldSnapshot", "wildlife_ranges", &[0]),
 ];
 /// Unit codes written as plain numbers instead of as a unit kind.
 const UNIT_CODES: [(&str, &str); 1] = [("ArmyLine", "kind")];

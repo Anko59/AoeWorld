@@ -84,13 +84,13 @@ benchmark-pool-steps:
 # stage lists into .cache/benchmark/stages. BENCHMARK_STAGES_ARGS: --place <id>, --from <checkpoint>,
 # --budget-minutes <n>. Heavy: run it through the memory broker.
 benchmark-stages: job-bootstrap
-	@$(subst $(TOOL_IMAGE),-e AOE_CIVILISATIONS $(TOOL_IMAGE),$(GEODATA_RUN)) cargo run --release --locked -p aoe-harness -- benchmark-stages $(BENCHMARK_STAGES_ARGS)
+	@$(subst $(TOOL_IMAGE),-e AOE_CIVILISATIONS $(TOOL_IMAGE),$(GEODATA_RUN)) cargo run --release --locked -p aoe-harness --jobs 1 -- benchmark-stages $(BENCHMARK_STAGES_ARGS)
 
 # Only the repository harness sees the build network. Compile the public programs
 # offline and play in the isolated container, with no credential environment.
 .PHONY: benchmark-tournament
 benchmark-tournament: job-bootstrap
-	@$(DOCKER_RUN) cargo build --release --locked -p aoe-harness
+	@$(DOCKER_RUN) cargo build --release --locked -p aoe-harness --jobs 1
 	@$(RESOURCE_RUN) docker run --network none $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(ROOT_MOUNTS) -w $(ROOT) $(TOOL_IMAGE) $(RESOURCE_OBSERVER) target/release/aoe-harness benchmark-stages $(BENCHMARK_STAGES_ARGS)
 
 # A save of a real game as a stage list (docs/scale/benchmark-stages.md). BENCHMARK_STAGE_FROM_SAVE_ARGS:
@@ -104,7 +104,7 @@ benchmark-stage-from-save: job-bootstrap
 # [--stage-directory <dir>] [--package-directory <dir>].
 .PHONY: benchmark-spread
 benchmark-spread: job-bootstrap
-	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness -- benchmark-spread $(BENCHMARK_SPREAD_ARGS)
+	@$(DOCKER_RUN) cargo run --release --locked -p aoe-harness --jobs 1 -- benchmark-spread $(BENCHMARK_SPREAD_ARGS)
 
 # The nightly workflow's steps around benchmark-stages (.github/workflows/benchmark-nightly.yml): the plan of
 # the night, the map of the place from the private draft release (needs GH_TOKEN), the morning summary.

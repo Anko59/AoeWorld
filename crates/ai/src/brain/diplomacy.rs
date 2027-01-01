@@ -126,17 +126,10 @@ fn can_spare(ctx: &Context<'_>, resource: aoe_sdk::ResourceKind, amount: u32) ->
     ];
     let at = slot(resource);
     let available = [bank.food, bank.wood, bank.gold, bank.stone][at];
-    let fee = if bank.has_researched(aoe_sdk::Tech::Banking) {
-        0
-    } else if bank.has_researched(aoe_sdk::Tech::Coinage) {
-        20
-    } else {
-        30
-    };
     ctx.buildings
         .iter()
         .any(|b| b.complete && b.kind == BuildingKind::Market)
-        && (u64::from(amount) * (100 + fee)).div_ceil(100)
+        && aoe_sdk::rules::tribute_cost(ctx.civilisation(), &bank.researched, amount)
             <= u64::from(available.saturating_sub(reserves[at]))
 }
 

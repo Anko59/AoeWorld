@@ -79,3 +79,25 @@ fn test_a_refused_spearman_is_replaced_by_militia_until_the_age_changes() {
         .expect("trained");
     assert_eq!(third.1, UnitKind::Spearman);
 }
+
+#[test]
+fn the_age_order_goes_to_the_seats_selected_producer() {
+    use aoe_simulation::civilisations::{CivilisationPack, imported::Slots};
+    let mut pack: CivilisationPack = serde_json::from_str(include_str!(
+        "../../../../simulation/src/civilisations/default.json"
+    ))
+    .unwrap();
+    let civ = &mut pack.civilisations[0];
+    civ.research.get_mut(&101).unwrap().locations[0].building = 68;
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let (units, mut buildings) = base(22);
+    buildings.push(building(600, BuildingKind::Mill, (54, 50)));
+    buildings.push(building(601, BuildingKind::LumberCamp, (58, 50)));
+    let economy = with_age(eco(600, 200, 0, 23, 30), Age::Dark, &[Tech::Loom]);
+    let mut world = world_with((units, buildings), economy);
+    world.civilisation = Some(aoe_sdk::rules::Civilisation::from_rules(rules));
+    assert_eq!(
+        researches(&play_fresh(&world).1),
+        vec![(600, Tech::FeudalAge)]
+    );
+}

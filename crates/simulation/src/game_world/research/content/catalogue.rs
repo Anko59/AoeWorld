@@ -104,13 +104,8 @@ impl BrowserContent {
     }
 
     pub fn current(&self, kind: UnitKind, researched: u128) -> UnitKind {
-        crate::civilisation::resolve(
-            kind,
-            researched,
-            self.replacements.iter().copied(),
-            self.builtin_lines,
-            |next| self.unit(next).is_some_and(|row| !row.sites.is_empty()),
-        )
+        let steps = self.replacements.iter().copied();
+        crate::civilisation::resolve(kind, researched, steps)
     }
 
     /// The common starting kind of a production line, including an alternate
@@ -126,7 +121,6 @@ impl BrowserContent {
     }
 
     pub fn bind(mut self, seat: &NativeBrowserSeat) -> Self {
-        self.builtin_lines = seat.builtin_lines;
         self.replacements.clone_from(&seat.replacements);
         self.building_upgrades.clone_from(&seat.building_upgrades);
         self.building_techs = crate::civilisation::BuildingUpgrade::mask(&seat.building_upgrades);

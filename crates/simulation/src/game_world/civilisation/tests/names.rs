@@ -14,7 +14,7 @@ fn a_name_is_spelled_like_an_identifier() {
 fn a_civilisations_research_and_the_standard_roster_are_named() {
     let config = WorldConfig::new(100, 100, Seed(3)).unwrap();
     let mut world = GameWorld::new(config).unwrap();
-    let card = Tech::from_imported_slot(0).unwrap();
+    let card = Tech::from_imported_slot(1).unwrap();
     let mut rules = CivilisationRules::new(1);
     rules.add_imported_research(
         card,
@@ -39,6 +39,7 @@ fn a_civilisations_research_and_the_standard_roster_are_named() {
             native_id: 9002,
             class: 0,
             age: Age::Castle,
+            counted: None,
             required: None,
             sites: vec![],
             buttons: vec![],
