@@ -133,6 +133,10 @@ async function open(browser, { x, y, zoom, name }, pack) {
         const { relief, terrainDraws, realmNames, holdingRuns, frameMs } =
           document.querySelector("#strategic-scene")?.dataset ?? {};
         const stop = document.querySelector("#game-error")?.dataset.clientStop;
+        // One fixed sentence of the client, so nothing else of its text gets out.
+        const oldArt = document
+          .querySelector("#game-error")
+          ?.textContent.includes("invalid civilisation art catalogue");
         return {
           connected,
           viewPainted,
@@ -146,10 +150,13 @@ async function open(browser, { x, y, zoom, name }, pack) {
           holdingRuns,
           frameMs,
           stop,
+          oldArt,
         };
       })
       .catch(() => null);
     say("page unavailable " + name + " " + JSON.stringify(why));
+    if (why?.oldArt)
+      say("the art is older than this game: publish the current art again");
     await page.close();
     throw error;
   }
