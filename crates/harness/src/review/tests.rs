@@ -51,25 +51,28 @@ fn a_later_review_settles_the_earlier_findings() {
             .0
             .passed()
     );
-    assert!(judge("", open, |_, n| report("", "").ruling_on(n)).is_err());
+    for rulings in [String::new(), ruling(false).replace("b.rs:2", " ")] {
+        assert!(judge("", open.clone(), |_, n| report("", &rulings).ruling_on(n)).is_err());
+    }
 }
 
 #[test]
 fn a_branch_is_read_once_and_its_fixes_at_most_three_times() {
-    assert_eq!(plan(None, "h0"), Ok(Plan::Full));
-    let mut memory = Memory::next(None, "h0", report(MAJOR, ""));
-    assert!(plan(Some(&memory), "h0").is_err(), "nothing was fixed");
+    assert_eq!(plan(None, "h0", ""), Ok(Plan::Full));
+    let mut memory = Memory::next(None, "h0", "", report(MAJOR, ""));
+    assert!(plan(Some(&memory), "h0", "").is_err(), "nothing was fixed");
+    assert!(plan(Some(&memory), "h0", "explained").is_ok());
     for (since, head) in [("h0", "h1"), ("h1", "h2"), ("h2", "h3")] {
-        assert_eq!(plan(Some(&memory), head), Ok(Plan::Since(since.into())));
-        memory = Memory::next(Some(&memory), head, report(MAJOR, ""));
+        assert_eq!(plan(Some(&memory), head, ""), Ok(Plan::Since(since.into())));
+        memory = Memory::next(Some(&memory), head, "", report(MAJOR, ""));
     }
     for head in ["h3", "h4"] {
-        assert!(plan(Some(&memory), head).unwrap_err().contains("split"));
+        assert!(plan(Some(&memory), head, "").unwrap_err().contains("split"));
     }
     let passed = judged(vec![], &[report("", "")]).0;
-    memory = Memory::next(Some(&memory), "h4", passed);
-    assert_eq!(plan(Some(&memory), "h5"), Ok(Plan::Since("h4".into())));
-    memory = Memory::next(Some(&memory), "h5", report(MAJOR, ""));
+    memory = Memory::next(Some(&memory), "h4", "", passed);
+    assert_eq!(plan(Some(&memory), "h5", ""), Ok(Plan::Since("h4".into())));
+    memory = Memory::next(Some(&memory), "h5", "", report(MAJOR, ""));
     assert_eq!(memory.checks, 0, "a pass settles what came before");
 }
 
@@ -119,11 +122,15 @@ fn a_rewritten_branch_is_read_again() {
     };
     git(&["init", "-q", "-b", "feature", "--template="]);
     let first = commit("first", &[]);
-    let memory = Memory::next(None, &first, report("", ""));
+    let mut memory = Memory::next(None, &first, "", report(MAJOR, ""));
+    memory.checks = 2;
     memory.save(dir.path(), "feature").unwrap();
-    let known = || Memory::load(dir.path(), "feature").unwrap().is_some();
+    let next = || {
+        let memory = Memory::load(dir.path(), "feature").unwrap().unwrap();
+        (plan(Some(&memory), "new", "").unwrap(), memory.checks)
+    };
     commit("more", &["-p", &first]);
-    assert!(known());
+    assert_eq!(next(), (Plan::Since(first), 2));
     commit("rewritten", &[]);
-    assert!(!known());
+    assert_eq!(next(), (Plan::Full, 2), "amending wins no new checks");
 }

@@ -71,10 +71,13 @@ impl Report {
     fn ruling_on(self, count: usize) -> Result<Self, String> {
         let mut ids: Vec<_> = self.rulings.iter().map(|r| r.id).collect();
         ids.sort_unstable();
-        if ids.into_iter().eq(1..=count) {
+        let explained = self.rulings.iter().all(|r| !r.evidence.trim().is_empty());
+        if explained && ids.into_iter().eq(1..=count) {
             Ok(self)
         } else {
-            Err(format!("the review did not rule on its {count} findings"))
+            Err(format!(
+                "the review did not rule on its {count} findings with evidence"
+            ))
         }
     }
     pub fn passed(&self) -> bool {
@@ -107,24 +110,23 @@ pub(crate) fn review(
     let head = subject.head.as_str();
     let _held = memory::hold(root, &subject.branch)?;
     let previous = Memory::load(root, &subject.branch)?;
-    let (scope, open) = match memory::plan(previous.as_ref(), head)? {
-        Plan::Full => (format!("Review `git diff {base} {head}`."), Vec::new()),
-        Plan::Since(since) => (
-            format!(
-                "The whole change is `git diff {base} {head}`. An earlier review read it up to {since}, and what it read is settled. Review only what the author did since: `git diff {since} {head}`, without what came from dev by a merge. That includes lines and files the author put back to dev's version: ask what relied on them. Check too that its merges of dev kept dev's changes. The description may be new, so check that the whole change does what it asks. A new finding must come from the later work or from an unmet requirement of the description."
-            ),
-            previous.as_ref().map(Memory::open).unwrap_or_default(),
+    let text = format!("{title}\n{body}");
+    let open = previous.as_ref().map(Memory::open).unwrap_or_default();
+    let scope = match memory::plan(previous.as_ref(), head, &text)? {
+        Plan::Full => format!("Review `git diff {base} {head}`."),
+        Plan::Since(since) => format!(
+            "The whole change is `git diff {base} {head}`. An earlier review read it up to {since}, and what it read is settled. Review only what the author did since: `git diff {since} {head}`, without what came from dev by a merge. That includes lines and files the author put back to dev's version: ask what relied on them. Check too that its merges of dev kept dev's changes. The description may be new, so check that the whole change does what it asks. A new finding must come from the later work or from an unmet requirement of the description."
         ),
     };
     eprintln!("review: {scope} {} open findings", open.len());
-    let about = format!("{scope}\n\nAuthor's description:\n{title}\n{body}");
+    let about = format!("{scope}\n\nAuthor's description:\n{text}");
     let report = judge(&about, open, |prompt, rulings| {
         ask(root, prompt, rulings).or_else(|error| {
             eprintln!("{error}\nreview: asking once more");
             ask(root, prompt, rulings)
         })
     })?;
-    Memory::next(previous.as_ref(), head, report.clone()).save(root, &subject.branch)?;
+    Memory::next(previous.as_ref(), head, &text, report.clone()).save(root, &subject.branch)?;
     Ok(report)
 }
 

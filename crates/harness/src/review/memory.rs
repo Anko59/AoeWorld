@@ -14,7 +14,10 @@ const CHECKS: usize = 3;
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Memory {
+    /// Empty once the branch was rewritten: then the whole change is read again.
     pub head: String,
+    /// The title and description that were reviewed.
+    pub text: String,
     pub checks: usize,
     pub report: Report,
 }
@@ -26,11 +29,14 @@ pub(super) enum Plan {
     Since(String),
 }
 
-pub(super) fn plan(memory: Option<&Memory>, head: &str) -> Result<Plan, String> {
+pub(super) fn plan(memory: Option<&Memory>, head: &str, text: &str) -> Result<Plan, String> {
     let Some(memory) = memory else {
         return Ok(Plan::Full);
     };
-    match (memory.report.passed(), memory.head == head) {
+    match (
+        memory.report.passed(),
+        memory.head == head && memory.text == text,
+    ) {
         (false, _) if memory.checks >= CHECKS => Err(format!(
             "{CHECKS} checks of the fixes did not settle this change: split it into smaller branches"
         )),
@@ -38,6 +44,7 @@ pub(super) fn plan(memory: Option<&Memory>, head: &str) -> Result<Plan, String> 
             "this change has open findings, commit the fixes first:\n{}",
             memory.report.markdown()
         )),
+        _ if memory.head.is_empty() => Ok(Plan::Full),
         _ => Ok(Plan::Since(memory.head.clone())),
     }
 }
@@ -52,18 +59,18 @@ impl Memory {
             .collect()
     }
 
-    pub fn next(previous: Option<&Self>, head: &str, report: Report) -> Self {
+    pub fn next(previous: Option<&Self>, head: &str, text: &str, report: Report) -> Self {
         let checks = previous
             .filter(|memory| !memory.report.passed())
             .map_or(0, |memory| memory.checks + 1);
         Self {
             head: head.to_owned(),
+            text: text.to_owned(),
             checks,
             report,
         }
     }
 
-    /// The stored review, unless the branch was rewritten since: then the whole change is read again.
     pub fn load(root: &Path, branch: &str) -> Result<Option<Self>, String> {
         let path = path(root, branch)?;
         let text = match fs::read_to_string(&path) {
@@ -71,10 +78,12 @@ impl Memory {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(format!("{}: {error}", path.display())),
         };
-        let memory: Self =
+        let mut memory: Self =
             serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-        let kept = git(root, &["merge-base", "--is-ancestor", &memory.head, "HEAD"]);
-        Ok(kept.is_ok().then_some(memory))
+        if git(root, &["merge-base", "--is-ancestor", &memory.head, "HEAD"]).is_err() {
+            memory.head.clear();
+        }
+        Ok(Some(memory))
     }
 
     pub fn save(&self, root: &Path, branch: &str) -> Result<(), String> {
