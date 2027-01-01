@@ -1,5 +1,7 @@
 //! One decision's view: the world, the budget and the order helpers.
 mod bill;
+mod buildings;
+pub use buildings::BuildingRoster;
 mod civilisation;
 mod enemies;
 mod ids;
@@ -108,7 +110,7 @@ pub struct Context<'a> {
     pub led: Vec<Unit>,
     pub army: Vec<Unit>,
     pub fleet: Vec<Unit>,
-    pub buildings: Vec<Building>,
+    pub buildings: BuildingRoster,
     pub enemies: Vec<Unit>,
     pub center: Option<Building>,
     pub home: Option<Tile>,
@@ -180,12 +182,22 @@ impl<'a> Context<'a> {
             board.home = Some(v.tile());
         }
         let home = center.as_ref().map(Building::center).or(board.home);
-        let queued = buildings.iter().map(|b| b.queued_units.len() as u32).sum();
-        let centers: Vec<Tile> = buildings
-            .iter()
-            .filter(|b| b.kind == BuildingKind::TownCenter && b.complete)
-            .map(Building::center)
-            .collect();
+        // All managers read this same view. Count foundations and complete
+        // buildings while reading the queue, once for the whole decision.
+        let mut queued = 0;
+        let mut centers = Vec::new();
+        let mut building_counts = [[0; 2]; BuildingKind::CODES.len()];
+        let mut managers: Vec<_> = units.iter().map(|u| u.id).collect();
+        for b in &buildings {
+            queued += b.queued_units.len() as u32;
+            let totals = &mut building_counts[b.kind as usize];
+            totals[0] += 1;
+            totals[1] += usize::from(b.complete);
+            if b.kind == BuildingKind::TownCenter && b.complete {
+                centers.push(b.center());
+            }
+            managers.extend(b.garrison.iter().map(|g| g.0));
+        }
         // Each node's distance to every Town Center is kept while the sites stay.
         let sites = (centers.clone(), home);
         if board.settlements.sites.as_ref() != Some(&sites)
@@ -196,13 +208,7 @@ impl<'a> Context<'a> {
                 distances: BTreeMap::new(),
             };
         }
-        let managers = Ids::new(
-            units.iter().map(|u| u.id).chain(
-                buildings
-                    .iter()
-                    .flat_map(|b| b.garrison.iter().map(|g| g.0)),
-            ),
-        );
+        let managers = Ids::new(managers);
         board.captains.retain(|i| managers.contains(*i));
         let building_ids = Ids::new(buildings.iter().map(|b| b.id));
         board
@@ -241,7 +247,7 @@ impl<'a> Context<'a> {
             led,
             army,
             fleet,
-            buildings,
+            buildings: BuildingRoster::new(buildings, building_counts),
             enemies,
             center,
             home,
@@ -308,10 +314,7 @@ impl<'a> Context<'a> {
     }
 
     pub fn count(&self, kind: BuildingKind, complete: bool) -> usize {
-        self.buildings
-            .iter()
-            .filter(|b| b.kind == kind && (b.complete || !complete))
-            .count()
+        self.buildings.count(kind, complete)
     }
 
     /// Tiles from a node to the nearest finished building that takes it.

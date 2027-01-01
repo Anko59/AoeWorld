@@ -111,3 +111,60 @@ fn test_a_vassal_is_enabled_and_given_workers_for_ordinary_fortification() {
             .all(|(unit, _)| !reserved.contains(unit))
     );
 }
+
+#[test]
+fn decision_counts_match_a_full_scan_including_queues_and_foundations() {
+    let mut realm = kingdom(12, 2);
+    for kind in BuildingKind::CODES {
+        let mut b = super::building(1000 + kind as u32, kind, (20, 20));
+        b.complete = false;
+        realm.world.buildings.push(b);
+    }
+    realm.world.buildings[0].queued_units = vec![UnitKind::Villager; 3];
+    for complete in [false, true] {
+        realm.world.buildings.last_mut().unwrap().complete = complete;
+        let ctx = realm.ctx();
+        for kind in BuildingKind::CODES {
+            for finished in [false, true] {
+                let expected = ctx
+                    .buildings
+                    .iter()
+                    .filter(|b| b.kind == kind && (!finished || b.complete))
+                    .count();
+                assert_eq!(
+                    ctx.count(kind, finished),
+                    expected,
+                    "{kind:?}, finished {finished}"
+                );
+            }
+        }
+        let queued = ctx
+            .buildings
+            .iter()
+            .map(|b| b.queued_units.len() as u32)
+            .sum::<u32>();
+        let economy = ctx.economy.as_ref().unwrap();
+        assert_eq!(ctx.queued, queued);
+        assert_eq!(
+            ctx.free_population(),
+            i64::from(economy.population_cap) - i64::from(economy.population) - i64::from(queued)
+        );
+    }
+}
+
+#[test]
+fn roster_edits_invalidate_counts_even_when_the_length_stays_the_same() {
+    let mut realm = kingdom(3, 1);
+    let mut ctx = realm.ctx();
+    let town = BuildingKind::TownCenter;
+    assert_eq!(ctx.count(town, true), 1);
+    ctx.buildings
+        .iter_mut()
+        .find(|b| b.kind == town)
+        .unwrap()
+        .complete = false;
+    assert_eq!(ctx.count(town, true), 0);
+    assert_eq!(ctx.count(town, false), 1);
+    ctx.buildings.retain(|b| b.kind != town);
+    assert_eq!(ctx.count(town, false), 0);
+}

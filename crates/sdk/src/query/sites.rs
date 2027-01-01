@@ -227,9 +227,23 @@ impl World {
     ) -> BlockedOrigins {
         let (side, depth) = (kind.side(), kind.depth());
         let mut blocked = BlockedOrigins::new(origins);
-        for building in self.buildings.values() {
-            let street = i32::from(kind.keeps_street() && building.kind.keeps_street());
-            blocked.obstacle(building.footprint, side, depth, gap.max(street));
+        // The resource search area already includes gap. A street can add
+        // one more tile around it, even when the requested gap was zero.
+        let street = kind.keeps_street();
+        let extra = i32::from(street && gap < 1);
+        for &(rect, keeps_street) in self.buildings.footprints() {
+            if rect.min.x < area.max.x + extra
+                && rect.max.x > area.min.x - extra
+                && rect.min.y < area.max.y + extra
+                && rect.max.y > area.min.y - extra
+            {
+                blocked.obstacle(
+                    rect,
+                    side,
+                    depth,
+                    gap.max(i32::from(street && keeps_street)),
+                );
+            }
         }
         let mut obstacle = |rect| blocked.obstacle(rect, side, depth, gap);
         for node in self.nodes(None, Some(area)) {
