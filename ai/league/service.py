@@ -481,7 +481,7 @@ class Service:
             self.note(f"{card['id']} fails on the recorded games: {trouble}")
             self.league.set(card, "failed", "its program fails on the recorded games")
             return
-        same = [c for c in self.league.cards.values() if c["id"] != card["id"] and c.get("orders_hash") == card["orders_hash"]]
+        same = [c for c in self.league.cards.values() if c["id"] != card["id"] and c.get("orders_hash") == orders and build.same(c, card)]
         if same:
             self.league.set(card, "duplicate", f"gives the same orders as {same[0]['name']}")
         else:
