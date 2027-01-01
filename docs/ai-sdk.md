@@ -29,6 +29,10 @@ sixteen destinations in fixed-point subunits (1,024 per tile), active first.
 of the slowest member. `Order::SetFormation` rearranges the group while
 preserving its route. `Order::SetStance` changes its combat posture.
 
+`Order::Raze { building, raze: true }` lets soldiers destroy a visible, completed
+enemy Town Center or Castle. Setting raze to false cancels the order.
+`Building::occupation()` returns the occupying PlayerId and progress in fifteenths,
+or None without progress or sight.
 
 `Order::Garrison { unit, building }` walks a unit into an eligible owned shelter;
 `Order::Ungarrison { building, unit: None }` leaves the [King](hierarchy/conquest.md) inside. Name his id to move him.

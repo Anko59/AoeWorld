@@ -193,6 +193,7 @@ impl GameWorld {
         let held = below_quarter(site.hp, site.max_hp)
             && siege.is_none_or(|s| s.stall < PATIENCE_SECONDS || s.occupying);
         let mark = crate::SeatMark {
+            occupier: siege.and_then(|s| s.side),
             progress,
             held,
             razers: siege.map_or_else(Vec::new, |s| s.razers.iter().copied().collect()),

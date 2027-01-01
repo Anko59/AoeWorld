@@ -1,7 +1,7 @@
 # CI caches and their budget
 
 Only dev pushes save Rust builds. PRs restore the newest dev entry for each job.
-On a miss, unit groups fall back to harness tests, SDK bindings to e2e and other jobs to checks.
+On a miss, unit groups fall back to harness tests, other jobs to checks.
 Dev discards old workspace builds and records the Git index alongside each job's Cargo files.
 PRs backdate files with matching mode and blob ID. Cargo checks dependencies and missing files.
 The warm job builds the harness once. Consumers verify its Git tree before installation.
@@ -17,10 +17,10 @@ several pushes. Cargo checks dependencies on every build.
 |---|---|---:|
 | 0 | perf | 868 |
 | 1 | unitsdk and unitrest | 836 |
-| 2 | checks, e2e-dev and the Python SDK while present | 944 |
+| 2 | checks and e2e-dev | 944 |
 
-Cache trim keeps the newest entry for each active job. After the Python bindings
-leave the tree it can retire the separate SDK profile after a day without a read.
+Cache trim keeps the newest entry for each active job. It removes retired
+profiles after a day without a read.
 Only dev pushes export Docker layers. Scheduled and manual runs reuse them.
 
 ## The missing draw on 29 December 2026

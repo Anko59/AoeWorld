@@ -112,6 +112,13 @@ pub struct Building {
 }
 
 impl Building {
+    /// Occupying realm and progress in fifteenths, only while in sight.
+    pub fn occupation(&self) -> Option<(PlayerId, u8)> {
+        let flags = self.state.flags;
+        self.visible
+            .then_some((flags.occupier()?, flags.occupation()))
+    }
+
     pub fn garrison(&self) -> &[GarrisonUnitState] {
         &self.state.garrison
     }

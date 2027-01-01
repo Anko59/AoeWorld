@@ -358,6 +358,11 @@ impl Order {
                 sequence,
                 entity_ids: entities,
             },
+            Order::Raze { building, raze } => M::RazeOrder {
+                sequence,
+                building_id: building,
+                raze,
+            },
             Order::TownBell { building } => M::TownBellOrder {
                 sequence,
                 building_id: building,

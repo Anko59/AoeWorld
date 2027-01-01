@@ -281,6 +281,11 @@ pub enum Order {
     Delete {
         entities: Vec<EntityId>,
     },
+    /// Allow attacks to destroy a visible enemy Town Center or Castle. False cancels.
+    Raze {
+        building: EntityId,
+        raze: bool,
+    },
     /// Ring a Town Center's bell: villagers around it take shelter.
     TownBell {
         building: EntityId,

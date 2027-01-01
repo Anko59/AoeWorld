@@ -58,9 +58,12 @@ pub(in crate::gameplay) fn mark_razing(
     viewer: PlayerId,
 ) -> GameplayBuildingState {
     if state.seat.razers.contains(&viewer) {
-        wire.flags = wire
-            .flags
-            .with_siege(state.seat.held, true, state.seat.progress);
+        wire.flags = wire.flags.with_siege(
+            state.seat.held,
+            true,
+            state.seat.progress,
+            state.seat.occupier,
+        );
     }
     wire
 }

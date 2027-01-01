@@ -12,8 +12,12 @@ with none of its owner's or a rival's soldiers there. That works at half health
 or less, or at a quarter or less when a King or manager is inside and the King
 is not in exile. A seat above half health is never taken. A taken seat brings
 its domain. Below a quarter health soldiers stop shooting it while it can still
-be taken; after 30 seconds in which nobody can take it they shoot again. Programs
-cannot order a raze. A ruin below a quarter with no manager, defender or repair
+be taken; after 30 seconds in which nobody can take it they shoot again.
+Order::Raze with raze set to true lets soldiers destroy a visible, completed
+enemy Town Center or Castle. Setting raze to false cancels the order.
+Building::occupation() returns the occupying PlayerId and progress in fifteenths,
+or None without progress or sight.
+A ruin below a quarter with no manager, defender or repair
 burns down, except a realm's last one. Capture of the capital or last
 completed seat kills the King and transfers the kingdom to the conqueror.
 Governors manage provinces and can found Town Centers and set resource shares.
