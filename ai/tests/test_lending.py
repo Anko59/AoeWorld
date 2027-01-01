@@ -428,12 +428,12 @@ def test_a_guest_is_answered_once_when_it_is_known_how_his_ai_does(tmp_path, mon
     assert "does not take part: in its trial duels" in told[1][1]["body"] and told[2][1] == {"state": "closed"}
 
 
-@pytest.mark.parametrize("heads, states", [(["2"], []), (["1", "2", "2"], ["closed", "open"]), ([], [])])
+@pytest.mark.parametrize("heads, states", [(["2"], []), (["1", "2", "2"], ["closed", "open"]), (["1", "2", None, "2", "2"], ["closed", "open", "open"]), ([], [])])
 def test_a_newer_ai_in_the_request_keeps_it_open_and_a_lost_one_stops_nobody(tmp_path, monkeypatch, heads, states):
     looked = []
     monkeypatch.setattr(guests, "fetch", lambda *_: looked.append(1) or [])
-    told = answered(tmp_path, monkeypatch, heads, ("failed", "failed"))
-    assert [body["state"] for path, body in told if path == "pulls/4"] == states and len(looked) == 2
+    told = answered(tmp_path, monkeypatch, heads, ("failed", "failed", "failed"))
+    assert [body["state"] for path, body in told if path == "pulls/4"] == states and len(looked) == 3
 
 
 def answered(tmp_path, monkeypatch, heads, states):
@@ -441,7 +441,7 @@ def answered(tmp_path, monkeypatch, heads, states):
     monkeypatch.setattr(store, "ROOT", tmp_path)
     monkeypatch.setattr(store, "CANDIDATES", tmp_path / "candidates")
     store.write(tmp_path / "guests.json", ["ann"])
-    league, told = SimpleNamespace(cards={}), []
+    league, told, now = SimpleNamespace(cards={}), [], ["open"]
     new = {"id": "g", "name": "Lance", "author": {"by": "ann"}, "pull": 4, "commit": "1", "created": "2026-01-01", "state": "trial", "why": "in its trial duels"}
     league.cards["g"] = new
     service = type("S", (), {"league": league, "beside": lambda self, work, then: then(work[0]())})()
@@ -451,9 +451,10 @@ def answered(tmp_path, monkeypatch, heads, states):
             told.append((path, body))
         if path != "pulls/4":
             return []
-        if not heads:
-            raise RuntimeError("HTTP 404")
-        return {"head": {"sha": heads.pop(0)}}
+        now[0] = (body or {}).get("state", now[0]) if heads and heads[0] else now[0]
+        if not heads or not (head := heads.pop(0)):
+            raise RuntimeError("HTTP 502")
+        return {"head": {"sha": head}, "state": now[0]}
 
     monkeypatch.setattr(guests, "get", get)
     for state in states:

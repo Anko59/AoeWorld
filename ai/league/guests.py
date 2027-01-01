@@ -89,8 +89,11 @@ def look(service):
     def close(card):
         """A newer commit in the same request is another AI, whose own answer closes it."""
         path = f"pulls/{card['pull']}"
-        if get(path)["head"]["sha"] == card["commit"] and get(path, {"state": "closed"}, "PATCH")["head"]["sha"] != card["commit"]:
-            get(path, {"state": "open"}, "PATCH")  # it came in between
+        pull = get(path)
+        if pull["head"]["sha"] == card["commit"]:
+            pull = get(path, {"state": "closed"}, "PATCH")
+        if pull["head"]["sha"] != card["commit"] and pull["state"] == "closed":
+            get(path, {"state": "open"}, "PATCH")  # it came during the closing, now or at an attempt before
         card["closed"] = True
         store.save(card)
 
