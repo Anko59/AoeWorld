@@ -252,21 +252,25 @@ fn simultaneous_guards_keep_their_spacing_slots_on_the_accessible_side() {
     distant_guards(8);
 }
 
-fn distant_guards(count: i32) {
-    let (mut w, vassal, castle) = setup();
-    let owner = PlayerId(0);
-    w.set_human_seats(&[owner]);
-    w.set_fog_disabled(true);
+fn divide_castle(w: &mut GameWorld) {
     // The usual stand-down destination is south of this wall.
     for x in 0..256 {
         w.insert_building(
-            owner,
+            muster::US,
             BuildingKind::PalisadeWall,
             TileRect::from_xywh(x, 94, 1, 1),
             true,
         )
         .unwrap();
     }
+}
+
+fn distant_guards(count: i32) {
+    let (mut w, vassal, castle) = setup();
+    let owner = PlayerId(0);
+    w.set_human_seats(&[owner]);
+    w.set_fog_disabled(true);
+    divide_castle(&mut w);
     for i in 0..count {
         w.insert_building(
             owner,
@@ -314,7 +318,19 @@ fn distant_guards(count: i32) {
 fn a_loaded_sortie_returns_when_the_raid_ends_before_the_next_visit() {
     let (mut w, vassal) = muster::keep();
     w.set_human_seats(&[muster::US]);
-    let guards = muster::ours(&mut w, UnitKind::Militia, &muster::line(98, 89, 8));
+    check_recall(w, vassal, false);
+}
+
+#[test]
+fn a_loaded_sortie_returns_to_the_reachable_side_of_a_divided_castle() {
+    let (mut w, vassal) = muster::keep();
+    w.set_human_seats(&[muster::US]);
+    divide_castle(&mut w);
+    check_recall(w, vassal, true);
+}
+
+fn check_recall(mut w: GameWorld, vassal: EntityId, divided: bool) {
+    let guards = muster::ours(&mut w, UnitKind::Militia, &muster::line(98, 86, 8));
     for &id in &guards {
         assert!(w.assign_castle_guard(vassal, id));
     }
@@ -326,9 +342,14 @@ fn a_loaded_sortie_returns_when_the_raid_ends_before_the_next_visit() {
     );
     for _ in 0..500 {
         w.advance();
-        if w.castle_guards().iter().any(|&(_, _, out)| out) {
+        if w.castle_guards().iter().any(|&(_, _, out)| out)
+            && (!divided || guards.iter().any(|&id| muster::east(&w, id) > 12))
+        {
             break;
         }
+    }
+    if divided {
+        assert!(guards.iter().any(|&id| muster::east(&w, id) > 12));
     }
     let before = w.castle_guards();
     assert!(before.iter().any(|&(_, _, out)| out));
@@ -339,5 +360,8 @@ fn a_loaded_sortie_returns_when_the_raid_ends_before_the_next_visit() {
     for id in guards {
         assert_eq!(loaded.vassal_controller(id), Some(vassal));
         assert!(muster::east(&loaded, id) <= 10);
+        if divided {
+            assert!(loaded.unit(id).unwrap().position.tile_floor().y < 94);
+        }
     }
 }

@@ -176,33 +176,39 @@ impl GameWorld {
             return;
         }
         let destination = match rally.target {
-            RallyTarget::Building(target) => self
-                .building(target)
-                .filter(|b| b.player == unit.player)
-                .and_then(|b| {
-                    let mut tiles = perimeter(b.footprint);
-                    tiles.sort_by_key(|t| {
-                        (distance_squared(unit.position.tile_floor(), *t), t.y, t.x)
-                    });
-                    tiles.into_iter().find(|t| {
-                        self.unit_tile_passable(unit.kind, *t, &|| false)
-                            .unwrap_or(false)
-                            && (!self.vision.human_seats.contains(&unit.player)
-                                || self.soldier_role(unit.player, unit.kind).is_none()
-                                || (!self.economy.blocked_tiles.contains(t)
-                                    && self.army_can_walk(
-                                        unit.player,
-                                        unit.kind,
-                                        unit.position.tile_floor(),
-                                        *t,
-                                    )))
-                    })
-                })
-                .and_then(|t| position(t).ok())
-                .unwrap_or(rally.position),
+            RallyTarget::Building(target) => {
+                self.rally_entrance(unit, target).unwrap_or(rally.position)
+            }
             _ => rally.position,
         };
         let _ = self.issue_move(id, destination);
+    }
+
+    pub(in crate::game_world::economy) fn rally_entrance(
+        &self,
+        unit: crate::GameUnit,
+        target: EntityId,
+    ) -> Option<aoe_core::WorldPosition> {
+        self.building(target)
+            .filter(|b| b.player == unit.player)
+            .and_then(|b| {
+                let mut tiles = perimeter(b.footprint);
+                tiles.sort_by_key(|t| (distance_squared(unit.position.tile_floor(), *t), t.y, t.x));
+                tiles.into_iter().find(|t| {
+                    self.unit_tile_passable(unit.kind, *t, &|| false)
+                        .unwrap_or(false)
+                        && (!self.vision.human_seats.contains(&unit.player)
+                            || self.soldier_role(unit.player, unit.kind).is_none()
+                            || (!self.economy.blocked_tiles.contains(t)
+                                && self.army_can_walk(
+                                    unit.player,
+                                    unit.kind,
+                                    unit.position.tile_floor(),
+                                    *t,
+                                )))
+                })
+            })
+            .and_then(|t| position(t).ok())
     }
 
     /// The camp was finished before this villager came: it does what the ones

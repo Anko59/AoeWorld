@@ -67,7 +67,8 @@ impl GameWorld {
         let Some(d) = self.economy.vassals.domains.get_mut(&id) else {
             return;
         };
-        let (player, center) = (d.player, d.center);
+        let (player, center, castle) = (d.player, d.center, d.castle);
+        let human = self.vision.human_seats.contains(&player);
         let soldiers: Vec<_> = d.soldiers.iter().copied().collect();
         let sortie = std::mem::take(&mut d.sortie);
         d.sortie_to = None;
@@ -77,15 +78,28 @@ impl GameWorld {
             if let Some(wolf) = wolf {
                 self.record_vassal_decision();
                 let _ = self.issue_attack_in_combat_phase(player, soldier, wolf);
-            } else if self.vision.human_seats.contains(&player)
-                && !sortie.contains(&soldier)
-                && self
-                    .unit(soldier)
-                    .is_some_and(|u| u.attack_target.is_none() && (u.moving || u.planning))
-            {
+            } else if human {
+                let Some(u) = self.unit(soldier) else {
+                    continue;
+                };
                 // A new guard already has a reachable approach, including
-                // any spacing adjustment. Only recall men sent out to fight.
-                continue;
+                // any spacing adjustment. A returning sortie needs a fresh one.
+                if !sortie.contains(&soldier)
+                    && u.task != UnitTask::Attacking
+                    && (u.moving || u.planning || self.vassal_owns(id, u.position))
+                {
+                    continue;
+                }
+                if let Some(to) = self.rally_entrance(u, castle) {
+                    self.record_vassal_decision();
+                    if self.issue_move(soldier, to).is_ok() {
+                        continue;
+                    }
+                }
+                // Retry at the next defence visit, even inside the domain.
+                if let Some(domain) = self.economy.vassals.domains.get_mut(&id) {
+                    domain.sortie.insert(soldier);
+                }
             } else if self.unit(soldier).is_some_and(|u| {
                 sortie.contains(&soldier)
                     || u.task == UnitTask::Attacking
