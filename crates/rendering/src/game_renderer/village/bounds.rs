@@ -69,6 +69,10 @@ fn actor_bounds(
     if mirrored {
         frame.anchor[0] = frame.size[0] - frame.anchor[0];
     }
+    let (zoom, _) = unit.visual.sprite_style(camera.zoom);
+    if zoom != camera.zoom && camera.zoom > 0.0 {
+        frame = scaled(frame, (zoom / camera.zoom) as f32);
+    }
     sprite_screen_bounds(
         lifted(frame, unit),
         unit.position,

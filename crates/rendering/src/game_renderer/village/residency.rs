@@ -1,6 +1,38 @@
 //! Native animation working-set demand, independent of physical atlas placement.
 use super::*;
 
+// A volley can reuse a handful of streamed cells thousands of times.
+// Only skip demand after a visible instance has requested this exact
+// cell. Collisions repeat a lookup and never discard a different cell.
+fn visible_demand(
+    art: &GameArt,
+    unit: SceneUnit,
+    camera: SceneCamera,
+    effects: &mut [Option<(SceneUnitKind, u16)>; 64],
+) -> bool {
+    let key = (unit.kind, unit.actor_frame());
+    let slot = if unit.visual.effect() {
+        unit.kind
+            .actor_slot()
+            .map(|id| (id * 17 + usize::from(key.1)) % effects.len())
+    } else {
+        None
+    };
+    if slot.is_some_and(|i| effects[i] == Some(key)) {
+        return false;
+    }
+    let Some([left, top, right, bottom]) = scene_unit_bounds(art, unit, camera, 0) else {
+        return false;
+    };
+    if right < 0.0 || bottom < 0.0 || left > camera.viewport[0] || top > camera.viewport[1] {
+        return false;
+    }
+    if let Some(i) = slot {
+        effects[i] = Some(key);
+    }
+    true
+}
+
 /// Requested cell, drawable substitute (zero is cold), and whether this layer
 /// must be present before the scene can draw.
 pub fn scene_native_substitutes(
@@ -19,6 +51,7 @@ pub fn scene_native_substitutes(
             art.animation_fallback(frames, index, stride, looping)
         }
     };
+    let mut effects = [None; 64];
     for &unit in units {
         let blocks = !actor_frames::transient(unit);
         if unit.kind.building_side().is_some() {
@@ -70,10 +103,7 @@ pub fn scene_native_substitutes(
             }
             continue;
         }
-        let Some([left, top, right, bottom]) = scene_unit_bounds(art, unit, camera, 0) else {
-            continue;
-        };
-        if right < 0.0 || bottom < 0.0 || left > camera.viewport[0] || top > camera.viewport[1] {
+        if !visible_demand(art, unit, camera, &mut effects) {
             continue;
         }
         let Some((frames, stride, _)) = village::frames(art, unit) else {
@@ -173,6 +203,7 @@ fn demand(
     use std::collections::BTreeSet;
     let mut current = BTreeSet::new();
     let mut upcoming = BTreeSet::new();
+    let mut effects = [None; 64];
     for &unit in units {
         let transient = actor_frames::transient(unit);
         let ahead = match (prefetch, transient) {
@@ -207,10 +238,7 @@ fn demand(
         if unit.kind.actor_slot().is_none() {
             continue;
         }
-        let Some([left, top, right, bottom]) = scene_unit_bounds(art, unit, camera, 0) else {
-            continue;
-        };
-        if right < 0.0 || bottom < 0.0 || left > camera.viewport[0] || top > camera.viewport[1] {
+        if !visible_demand(art, unit, camera, &mut effects) {
             continue;
         }
         let Some((frames, stride, _)) = village::frames(art, unit) else {

@@ -413,23 +413,31 @@ fn construction_frame(clip: NativeAnimation, progress: u16) -> u16 {
     }
 }
 
-pub(super) fn projectile(id: u16, travelled_seconds: f64) -> Option<(SceneUnitKind, u16, f64)> {
-    let catalogue = civilisation_art()?;
+pub(super) fn projectile(
+    catalogue: &CivilisationArt,
+    id: u16,
+    chemistry: bool,
+) -> Option<(SceneUnitKind, NativeAnimation, f64, bool)> {
     let shot = catalogue.projectile(id)?;
-    let (slot, art) = civilisation_animation(&catalogue, shot.art)?;
+    let index = shot.chemistry.filter(|_| chemistry).unwrap_or(shot.art);
+    let (slot, mut art) = civilisation_animation(catalogue, index)?;
+    // Burning arrows retain the plain arrow's pitch cells despite a nonzero
+    // animation timer. Keep independent animations (such as fireballs) timed.
+    if index != shot.art
+        && let Some((_, plain)) = civilisation_animation(catalogue, shot.art)
+        && plain.rows > 1
+        && plain.frame_seconds == 0.0
+        && (art.rows, art.frames) == (plain.rows, plain.frames)
+    {
+        art.frame_seconds = 0.0;
+    }
     let kind = SceneUnitKind::imported_actor(slot, false, false)?;
-    Some((
-        kind,
-        projectile_phase(art, travelled_seconds),
-        f64::from(shot.arc),
-    ))
+    Some((kind, art, f64::from(shot.arc), index != shot.art))
 }
 
-fn projectile_phase(clip: NativeAnimation, seconds: f64) -> u16 {
+pub(super) fn projectile_phase(clip: NativeAnimation, seconds: f64, slope: f64) -> u16 {
     if clip.rows > 1 && clip.frame_seconds == 0.0 {
-        // Untimed cells in a directional projectile are pitch variants,
-        // with level flight in the middle of each heading.
-        clip.frames / 2
+        super::projectiles::pitch(clip.frames, slope)
     } else {
         clip.phase(seconds, true)
     }

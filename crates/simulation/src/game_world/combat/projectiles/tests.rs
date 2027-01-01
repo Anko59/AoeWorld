@@ -132,7 +132,13 @@ fn a_saved_shot_preserves_credit_for_its_dead_shooter() {
         restored.pending_combat_deaths(own, &[shooter]),
         vec![shooter]
     );
+    let launcher = w.projectile_launcher(w.projectiles().next().unwrap());
+    assert!(launcher.is_some());
     for game in [&mut w, &mut restored] {
+        assert_eq!(
+            game.projectile_launcher(game.projectiles().next().unwrap()),
+            launcher
+        );
         let impact = game.projectiles().next().unwrap().impact;
         game.tick = impact;
         game.advance_projectiles(&mut Vec::new());
