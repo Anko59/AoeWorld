@@ -213,3 +213,79 @@ fn a_paid_unit_trigger_without_a_mapped_producer_is_not_a_hidden_upgrade() {
         "{error}"
     );
 }
+
+#[test]
+fn off_tree_research_counts_and_only_an_explicit_tree_card_can_override_an_orphan() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let card = id(Tech::Gillnets);
+    let site = civ
+        .tree
+        .iter_mut()
+        .find(|n| n.kind == TreeKind::Tech && n.id == card)
+        .unwrap()
+        .building
+        .take();
+    let mut payment = civ.research[&id(Tech::Loom)].clone();
+    payment.commands.clear();
+    payment.cost.food = 37;
+    let producer = payment.locations[0].building;
+    payment.locations[0].building = -1;
+    civ.research.insert(3100, payment);
+    let dependent = civ.research.get_mut(&card).unwrap();
+    dependent.prerequisites = vec![id(Tech::Loom), 3100];
+    dependent.required_count = 2;
+    let compile = |c: &crate::civilisations::Civilisation| c.compiled(&Slots::default()).unwrap();
+    assert!(!compile(civ).tech_available(Tech::Gillnets));
+    civ.research.get_mut(&card).unwrap().required_count = 1;
+    let rules = compile(civ);
+    assert!(rules.tech_available(Tech::Gillnets));
+    assert!(
+        rules
+            .tech(Tech::Gillnets)
+            .unwrap()
+            .requirement
+            .unwrap()
+            .met(Tech::Loom.bit())
+    );
+    civ.research.get_mut(&card).unwrap().required_count = 2;
+    civ.tree
+        .iter_mut()
+        .find(|n| n.kind == TreeKind::Tech && n.id == card)
+        .unwrap()
+        .building = site;
+    let shown = compile(civ);
+    assert!(shown.tech_available(Tech::Gillnets));
+    assert!(
+        !shown
+            .tech(Tech::Gillnets)
+            .unwrap()
+            .requirement
+            .unwrap()
+            .met(0)
+    );
+    civ.research.get_mut(&3100).unwrap().locations[0].building = producer;
+    let rules = compile(civ);
+    let paid = rules
+        .imported_technologies()
+        .find(|(_, r)| r.native_id == 3100)
+        .unwrap()
+        .0;
+    assert!(rules.tech_available(paid));
+    let need = rules.tech(Tech::Gillnets).unwrap().requirement.unwrap();
+    assert!(!need.met(Tech::Loom.bit()));
+    assert!(need.met(Tech::Loom.bit() | paid.bit()));
+    let mut dummy = civ.research[&3100].locations[0].clone();
+    dummy.seconds = 0;
+    dummy.button = 0;
+    civ.research
+        .get_mut(&id(Tech::Loom))
+        .unwrap()
+        .locations
+        .insert(0, dummy);
+    assert!(
+        civ.compiled(&Slots::default())
+            .unwrap_err()
+            .contains("mixes automatic")
+    );
+}

@@ -1,6 +1,14 @@
 //! Research cards and per-civilisation technology slots.
 use super::*;
 
+impl CivilisationTreeNode {
+    fn research_ids(&self) -> impl Iterator<Item = u16> {
+        self.trigger_tech
+            .into_iter()
+            .chain((self.kind == TreeKind::Tech).then_some(self.id))
+    }
+}
+
 pub(super) fn compile_slots(
     civ: &Civilisation,
     active: &[&CivilisationTreeNode],
@@ -8,11 +16,7 @@ pub(super) fn compile_slots(
 ) -> Result<BTreeMap<u16, Tech>, String> {
     let relevant: BTreeSet<_> = active
         .iter()
-        .flat_map(|node| {
-            node.trigger_tech
-                .into_iter()
-                .chain((node.kind == TreeKind::Tech).then_some(node.id))
-        })
+        .flat_map(|node| node.research_ids())
         .filter(|&id| {
             built_in_tech(id).is_none()
                 && civ.research.get(&id).is_some_and(|row| {
@@ -60,44 +64,69 @@ pub(super) fn compile_rows(
         let (Some(node), Some(research)) = (node, civ.research.get(&id)) else {
             continue;
         };
-        let usable = |loc: &&super::super::NativeLocation| {
-            u16::try_from(loc.building)
+        let mapped = research.locations.iter().filter(|l| {
+            u16::try_from(l.building)
                 .ok()
-                .and_then(|id| slots.building(id))
+                .and_then(|b| slots.building(b))
                 .is_some()
-                && (loc.can_research() || !tech.is_imported())
-        };
-        let location = research
-            .locations
-            .iter()
-            .filter(usable)
+        });
+        if let Some(first) = mapped.clone().next()
+            && mapped
+                .clone()
+                .any(|l| l.can_research() != first.can_research())
+        {
+            return Err(format!(
+                "civilisation {} technology row {id} mixes automatic and research locations",
+                civ.id
+            ));
+        }
+        let mut usable = mapped.filter(|loc| loc.can_research() || !tech.is_imported());
+        let location = usable
+            .clone()
             .find(|loc| {
                 u16::try_from(loc.building)
                     .ok()
                     .and_then(|id| slots.building(id))
                     .is_some_and(|kind| rules.building_available(kind))
             })
-            .or_else(|| research.locations.iter().find(usable));
-        // The source counts automatic, off-tree markers too. Only
-        // player choices belong in a card's purchase requirement. Missing
-        // records and paid choices without slots still count.
-        let choices = research
-            .prerequisites
-            .iter()
-            .filter(|&&key| {
-                technology(key).is_some()
-                    || !civ.research.get(&key).is_some_and(|row| {
-                        !row.locations.is_empty()
-                            && row.locations.iter().all(|loc| loc.building <= 0)
-                            && !civ
-                                .tree
-                                .iter()
-                                .any(|n| n.kind == TreeKind::Tech && n.id == key)
-                    })
-            })
-            .count();
+            .or_else(|| usable.next());
+        // A missing producer does not turn a paid prerequisite into
+        // automatic research. Only unconditional free markers start done.
         let mut projected = research.clone();
-        projected.required_count = usize::from(research.required_count).min(choices) as u16;
+        let mut unresolved = 0;
+        for &key in &research.prerequisites {
+            if technology(key).is_none()
+                && let Some(row) = civ.research.get(&key)
+                && row.locations.iter().all(|loc| loc.building <= 0)
+                && !civ
+                    .tree
+                    .iter()
+                    .any(|n| n.kind == TreeKind::Tech && n.id == key)
+            {
+                if row.cost == crate::Stockpile::default()
+                    && row.required_count == 0
+                    && row.locations.iter().all(|loc| loc.seconds <= 0)
+                {
+                    projected.required_count = projected.required_count.saturating_sub(1);
+                } else {
+                    unresolved += 1;
+                }
+            }
+        }
+        // A displayed card with an explicit tree producer wins over
+        // orphaned DAT records. Keep every attainable requirement.
+        if node.building.is_some() && unresolved > 0 {
+            let count = projected
+                .prerequisites
+                .iter()
+                .filter_map(|&key| technology(key))
+                .collect::<BTreeSet<_>>()
+                .len();
+            projected.required_count = projected
+                .required_count
+                .min(count as u16)
+                .max(projected.required_count.saturating_sub(unresolved));
+        }
         let mut baseline = ResearchBaseline {
             cost: research.cost,
             seconds: location
@@ -400,4 +429,60 @@ impl NativeResearch {
             speed_percent,
         }
     }
+}
+/// A selectable prerequisite can be absent from the drawing of the tree.
+/// An explicit disabled entry still takes precedence over a global DAT row.
+pub(super) fn prerequisite_cards(
+    civ: &Civilisation,
+    active: &[&CivilisationTreeNode],
+    slots: &Slots,
+) -> Vec<CivilisationTreeNode> {
+    let mut known: BTreeSet<_> = civ
+        .tree
+        .iter()
+        .flat_map(|node| node.research_ids())
+        .collect();
+    let mut pending: Vec<_> = active.iter().flat_map(|node| node.research_ids()).collect();
+    let mut cards = Vec::new();
+    while let Some(key) = pending.pop() {
+        let Some(row) = civ.research.get(&key) else {
+            continue;
+        };
+        for &id in &row.prerequisites {
+            if !known.insert(id) {
+                continue;
+            }
+            let Some(research) = civ.research.get(&id) else {
+                continue;
+            };
+            if !research
+                .locations
+                .iter()
+                .filter(|loc| loc.can_research())
+                .filter_map(|loc| u16::try_from(loc.building).ok())
+                .any(|site| {
+                    slots.building(site).is_some()
+                        && active
+                            .iter()
+                            .any(|n| n.kind == TreeKind::Building && n.id == site)
+                })
+            {
+                continue;
+            }
+            cards.push(CivilisationTreeNode {
+                id,
+                name: format!("Research {id}"),
+                kind: TreeKind::Tech,
+                available: true,
+                age: None,
+                building: None,
+                link: None,
+                link_kind: None,
+                trigger_tech: None,
+                node_type: None,
+            });
+            pending.push(id);
+        }
+    }
+    cards
 }
