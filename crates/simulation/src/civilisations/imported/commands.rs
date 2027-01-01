@@ -363,6 +363,17 @@ impl Commands {
             let reason = match node.kind {
                 TreeKind::Unit
                     if disabled
+                        && node.trigger_tech.is_none()
+                        && enable.is_some()
+                        && alternate_castle_site(&active, node, self).is_none()
+                        && (self.replacements.iter().any(|(need, pairs)| {
+                            Some(*need) != enable && pairs.iter().any(|p| p.1 == id)
+                        }) || self.age_replacements.iter().flatten().any(|p| p.1 == id)) =>
+                {
+                    "promotion shadows enable"
+                }
+                TreeKind::Unit
+                    if disabled
                         && node.trigger_tech.is_some_and(|k| {
                             enable.is_some() && projection.trigger(k) != enable
                         })

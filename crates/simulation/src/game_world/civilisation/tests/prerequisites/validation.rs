@@ -3,6 +3,7 @@ use super::*;
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "promotion shadows enable",
         "gated construction prerequisite",
         "promotion before site unlock",
         "unreachable dependency cycle on unavailable producer age",
@@ -46,6 +47,15 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         let key = id(Tech::Loom);
         let row = civ.research.get_mut(&key).unwrap();
         match reason {
+            "promotion shadows enable" => {
+                civ.objects.get_mut(&24).unwrap().enabled = false;
+                civ.tree
+                    .iter_mut()
+                    .find(|n| n.kind == TreeKind::Unit && n.id == 24)
+                    .unwrap()
+                    .trigger_tech = None;
+                row.commands.push((2, 24, 1, -1, 0.));
+            }
             "gated construction prerequisite"
             | "unreachable dependency cycle on unavailable producer age" => {
                 let tech = if reason.starts_with("gated") {
