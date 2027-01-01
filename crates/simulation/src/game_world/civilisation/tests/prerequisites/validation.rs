@@ -3,6 +3,9 @@ use super::*;
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "gated construction prerequisite",
+        "promotion before site unlock",
+        "unreachable dependency cycle on unavailable producer age",
         "conflicting trigger and enable",
         "automatic card at gated producer",
         "cyclic automatic chain on unavailable seed",
@@ -43,6 +46,54 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         let key = id(Tech::Loom);
         let row = civ.research.get_mut(&key).unwrap();
         match reason {
+            "gated construction prerequisite"
+            | "unreachable dependency cycle on unavailable producer age" => {
+                let tech = if reason.starts_with("gated") {
+                    let mut site = civ.objects[&4].clone();
+                    site.enabled = false;
+                    civ.objects.insert(12, site);
+                    row.commands.push((2, 12, 1, -1, 0.));
+                    key
+                } else {
+                    id(Tech::FeudalAge)
+                };
+                civ.research.get_mut(&tech).unwrap().locations[0].building = 101;
+                civ.tree
+                    .iter_mut()
+                    .find(|n| n.kind == TreeKind::Tech && n.id == tech)
+                    .unwrap()
+                    .building = Some(101);
+            }
+            "promotion before site unlock" => {
+                row.commands.push((3, 2900, 2901, -1, 0.));
+                civ.research
+                    .get_mut(&id(Tech::TownWatch))
+                    .unwrap()
+                    .commands
+                    .push((2, 2901, 1, -1, 0.));
+                for (id, site, name) in [
+                    (2900, 12, "Recruit"),
+                    (2901, 12, "Guard"),
+                    (2902, 82, "Guard"),
+                ] {
+                    let mut n = civ
+                        .tree
+                        .iter()
+                        .find(|n| n.kind == TreeKind::Unit && n.id == 4)
+                        .unwrap()
+                        .clone();
+                    n.id = id;
+                    n.name = name.into();
+                    n.building = Some(site);
+                    n.age = Some(1);
+                    n.link = None;
+                    n.trigger_tech = None;
+                    civ.tree.push(n);
+                    let mut unit = civ.objects[&4].clone();
+                    unit.locations[0].building = site as i16;
+                    civ.objects.insert(id, unit);
+                }
+            }
             "conflicting trigger and enable" => {
                 civ.objects.get_mut(&4).unwrap().enabled = false;
                 civ.tree
@@ -319,7 +370,15 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
             }
             _ => unreachable!(),
         }
-        let error = civ.compiled(&Slots::default()).unwrap_err();
+        let slots = if reason == "promotion before site unlock" {
+            Slots::by_era(std::slice::from_ref(civ))
+                .unwrap()
+                .remove(civ.era.as_str())
+                .unwrap()
+        } else {
+            Slots::default()
+        };
+        let error = civ.compiled(&slots).unwrap_err();
         assert!(
             error.contains("row")
                 && error.contains(reason.split(" on unavailable").next().unwrap()),

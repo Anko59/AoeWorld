@@ -33,6 +33,17 @@ impl CivilisationRules {
     // succeeds. A later choice may rule out that first path.
     pub(crate) fn check_search_limit(&self) -> Result<(), String> {
         for (&tech, &(site, _, _)) in &self.roster.cards {
+            if site
+                .rules()
+                .requires
+                .and_then(|k| self.building_binding(k))
+                .is_some_and(|b| b.required.is_some())
+            {
+                return Err(format!(
+                    "civilisation {} row {tech:?}: gated construction prerequisite",
+                    self.id()
+                ));
+            }
             if self.tech(tech).is_some_and(|row| row.is_automatic())
                 && self
                     .building_binding(site)
@@ -115,9 +126,19 @@ impl CivilisationRules {
                         .building_binding(card.building)
                         .and_then(|b| b.required)
                         .map_or(0, Tech::bit);
+                    // The initial Town Center predates the age for building another.
+                    let age = if card.building == crate::BuildingKind::TownCenter
+                        || self.tech(tech).is_some_and(|r| r.is_automatic())
+                    {
+                        card.age
+                    } else {
+                        crate::civilisation::Catalogue(Some(self))
+                            .building(card.building)
+                            .map_or(card.age, |b| b.age.max(card.age))
+                    };
                     let mandatory = [Tech::FeudalAge, Tech::CastleAge, Tech::ImperialAge]
                         .into_iter()
-                        .take(card.age as usize)
+                        .take(age as usize)
                         .filter(|advance| self.card(*advance).is_some())
                         .fold(producer, |mask, advance| mask | advance.bit());
                     if mandatory & !done != 0 {

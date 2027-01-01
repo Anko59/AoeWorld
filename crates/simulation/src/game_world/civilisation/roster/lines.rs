@@ -133,6 +133,30 @@ impl CivilisationRules {
                 ));
             }
             if let (Some(a), Some(b)) = (self.unit_binding(edge.from), self.unit_binding(edge.to))
+                && a.sites.iter().any(|site| {
+                    b.sites
+                        .iter()
+                        .find(|dest| dest.building == site.building)
+                        .and_then(|dest| dest.required)
+                        .is_some_and(|tech| {
+                            Some(tech) != site.required
+                                && !self.necessarily_after(
+                                    step.requirement,
+                                    crate::civilisation::ResearchPrerequisites {
+                                        technologies: tech.bit(),
+                                        required: 1,
+                                    },
+                                )
+                        })
+                })
+            {
+                return Err(format!(
+                    "civilisation {} unit row {}: promotion before site unlock",
+                    self.id(),
+                    b.native_id
+                ));
+            }
+            if let (Some(a), Some(b)) = (self.unit_binding(edge.from), self.unit_binding(edge.to))
                 && a.sites
                     .iter()
                     .any(|site| !b.sites.iter().any(|other| other.building == site.building))

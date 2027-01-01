@@ -455,6 +455,11 @@ fn abilities_require_their_selector_and_compose_with_economic_commands() {
         (Tech::Illumination, vec![(5, 125, -1, 5, 1.3)]),
         (Tech::Theocracy, vec![(1, 78, 0, -1, 0.07)]),
     ] {
+        if tech == Tech::FeudalAge {
+            advance(&mut civ, 101);
+            civ.research.get_mut(&101).unwrap().commands = commands;
+            continue;
+        }
         let id = bindings::TECHS.iter().find(|row| row.0 == tech).unwrap().1;
         civ.tree.push(technology(id, "Local craft"));
         civ.research.insert(id, research(commands));
