@@ -193,7 +193,13 @@ impl GameWorld {
             }
         }
         for from in sources {
+            let previous = self.upgrade_unit_kind(player, from, old);
             let to = self.upgrade_unit_kind(player, from, new);
+            // Another branch may already have converted the field and the
+            // queue. Keep both in step with orders issued after this choice.
+            if previous != from && previous != to {
+                self.upgrade_units(player, previous, to, changed);
+            }
             if from != to {
                 self.upgrade_units(player, from, to, changed);
             }

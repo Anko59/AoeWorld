@@ -172,6 +172,8 @@ pub(super) fn building_upgrades(
                 continue;
             };
             if from != to
+                && rules.building_available(from)
+                && rules.building_available(to)
                 && ((!from.is_imported() && !to.is_imported())
                     || (rules.building_binding(from).is_some()
                         && rules.building_binding(to).is_some()))

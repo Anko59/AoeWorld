@@ -333,3 +333,57 @@ fn discounts_match_native_research_across_seat_slots() {
         vec![(second, 6)]
     );
 }
+
+#[test]
+fn competing_orders_keep_field_queue_and_new_units_on_the_same_rank() {
+    let player = PlayerId(0);
+    let from = UnitKind::Archer;
+    let a = Tech::Crossbowman;
+    let b = Tech::Loom;
+    for order in [[a, b], [b, a]] {
+        let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+        let mut rules = CivilisationRules::new(11);
+        rules.add_triggered_upgrade(TriggeredUpgrade {
+            requirement: ResearchPrerequisites {
+                technologies: b.bit(),
+                required: 1,
+            },
+            upgrade: UnitUpgrade {
+                from,
+                to: UnitKind::Skirmisher,
+            },
+        });
+        world.set_civilisation_rules(player, rules).unwrap();
+        world
+            .initialize_village(player, TileCoord::new(30, 30))
+            .unwrap();
+        let range = world
+            .insert_building(
+                player,
+                BuildingKind::ArcheryRange,
+                TileRect::from_xywh(50, 50, 3, 3),
+                true,
+            )
+            .unwrap();
+        let state = world.economy.players.get_mut(&player).unwrap();
+        state.age = Age::Imperial;
+        state.population_cap = 50;
+        state.stockpile.wood = 900;
+        state.stockpile.gold = 900;
+        let soldier = world.spawn_kind(player, from, position(42, 43)).unwrap();
+        world.issue_train(player, range, from).unwrap();
+        for tech in order {
+            world.complete_research(player, tech, &mut Vec::new());
+        }
+        world.issue_train(player, range, from).unwrap();
+        assert_eq!(world.unit(soldier).unwrap().kind, UnitKind::Crossbowman);
+        let building = world.building(range).unwrap();
+        assert_eq!(building.production_queue.len(), 2);
+        assert!(
+            building
+                .production_queue
+                .iter()
+                .all(|job| job.kind.unit() == Some(UnitKind::Crossbowman))
+        );
+    }
+}

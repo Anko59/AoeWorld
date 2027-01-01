@@ -15,7 +15,10 @@ const DEFAULT: GatherEffects = GatherEffects {
 
 impl CivilisationRules {
     pub(crate) fn fishing_base_capacity(&self) -> u16 {
-        let source = GatherSource::FishingShip;
+        self.source_capacity(GatherSource::FishingShip)
+    }
+
+    pub(crate) fn source_capacity(&self, source: GatherSource) -> u16 {
         source
             .base_capacity()
             .saturating_add_signed(self.bonuses.personal_carry[source.index()])

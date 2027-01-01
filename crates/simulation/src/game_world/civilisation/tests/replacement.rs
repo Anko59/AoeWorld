@@ -449,3 +449,21 @@ fn public_commands_reach_the_available_site_and_a_trigger_only_building() {
     world.complete_research(owner, Tech::GuardTower, &mut Vec::new());
     assert_eq!(world.building(site).unwrap().kind, BuildingKind::GuardTower);
 }
+
+#[test]
+fn a_missing_tower_cannot_be_a_paid_successor() {
+    use crate::civilisations::{CivilisationPack, imported::Slots};
+    let mut pack: CivilisationPack =
+        serde_json::from_str(include_str!("../../../civilisations/default.json")).unwrap();
+    let civ = &mut pack.civilisations[0];
+    civ.tree.retain(|node| {
+        node.name != "GuardTower" || node.kind != crate::civilisations::TreeKind::Building
+    });
+    civ.research.get_mut(&65).unwrap().commands = vec![(3, 79, 234, -1, 0.)];
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(!rules.tech_available(Tech::Gillnets));
+    assert_eq!(
+        rules.current_building(BuildingKind::WatchTower, u128::MAX),
+        BuildingKind::WatchTower
+    );
+}

@@ -42,9 +42,18 @@ impl CivilisationRules {
             return false;
         };
         let after = before | tech.bit();
-        let capacity = |mask, farmer| {
-            self.carry_capacity(mask, crate::VILLAGE_RULES.villager_capacity, farmer)
-        };
+        use crate::civilisation::GatherSource::{Farm, Herd, Hunt, Resource, ShoreFish};
+        use aoe_map::ResourceKind::{Food, Gold, Stone, Wood};
+        let jobs = [
+            Resource(Food),
+            Resource(Wood),
+            Resource(Stone),
+            Resource(Gold),
+            Farm,
+            Hunt,
+            Herd,
+            ShoreFish,
+        ];
         rates != [10_000; 8]
             || food != 0
             || fishing != 10_000
@@ -53,9 +62,12 @@ impl CivilisationRules {
             || self.market_rules(before).commission_permyriad
                 != self.market_rules(after).commission_permyriad
             || self.tribute_rate(before) != self.tribute_rate(after)
-            || [false, true]
-                .into_iter()
-                .any(|farmer| capacity(before, farmer) != capacity(after, farmer))
+            || jobs.into_iter().any(|source| {
+                let base = self.source_capacity(source);
+                let farmer = matches!(source, Farm);
+                self.carry_capacity(before, base, farmer)
+                    != self.carry_capacity(after, base, farmer)
+            })
     }
 
     pub(crate) fn has_permanent_effect(&self, tech: Tech) -> bool {

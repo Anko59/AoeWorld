@@ -454,3 +454,20 @@ fn a_mandatory_assignment_is_not_sold_twice() {
         assert!(!rules.tech_available(Tech::Gillnets), "{command:?}");
     }
 }
+
+#[test]
+fn capacity_changes_include_hunters_and_profession_bonuses() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let tech = Tech::Gillnets;
+    civ.research.get_mut(&id(tech)).unwrap().commands = vec![(5, -1, 4, 14, 0.95)];
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(rules.tech_available(tech));
+    assert_eq!(rules.carry_capacity(tech.bit(), 10, false), 10);
+    assert_eq!(rules.carry_capacity(tech.bit(), 35, false), 34);
+    civ.research.get_mut(&id(tech)).unwrap().commands = vec![(5, -1, 4, 14, 0.98)];
+    let mut rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(!rules.has_permanent_effect(tech));
+    rules.set_gather_carry(GatherSource::Hunt, 20);
+    assert!(rules.has_permanent_effect(tech));
+}
