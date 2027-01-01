@@ -81,6 +81,7 @@ struct Sample {
     tiles: u32,
     trees: u32,
     rock: u32,
+    cliff: bool,
     water: [u32; WATER_KINDS.len()],
 }
 
@@ -102,7 +103,9 @@ impl Sample {
     }
 
     fn rock(self) -> u8 {
-        share(self.rock, self.tiles.max(1), u32::from(u8::MAX))
+        // The high bit preserves a cliff even when the sample also
+        // covers open ground. The lower seven count all rock, as before.
+        (u8::from(self.cliff) << 7) | share(self.rock, self.tiles.max(1), 127)
     }
 }
 
@@ -154,6 +157,7 @@ pub(super) fn square(
                     sample.trees += 1;
                 } else if !walk.passable {
                     sample.rock += 1;
+                    sample.cliff |= !walk.walkable_surface;
                 }
             }
         }

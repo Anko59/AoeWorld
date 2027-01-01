@@ -38,3 +38,20 @@ fn far_land_names_the_sheet_the_close_view_draws() {
 fn every_land_byte_fits_under_the_ridge_light() {
     assert!(SHEETS.len() <= 15);
 }
+
+#[test]
+fn cliff_flag_survives_aggregation_without_marking_loose_rock() {
+    for tiles in [1, 4, 16, 64, 256] {
+        let loose = Sample {
+            tiles,
+            rock: 1,
+            ..Sample::default()
+        };
+        let wall = Sample {
+            cliff: true,
+            ..loose
+        };
+        assert!((1..=127).contains(&loose.rock()));
+        assert_eq!(wall.rock(), 128 | loose.rock());
+    }
+}

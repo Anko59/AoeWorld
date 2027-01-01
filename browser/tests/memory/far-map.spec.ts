@@ -430,3 +430,37 @@ test("abandoned resource pages leave no spent tiles in the live map", async ({
   });
   expect(kept).toEqual({ visible: 1, live: 1, after: 0 });
 });
+
+test("strategic cliffs have a lit rim, a dark face and an open gap", async ({
+  page,
+}) => {
+  const rows = await page.evaluate(async () => {
+    const path = "/navigation/landscape/ground/paint.js";
+    const { STRIDE, TEXELS, bytesOf, openLand, squarePixels } = await import(
+      path
+    );
+    const land = openLand({ samples: 4, cells: new Uint8Array(16).fill(0x80) });
+    const cells = STRIDE * STRIDE;
+    const none = new Uint16Array(cells);
+    const counts = { felled: none, planted: none, sown: none };
+    return [0, 1, 2, 3, 4, 5].map((step) => {
+      const tiles = step === 5;
+      const level = tiles ? 0 : step;
+      const data = new Uint8Array(bytesOf(level));
+      const square = { x: 0, y: 0, level, tiles, data, sides: [4096, 4096] };
+      const blank = squarePixels(square, land, counts);
+      for (let y = 10; y <= 20; y++) {
+        for (let x = 10; x <= 12; x++) data[2 * cells + y * STRIDE + x] = 255;
+      }
+      const pixels = squarePixels(square, land, counts);
+      const scale = tiles ? TEXELS : 1;
+      const at = (x: number) =>
+        ((15 * scale + scale - 1) * STRIDE * scale + x * scale + scale - 1) * 4;
+      return [
+        pixels[at(10)] > pixels[at(12)],
+        pixels[at(16)] === blank[at(16)],
+      ];
+    });
+  });
+  for (const row of rows) expect(row).toEqual([true, true]);
+});

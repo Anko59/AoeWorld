@@ -66,11 +66,11 @@ const noise = (x, y) => { const n = Math.imul(x, 374761393) ^ Math.imul(y, 66826
 // How much of a sample shows as rock. A boulder on open land covers a part of
 // its tile only; a tile among other rock is all rock.
 function rockAt(data, at) {
-  const share = data[CELLS * 2 + at];
+  const share = data[CELLS * 2 + at] & 127;
   if (!share) return 0;
   let around = 0;
-  for (const next of [at - 1, at + 1, at - STRIDE, at + STRIDE]) around += data[CELLS * 2 + next] || 0;
-  return share / 255 * (.3 + .7 * Math.min(1, around / 510));
+  for (const next of [at - 1, at + 1, at - STRIDE, at + STRIDE]) around += data[CELLS * 2 + next] & 127;
+  return share / 127 * (.3 + .7 * Math.min(1, around / 254));
 }
 
 // Rock as a height: its share around each sample, so that a wide patch rises
@@ -78,17 +78,45 @@ function rockAt(data, at) {
 function rockHeights(data, reach) {
   const heights = new Float32Array(CELLS);
   for (let at = 0; at < CELLS; at++) {
-    const share = data[CELLS * 2 + at];
+    const share = data[CELLS * 2 + at] & 127;
     if (!share || data[at] === 255) continue;
     const x = at % STRIDE, y = Math.floor(at / STRIDE);
     for (let sy = Math.max(0, y - reach); sy <= Math.min(STRIDE - 1, y + reach); sy++) {
-      for (let sx = Math.max(0, x - reach); sx <= Math.min(STRIDE - 1, x + reach); sx++) heights[sy * STRIDE + sx] += share / 255;
+      for (let sx = Math.max(0, x - reach); sx <= Math.min(STRIDE - 1, x + reach); sx++) heights[sy * STRIDE + sx] += share / 127;
     }
   }
   // At the edge of a square only the samples it holds count, so that flat rock
   // is lit alike in all squares.
   const held = i => Math.min(STRIDE - 1, i + reach) - Math.max(0, i - reach) + 1;
   return heights.map((sum, at) => sum / (held(at % STRIDE) * held(Math.floor(at / STRIDE))));
+}
+
+// A cliff has a raised rim and a shaded face. Look one sample down
+// the screen diagonal for the rim behind the face. The square carries
+// that one-sample border, so a wall crossing a seam keeps its light.
+function walls({ x, y, data, tiles }, pixels, stone) {
+  const scale = tiles ? TEXELS : 1, wide = STRIDE * scale;
+  const rock = CELLS * 2;
+  for (let sy = 1; sy <= SIDE; sy++) for (let sx = 1; sx <= SIDE; sx++) {
+    const at = sy * STRIDE + sx;
+    if (!(data[rock + at] & 128)) continue;
+    const east = data[rock + at + 1] & 128, south = data[rock + at + STRIDE] & 128;
+    const front = !(data[rock + at + STRIDE + 1] & 128);
+    const grain = noise(x * SIDE + sx, y * SIDE + sy);
+    const light = front ? (east ? .62 : .39) + grain * .22 : .93 + grain * .22;
+    for (let v = 0; v < scale; v++) for (let u = 0; u < scale; u++) {
+      const i = ((sy * scale + v) * wide + sx * scale + u) * 4;
+      const along = east ? u : v;
+      const down = east ? v : south ? u : (u + v) / 2;
+      const seam = noise((x * SIDE + sx) * scale + along, y * SIDE + sy);
+      const lip = tiles && front && down < .5 + seam * .65;
+      const shade = lip ? 1.32 : light * (.87 + seam * .26);
+      for (let c = 0; c < 3; c++) {
+        const base = pixels[i + c];
+        pixels[i + c] = front ? stone[c] * shade : base * .45 + stone[c] * shade * .55;
+      }
+    }
+  }
 }
 
 // The colour of rock on this land, lit from the north-west like the relief.
@@ -226,6 +254,7 @@ export function squarePixels(square, land, counts) {
   const wide = STRIDE * (square.tiles ? TEXELS : 1);
   const pixels = new Uint8ClampedArray(wide * wide * 4);
   (square.tiles ? paintTiles : paintSamples)(square, landOf(square, land), counts, land.colours, pixels);
+  walls(square, pixels, land.colours.classes[ROCK]);
   return pixels;
 }
 

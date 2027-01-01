@@ -70,7 +70,7 @@ export function initGround() {
     const asked = hash;
     loading++;
     try {
-      const response = await fetch(`/maps/${asked}/ground/${square.level}/${square.x}/${square.y}?sheets=1`, mapRequest());
+      const response = await fetch(`/maps/${asked}/ground/${square.level}/${square.x}/${square.y}?sheets=2`, mapRequest());
       const data = response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
       if (asked !== hash) return;
       if (data?.length === bytesOf(square.level)) square.data = data;
