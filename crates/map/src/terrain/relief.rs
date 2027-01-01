@@ -161,10 +161,14 @@ fn candidate_at<E>(
         return Ok(None);
     }
     let variant = (landscape::mix64(key ^ pair(i64::from(cell.0), i64::from(cell.1))) >> 24) as u8;
+    // Give the entire contour the same cap above the surrounding
+    // hillside. Keep old package heights and all pass locations intact.
+    let cap = if generator.sculpted { 3 } else { 0 };
     Ok(Some(CliffPiece {
         facing,
         variant,
-        top_level: (highest.div_euclid(CONTOUR_GAME_CENTIMETERS) * (CONTOUR_GAME_CENTIMETERS / 100))
+        top_level: (highest.div_euclid(CONTOUR_GAME_CENTIMETERS) * (CONTOUR_GAME_CENTIMETERS / 100)
+            + cap)
             .clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16,
         anchor: tile.x.rem_euclid(CLIFF_CELL_TILES) == 1
             && tile.y.rem_euclid(CLIFF_CELL_TILES) == 1,

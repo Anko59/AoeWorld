@@ -331,6 +331,26 @@ fn steep_faces_stream_cliff_art_without_changing_the_walkable_mesh() {
         }),
     ];
     let camera = super::appearance_tests::camera([0.5; 2], 1.0, [512.0, 512.0]);
+    // A resident crop must leave both sides of the grassy foot intact.
+    let mut slope = ground(0, 0, 4);
+    slope.surface.kind = SceneTerrainSurface::RAMP;
+    slope.surface.corner_game_height_levels = [6, 5, 4, 5];
+    let mut border = projected_surface_triangles(&[slope, ground(1, 0, 0)], camera);
+    art.resident[0] = Some(crate::AtlasAddress::WHITE);
+    assert!(
+        border
+            .iter()
+            .any(|f| f.needs_cliff_art() && !f.skirt() && f.mix != [0; 6])
+    );
+    apply_terrain_textures(&mut border, &art);
+    for face in border.iter().filter(|f| !f.skirt()) {
+        for (i, p) in face.points.iter().enumerate() {
+            if p.world[0] == 1.0 {
+                assert_eq!(face.mix[i], 128);
+            }
+        }
+    }
+    art.resident[0] = None;
     for (material, stream) in [(4, 1), (7, 2)] {
         for diagonal in [0, 1] {
             let mut sample = ground(0, 0, material);
