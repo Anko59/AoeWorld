@@ -1,5 +1,7 @@
 //! One decision's view: the world, the budget and the order helpers.
 mod bill;
+mod buildings;
+pub use buildings::BuildingRoster;
 mod civilisation;
 mod enemies;
 mod ids;
@@ -108,8 +110,7 @@ pub struct Context<'a> {
     pub led: Vec<Unit>,
     pub army: Vec<Unit>,
     pub fleet: Vec<Unit>,
-    pub buildings: Vec<Building>,
-    building_counts: [[usize; 2]; BuildingKind::CODES.len()],
+    pub buildings: BuildingRoster,
     pub enemies: Vec<Unit>,
     pub center: Option<Building>,
     pub home: Option<Tile>,
@@ -246,8 +247,7 @@ impl<'a> Context<'a> {
             led,
             army,
             fleet,
-            buildings,
-            building_counts,
+            buildings: BuildingRoster::new(buildings, building_counts),
             enemies,
             center,
             home,
@@ -314,7 +314,7 @@ impl<'a> Context<'a> {
     }
 
     pub fn count(&self, kind: BuildingKind, complete: bool) -> usize {
-        self.building_counts[kind as usize][usize::from(complete)]
+        self.buildings.count(kind, complete)
     }
 
     /// Tiles from a node to the nearest finished building that takes it.

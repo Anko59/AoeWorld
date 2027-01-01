@@ -151,3 +151,20 @@ fn decision_counts_match_a_full_scan_including_queues_and_foundations() {
         );
     }
 }
+
+#[test]
+fn roster_edits_invalidate_counts_even_when_the_length_stays_the_same() {
+    let mut realm = kingdom(3, 1);
+    let mut ctx = realm.ctx();
+    let town = BuildingKind::TownCenter;
+    assert_eq!(ctx.count(town, true), 1);
+    ctx.buildings
+        .iter_mut()
+        .find(|b| b.kind == town)
+        .unwrap()
+        .complete = false;
+    assert_eq!(ctx.count(town, true), 0);
+    assert_eq!(ctx.count(town, false), 1);
+    ctx.buildings.retain(|b| b.kind != town);
+    assert_eq!(ctx.count(town, false), 0);
+}
