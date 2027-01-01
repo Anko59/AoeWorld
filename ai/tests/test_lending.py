@@ -307,6 +307,22 @@ def test_a_proven_engine_counts_the_next_waves_without_a_replay(home, monkeypatc
     assert store.read(hosted.root() / f"{batch}.lane1")["accepted"] == list(group)
 
 
+@pytest.mark.parametrize("proven", [True, False])
+def test_a_replay_that_fails_holds_up_only_an_unproven_engine(home, proven):
+    from league.guest.lending import hosted
+
+    issued = issued_games(home, 2)
+    group = {n: (spec, None, dict(id=n)) for n, spec in issued["games"].items()}
+    batch, accepted = intake.Batch(hosted.ORIGIN, plan.identity(), group, {}, 3), []
+    if proven:
+        store.write(hosted.root() / "verified.json", plan.identity())
+    service = SimpleNamespace(checking=batch, league=SimpleNamespace(games=[], add=accepted.append), note=lambda _: None)
+    name = next(iter(group))
+    batch.finish(service, SimpleNamespace(spec=group[name][0]), None)
+    assert service.checking is None and len(accepted) == (2 if proven else 0)
+    assert (hosted.root() / f"{name.split('-')[1]}.lane3").exists() == proven
+
+
 def test_every_ai_without_a_ranked_game_here_is_in_a_replay(home):
     seats = {"1": ["old", "new"], "2": ["old", "newer"], "3": ["old"], "4": ["old", "new"]}
     batch = intake.Batch("GitHub", plan.identity(), {n: (dict(seats=s, stage="ffa20"), None, {}) for n, s in seats.items()}, {}, 0)

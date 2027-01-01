@@ -196,8 +196,12 @@ class Batch:
     def finish(self, service, game, row):
         name = game.spec["id"]
         if not row and self.lane is not None:
-            service.note(f"Cannot replay {name} yet, retrying later.")
             service.checking = None
+            if hosted.proven():  # the group counts all the same, its new AIs are measured in a later one
+                service.note(f"Cannot replay {name}, its group counts without measuring every AI.")
+                self.accept(service, name.split("-")[1])
+            else:
+                service.note(f"Cannot replay {name} yet, retrying later.")
             return
         if not row:
             batch = name.split("-")[1]
