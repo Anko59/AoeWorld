@@ -32,6 +32,18 @@ impl CivilisationRules {
     // At load time visit every alternative, even when the first one
     // succeeds. A later choice may rule out that first path.
     pub(crate) fn check_search_limit(&self) -> Result<(), String> {
+        for (&tech, &(site, _, _)) in &self.roster.cards {
+            if self.tech(tech).is_some_and(|row| row.is_automatic())
+                && self
+                    .building_binding(site)
+                    .is_some_and(|b| b.required.is_some())
+            {
+                return Err(format!(
+                    "civilisation {} row {tech:?}: automatic card at gated producer",
+                    self.id()
+                ));
+            }
+        }
         for need in self
             .roster
             .cards

@@ -354,7 +354,22 @@ impl Commands {
             let hidden_rank = node.trigger_tech.is_some_and(|id| {
                 !projection.cards.contains_key(&id) && projection.need(id).is_some()
             });
+            let enable = self.counted.get(&id).copied().or_else(|| {
+                self.gates.get(&id).map(|t| ResearchPrerequisites {
+                    technologies: t.bit(),
+                    required: 1,
+                })
+            });
             let reason = match node.kind {
+                TreeKind::Unit
+                    if disabled
+                        && node.trigger_tech.is_some_and(|k| {
+                            enable.is_some() && projection.trigger(k) != enable
+                        })
+                        && alternate_castle_site(&active, node, self).is_none() =>
+                {
+                    "conflicting trigger and enable"
+                }
                 TreeKind::Unit
                     if hidden_rank
                         && alternate_castle_site(&active, node, self)

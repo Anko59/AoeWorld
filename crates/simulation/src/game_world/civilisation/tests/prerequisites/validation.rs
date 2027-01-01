@@ -3,6 +3,8 @@ use super::*;
 #[test]
 fn unsupported_catalogue_shapes_name_the_row_at_load() {
     for reason in [
+        "conflicting trigger and enable",
+        "automatic card at gated producer",
         "cyclic automatic chain on unavailable seed",
         "built-in secondary gate",
         "built-in secondary gate on unavailable single path",
@@ -41,6 +43,39 @@ fn unsupported_catalogue_shapes_name_the_row_at_load() {
         let key = id(Tech::Loom);
         let row = civ.research.get_mut(&key).unwrap();
         match reason {
+            "conflicting trigger and enable" => {
+                civ.objects.get_mut(&4).unwrap().enabled = false;
+                civ.tree
+                    .iter_mut()
+                    .find(|n| n.kind == TreeKind::Unit && n.id == 4)
+                    .unwrap()
+                    .trigger_tech = Some(key);
+                civ.research
+                    .get_mut(&id(Tech::TownWatch))
+                    .unwrap()
+                    .commands
+                    .push((2, 4, 1, -1, 0.));
+            }
+            "automatic card at gated producer" => {
+                let mut site = civ.objects[&4].clone();
+                site.enabled = false;
+                civ.objects.insert(82, site);
+                row.cost = Default::default();
+                row.locations[0].seconds = 0;
+                row.locations[0].button = 0;
+                row.locations[0].building = 82;
+                row.commands = vec![(3, 74, 75, -1, 0.)];
+                civ.tree
+                    .iter_mut()
+                    .find(|n| n.kind == TreeKind::Tech && n.id == key)
+                    .unwrap()
+                    .building = Some(82);
+                civ.research
+                    .get_mut(&id(Tech::FeudalAge))
+                    .unwrap()
+                    .commands
+                    .push((2, 82, 1, -1, 0.));
+            }
             "promotion before training unlock" => {
                 civ.tree
                     .iter_mut()
