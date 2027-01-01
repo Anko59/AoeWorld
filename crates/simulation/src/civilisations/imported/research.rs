@@ -2,10 +2,19 @@
 use super::*;
 
 impl CivilisationTreeNode {
-    fn research_ids(&self) -> impl Iterator<Item = u16> {
-        self.trigger_tech
-            .into_iter()
-            .chain((self.kind == TreeKind::Tech).then_some(self.id))
+    // The tree shows rank purchases as a link from an earlier unit.
+    // A unit's training building alone does not establish a card.
+    fn listed_card(&self, active: &[&Self]) -> bool {
+        self.building.is_some()
+            && (self.kind == TreeKind::Tech
+                || (self.kind == TreeKind::Unit
+                    && matches!(
+                        self.link_kind.as_deref(),
+                        Some("Unit" | "UnitUpgrade" | "UniqueUnit" | "RegionalUnit")
+                    )
+                    && active.iter().any(|parent| {
+                        parent.kind == TreeKind::Unit && Some(parent.id) == self.link
+                    })))
     }
 }
 
@@ -54,6 +63,7 @@ pub(super) fn compile_rows(
     techs: &BTreeMap<u16, Tech>,
     technology: impl Fn(u16) -> Option<Tech> + Copy,
 ) -> Result<(), String> {
+    let mut exceptions = Vec::new();
     let extra = techs.iter().map(|(&id, &tech)| (tech, id));
     for (tech, id) in bindings::TECHS.iter().copied().chain(extra) {
         let node = active
@@ -115,7 +125,8 @@ pub(super) fn compile_rows(
         }
         // A displayed card with an explicit tree producer wins over
         // orphaned DAT records. Keep every attainable requirement.
-        if node.building.is_some() && unresolved > 0 {
+        if node.listed_card(active) && unresolved > 0 {
+            exceptions.push((tech, projected.required_count.saturating_sub(unresolved)));
             let count = projected
                 .prerequisites
                 .iter()
@@ -127,6 +138,7 @@ pub(super) fn compile_rows(
                 .min(count as u16)
                 .max(projected.required_count.saturating_sub(unresolved));
         }
+
         let mut baseline = ResearchBaseline {
             cost: research.cost,
             seconds: location
@@ -189,6 +201,7 @@ pub(super) fn compile_rows(
             },
         );
     }
+    rules.resolve_orphans(&exceptions)?;
     Ok(())
 }
 
@@ -429,60 +442,4 @@ impl NativeResearch {
             speed_percent,
         }
     }
-}
-/// A selectable prerequisite can be absent from the drawing of the tree.
-/// An explicit disabled entry still takes precedence over a global DAT row.
-pub(super) fn prerequisite_cards(
-    civ: &Civilisation,
-    active: &[&CivilisationTreeNode],
-    slots: &Slots,
-) -> Vec<CivilisationTreeNode> {
-    let mut known: BTreeSet<_> = civ
-        .tree
-        .iter()
-        .flat_map(|node| node.research_ids())
-        .collect();
-    let mut pending: Vec<_> = active.iter().flat_map(|node| node.research_ids()).collect();
-    let mut cards = Vec::new();
-    while let Some(key) = pending.pop() {
-        let Some(row) = civ.research.get(&key) else {
-            continue;
-        };
-        for &id in &row.prerequisites {
-            if !known.insert(id) {
-                continue;
-            }
-            let Some(research) = civ.research.get(&id) else {
-                continue;
-            };
-            if !research
-                .locations
-                .iter()
-                .filter(|loc| loc.can_research())
-                .filter_map(|loc| u16::try_from(loc.building).ok())
-                .any(|site| {
-                    slots.building(site).is_some()
-                        && active
-                            .iter()
-                            .any(|n| n.kind == TreeKind::Building && n.id == site)
-                })
-            {
-                continue;
-            }
-            cards.push(CivilisationTreeNode {
-                id,
-                name: format!("Research {id}"),
-                kind: TreeKind::Tech,
-                available: true,
-                age: None,
-                building: None,
-                link: None,
-                link_kind: None,
-                trigger_tech: None,
-                node_type: None,
-            });
-            pending.push(id);
-        }
-    }
-    cards
 }

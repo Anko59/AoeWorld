@@ -186,14 +186,11 @@ impl GameWorld {
         let mut sources = Vec::new();
         {
             let profile = self.research_rules(player);
-            if !profile
-                .replacements()
-                .any(|step| step.requirement.met(new) && !step.requirement.met(old))
-            {
-                return;
-            }
             for step in profile.replacements() {
-                if step.requirement.met(new) && !sources.contains(&step.upgrade.from) {
+                if step.requirement.met(new)
+                    && !step.requirement.met(old)
+                    && !sources.contains(&step.upgrade.from)
+                {
                     sources.push(step.upgrade.from);
                 }
             }

@@ -306,3 +306,62 @@ fn a_free_instant_button_waits_for_an_order_but_a_marker_does_not() {
         assert!(rules.tech_available(Tech::Loom));
     }
 }
+
+#[test]
+fn unrelated_research_does_not_repeat_an_old_promotion_on_a_convert() {
+    let owner = PlayerId(0);
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world
+        .initialize_village(owner, TileCoord::new(32, 32))
+        .unwrap();
+    world.complete_research(owner, Tech::Crossbowman, &mut Vec::new());
+    let archer = world
+        .spawn_kind(PlayerId(1), UnitKind::Archer, position(45, 42))
+        .unwrap();
+    assert!(world.convert_unit(archer, owner, &mut Vec::new()));
+    let converted = world
+        .units()
+        .find(|u| u.player == owner && u.kind == UnitKind::Archer)
+        .unwrap()
+        .id;
+    let spear = world
+        .spawn_kind(owner, UnitKind::Spearman, position(47, 42))
+        .unwrap();
+    world.complete_research(owner, Tech::Pikeman, &mut Vec::new());
+    assert_eq!(world.unit(spear).unwrap().kind, UnitKind::Pikeman);
+    assert_eq!(world.unit(converted).unwrap().kind, UnitKind::Archer);
+}
+
+#[test]
+fn an_orphan_exception_counts_attainable_choices_only_for_explicit_tech_cards() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let mut orphan = civ.research[&id(Tech::Loom)].clone();
+    orphan.locations[0].building = -1;
+    civ.research.insert(3100, orphan);
+    let hidden = id(Tech::TownWatch);
+    let upgrade = id(Tech::Crossbowman);
+    civ.tree
+        .retain(|n| n.kind != TreeKind::Tech || n.id != upgrade);
+    civ.tree
+        .iter_mut()
+        .find(|n| n.kind == TreeKind::Tech && n.id == hidden)
+        .unwrap()
+        .available = false;
+    civ.tree
+        .iter_mut()
+        .find(|n| n.kind == TreeKind::Unit && n.trigger_tech == Some(upgrade))
+        .unwrap()
+        .building = Some(87);
+    for key in [id(Tech::Gillnets), upgrade] {
+        let row = civ.research.get_mut(&key).unwrap();
+        row.prerequisites = vec![id(Tech::Loom), hidden, 3100];
+        row.required_count = 2;
+    }
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    assert!(!rules.tech_available(Tech::Crossbowman));
+    assert!(rules.tech_available(Tech::Gillnets));
+    let need = rules.tech(Tech::Gillnets).unwrap().requirement.unwrap();
+    assert!(!need.met(0));
+    assert!(need.met(Tech::Loom.bit()));
+}

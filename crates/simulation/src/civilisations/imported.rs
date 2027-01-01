@@ -55,7 +55,7 @@ impl Civilisation {
         team::compile_stats(self, slots, rules);
         rewards::compile(self, slots, rules);
         let mut active: Vec<_> = self.tree.iter().filter(|node| node.available).collect();
-        let additional = research::prerequisite_cards(self, &active, slots);
+        let additional = slots::prerequisite_cards(self, &active, slots);
         active.extend(&additional);
         for node in &active {
             if let Some(id) = node.trigger_tech

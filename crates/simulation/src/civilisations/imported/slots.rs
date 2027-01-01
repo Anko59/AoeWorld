@@ -114,3 +114,68 @@ fn built_in_unit(id: u16) -> Option<UnitKind> {
         .chain(&bindings::UNIT_ALTERNATES)
         .find_map(|&(kind, native)| (native == id).then_some(kind))
 }
+
+impl CivilisationTreeNode {
+    pub(super) fn research_ids(&self) -> impl Iterator<Item = u16> {
+        self.trigger_tech
+            .into_iter()
+            .chain((self.kind == TreeKind::Tech).then_some(self.id))
+    }
+}
+
+/// A selectable prerequisite can be absent from the drawing of the tree.
+/// An explicit disabled entry still takes precedence over a global DAT row.
+pub(super) fn prerequisite_cards(
+    civ: &Civilisation,
+    active: &[&CivilisationTreeNode],
+    slots: &Slots,
+) -> Vec<CivilisationTreeNode> {
+    let mut known: BTreeSet<_> = civ
+        .tree
+        .iter()
+        .flat_map(|node| node.research_ids())
+        .collect();
+    let mut pending: Vec<_> = active.iter().flat_map(|node| node.research_ids()).collect();
+    let mut cards = Vec::new();
+    while let Some(key) = pending.pop() {
+        let Some(row) = civ.research.get(&key) else {
+            continue;
+        };
+        for &id in &row.prerequisites {
+            if !known.insert(id) {
+                continue;
+            }
+            let Some(research) = civ.research.get(&id) else {
+                continue;
+            };
+            if !research
+                .locations
+                .iter()
+                .filter(|loc| loc.can_research())
+                .filter_map(|loc| u16::try_from(loc.building).ok())
+                .any(|site| {
+                    slots.building(site).is_some()
+                        && active
+                            .iter()
+                            .any(|n| n.kind == TreeKind::Building && n.id == site)
+                })
+            {
+                continue;
+            }
+            cards.push(CivilisationTreeNode {
+                id,
+                name: format!("Research {id}"),
+                kind: TreeKind::Tech,
+                available: true,
+                age: None,
+                building: None,
+                link: None,
+                link_kind: None,
+                trigger_tech: None,
+                node_type: None,
+            });
+            pending.push(id);
+        }
+    }
+    cards
+}

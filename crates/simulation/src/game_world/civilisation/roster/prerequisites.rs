@@ -177,3 +177,42 @@ impl CivilisationRules {
         }) && search.check().is_ok()
     }
 }
+
+impl CivilisationRules {
+    /// An alternative can have a code but no attainable path. Reduce a
+    /// displayed card's threshold only by the number of orphan records.
+    pub(crate) fn resolve_orphans(&mut self, exceptions: &[(Tech, u16)]) -> Result<(), String> {
+        for &(tech, minimum) in exceptions {
+            while self.tech_available(tech) {
+                let search = Search::default();
+                let need = ResearchPrerequisites {
+                    technologies: tech.bit(),
+                    required: 1,
+                };
+                if self.reachable(&search, tech.bit(), self.unavailable_techs, need, &|_| true) {
+                    break;
+                }
+                search
+                    .check()
+                    .map_err(|why| format!("technology row {tech:?}: {why}"))?;
+                let Some(mut baseline) = self.tech(tech) else {
+                    break;
+                };
+                let Some(mut req) = baseline.requirement else {
+                    break;
+                };
+                if u16::from(req.required) <= minimum {
+                    break;
+                }
+                req.required -= 1;
+                baseline.requirement = (req.required != 0).then_some(req);
+                if let Some(card) = self.imported_research.get_mut(&tech) {
+                    card.baseline = baseline;
+                } else {
+                    self.set_tech(tech, baseline);
+                }
+            }
+        }
+        Ok(())
+    }
+}
