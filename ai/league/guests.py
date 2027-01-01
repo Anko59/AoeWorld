@@ -92,7 +92,9 @@ def look(service):
                 card["answered"] = card["state"]
                 store.save(card)
             for card in finished:
-                get(f"pulls/{card['pull']}", {"state": "closed"}, "PATCH")
+                # A newer commit in the same request is another AI, whose own answer closes it.
+                if get(f"pulls/{card['pull']}")["head"]["sha"] == card["commit"]:
+                    get(f"pulls/{card['pull']}", {"state": "closed"}, "PATCH")
                 card["closed"] = True
                 store.save(card)
             return fetch(known, left), None
