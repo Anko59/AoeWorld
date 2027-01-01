@@ -56,11 +56,34 @@ impl Projection {
                 }
             }
         }
+        // The pack includes the prerequisites of unavailable branches too.
+        // Shared markers belong to the live branch. Standalone automatic
+        // bonuses with no tree reference remain civilisation-wide.
+        let branch = |available| {
+            let mut pending: Vec<_> = civ
+                .tree
+                .iter()
+                .filter(|n| n.available == available)
+                .flat_map(|n| n.research_ids())
+                .collect();
+            let mut seen = BTreeSet::new();
+            while let Some(id) = pending.pop() {
+                if seen.insert(id)
+                    && let Some(row) = rows.get(&id)
+                {
+                    pending.extend(row.inputs.iter().copied());
+                }
+            }
+            seen
+        };
+        let live = branch(true);
+        let excluded = branch(false);
         let automatic: BTreeSet<_> = civ
             .research
             .iter()
-            .filter(|(_, r)| {
-                r.cost == crate::Stockpile::default()
+            .filter(|(id, r)| {
+                (live.contains(*id) || !excluded.contains(*id))
+                    && r.cost == crate::Stockpile::default()
                     && !r.locations.iter().any(|l| l.can_research())
             })
             .map(|(&id, _)| id)

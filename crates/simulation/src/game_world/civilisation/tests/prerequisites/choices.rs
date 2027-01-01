@@ -413,3 +413,37 @@ fn unconditional_hidden_replacements_are_refused_at_load() {
         );
     }
 }
+
+#[test]
+fn an_unavailable_branch_only_contributes_markers_shared_with_a_live_card() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    let marker = id(Tech::TownWatch);
+    civ.tree
+        .iter_mut()
+        .find(|n| n.kind == TreeKind::Tech && n.id == marker)
+        .unwrap()
+        .available = false;
+    for row in civ.research.values_mut() {
+        row.prerequisites.retain(|&t| t != marker);
+    }
+    let hidden = civ.research.get_mut(&marker).unwrap();
+    hidden.locations.clear();
+    hidden.cost = Default::default();
+    hidden.prerequisites = vec![id(Tech::Loom)];
+    hidden.required_count = 1;
+    hidden.commands = vec![(4, 4, -1, 0, 9.)];
+    for shared in [false, true] {
+        if shared {
+            let card = civ.research.get_mut(&id(Tech::Gillnets)).unwrap();
+            card.prerequisites = vec![marker];
+            card.required_count = 1;
+        }
+        let rules = civ.compiled(&Slots::default()).unwrap();
+        let unit = Catalogue(Some(&rules)).unit(UnitKind::Archer).unwrap();
+        assert_eq!(
+            unit.combat_at(Tech::Loom.bit()).hp,
+            unit.combat_at(0).hp + if shared { 9 } else { 0 }
+        );
+    }
+}
