@@ -105,11 +105,6 @@ impl BrowserContent {
 
     pub fn current(&self, kind: UnitKind, researched: u128) -> UnitKind {
         let steps = self.replacements.iter().copied();
-        let kind = crate::civilisation::order_source(kind, researched, steps.clone(), |k| {
-            self.unit(k).map_or(0, |r| {
-                r.requires_tech.map_or(0, |t| 1u128 << t) | r.counted.map_or(0, |n| n.technologies)
-            })
-        });
         crate::civilisation::resolve(kind, researched, steps)
     }
 

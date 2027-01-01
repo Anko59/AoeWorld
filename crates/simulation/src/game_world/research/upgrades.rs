@@ -77,77 +77,12 @@ impl UnitKind {
         }
     }
 }
-impl CivilisationRules {
-    // A prepaid order can still hold an earlier branch if the winning
-    // rank trains elsewhere. Validate its ancestry across all active paths.
-    pub(crate) fn active_rank_path(
-        &self,
-        origin: UnitKind,
-        current: UnitKind,
-        researched: u128,
-    ) -> bool {
-        let mut reached = [false; UnitKind::COUNT];
-        reached[origin as usize] = true;
-        loop {
-            let mut changed = false;
-            for step in self.replacements() {
-                let to = step.upgrade.to as usize;
-                if reached[step.upgrade.from as usize]
-                    && !reached[to]
-                    && step.requirement.met(researched)
-                {
-                    reached[to] = true;
-                    changed = true;
-                }
-            }
-            if reached[current as usize] || !changed {
-                return reached[current as usize];
-            }
-        }
-    }
-
-    /// Keep the first branching identity even if a single completion
-    /// traverses several already researched ranks.
-    pub(crate) fn fork_origin(&self, mut source: UnitKind, researched: u128) -> Option<UnitKind> {
-        for _ in 0..UnitKind::COUNT {
-            let next = self
-                .replacements()
-                .find(|step| step.upgrade.from == source && step.requirement.met(researched))?;
-            if self.has_fork(source) {
-                return Some(source);
-            }
-            source = next.upgrade.to;
-        }
-        None
-    }
-
-    pub(crate) fn has_fork(&self, source: UnitKind) -> bool {
-        let mut targets = self
-            .replacements()
-            .filter(|step| step.upgrade.from == source)
-            .map(|step| step.upgrade.to);
-        targets
-            .next()
-            .is_some_and(|first| targets.any(|to| to != first))
-    }
-}
 impl GameWorld {
     pub(crate) fn upgrade_units(
         &mut self,
         player: PlayerId,
         from: UnitKind,
         to: UnitKind,
-        changed: &mut Vec<EntityId>,
-    ) {
-        self.replace_rank(player, from, to, None, changed);
-    }
-
-    fn replace_rank(
-        &mut self,
-        player: PlayerId,
-        from: UnitKind,
-        to: UnitKind,
-        branch: Option<UnitKind>,
         changed: &mut Vec<EntityId>,
     ) {
         if self
@@ -157,21 +92,17 @@ impl GameWorld {
             return;
         }
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let remember = self.research_rules(player).fork_origin(from, researched);
-        let matches = |origin: Option<UnitKind>| branch == origin;
         let mut upgraded = 0;
         let maximum = self.unit_max_hit_points(player, to);
         let training = self.player_unit_training(player, to);
         let mut vision = Vec::new();
-        let touched = self.units.matching(player, |s| {
-            s.kind == from && s.hp > 0 && matches(s.upgrade_origin)
-        });
+        let touched = self.units.matching(player, |s| s.kind == from && s.hp > 0);
         for at in touched {
             if self.units[at].deserting {
                 continue;
             }
             let s = &mut self.units[at].state;
-            s.upgrade_origin = s.upgrade_origin.or(remember);
+
             s.kind = to;
             upgraded += 1 + self.ranks.count(s.id);
             crate::civilisation::set_unit_max_hp(s, maximum);
@@ -179,8 +110,7 @@ impl GameWorld {
             vision.push(s.id);
         }
         self.refresh_sheltered_units(player, |unit| {
-            if unit.kind == from && matches(unit.upgrade_origin) {
-                unit.upgrade_origin = unit.upgrade_origin.or(remember);
+            if unit.kind == from {
                 unit.kind = to;
                 crate::civilisation::set_unit_max_hp(unit, maximum);
                 upgraded += 1;
@@ -203,23 +133,21 @@ impl GameWorld {
             // The first item may be a Captain's prepaid recruit. The army
             // indexes its current kind for admission and ratio checks.
             if b.training_head()
-                .is_some_and(|head| head.kind.unit() == Some(from) && matches(head.kind.origin()))
+                .is_some_and(|head| head.kind.unit() == Some(from))
                 && let Some(captain) = self.economy.captains.recruits.get(&id)
                 && let Some(army) = self.economy.captains.armies.get_mut(captain)
             {
                 army.pending.insert(id, to);
             }
             for e in &mut b.production_queue {
-                if e.kind.unit() == Some(from) && matches(e.kind.origin()) {
-                    // Preserve the prepaid order and its timing when the new
-                    // actor is made elsewhere. Delivery resolves the rank.
+                if e.kind.unit() == Some(from) {
                     let Some(site) = crate::civilisation::Catalogue(profile)
                         .unit(to)
                         .and_then(|row| row.site(b.kind))
                     else {
                         continue;
                     };
-                    e.kind = crate::ProductionKind::trained(e.kind.origin().or(remember), to);
+                    e.kind = crate::ProductionKind::Unit(to);
                     if training.is_some() {
                         let seconds = site.seconds;
                         let total = u64::from(seconds) * u64::from(self.config.tick_hz);
@@ -271,14 +199,8 @@ impl GameWorld {
             }
         }
         for from in sources {
-            let previous = self.research_rules(player).resolve_rank(from, old);
-            let to = self.research_rules(player).resolve_rank(from, new);
-            // Another branch may already have converted the field and the
-            // queue. Keep both in step with orders issued after this choice.
-            if previous != from && previous != to {
-                self.replace_rank(player, previous, to, Some(from), changed);
-            }
-            if previous == from && from != to {
+            let to = self.research_rules(player).upgrade_unit(from, new);
+            if from != to {
                 self.upgrade_units(player, from, to, changed);
             }
         }

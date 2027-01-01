@@ -39,7 +39,6 @@ impl GameWorld {
         unit.carried = state.carried;
         unit.stance = state.stance;
         unit.sergeant = state.sergeant;
-        unit.upgrade_origin = state.upgrade_origin;
         unit.last_hit = state.last_hit;
         if state.kind.is_trebuchet()
             && let Some(until) = record.transform_until.filter(|&until| until > self.tick.0)

@@ -74,21 +74,6 @@ impl WorldSnapshot {
         let mut technologies = 0;
         queue.iter().enumerate().all(|(index, entry)| {
             let valid_kind = match entry.kind {
-                ProductionKind::Upgraded { origin, current } => {
-                    let rules =
-                        profile.unwrap_or_else(|| crate::civilisation::CivilisationRules::public());
-                    let researched = self
-                        .players
-                        .iter()
-                        .find(|row| row.player == building.player)
-                        .map_or(0, |row| row.researched);
-                    rules.has_fork(origin)
-                        && rules.active_rank_path(origin, current, researched)
-                        && crate::civilisation::Catalogue(profile)
-                            .unit(current)
-                            .and_then(|row| row.site(building.kind))
-                            .is_some()
-                }
                 ProductionKind::Unit(kind) => crate::civilisation::Catalogue(profile)
                     .unit(kind)
                     .and_then(|row| row.site(building.kind))

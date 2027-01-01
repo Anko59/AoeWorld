@@ -169,35 +169,3 @@ fn a_crew_finds_more_of_the_map_than_one_auto_scout() {
     let (alone, led) = (explored(1, false), explored(8, true));
     assert!(led > alone * 2, "one scout {alone}, a crew {led}");
 }
-
-#[test]
-fn a_branching_scout_in_training_reserves_the_other_stable() {
-    let mut w = stable_world();
-    let stable = w
-        .player_buildings_of(P0, BuildingKind::Stable)
-        .next()
-        .unwrap()
-        .id;
-    let second = w
-        .insert_building(
-            P0,
-            BuildingKind::Stable,
-            TileRect::from_xywh(44, 56, 4, 4),
-            true,
-        )
-        .unwrap();
-    w.issue_train(P0, stable, UnitKind::Scout).unwrap();
-    w.economy
-        .buildings
-        .get_mut(&stable)
-        .unwrap()
-        .production_queue[0]
-        .kind = crate::ProductionKind::Upgraded {
-        origin: UnitKind::Scout,
-        current: UnitKind::LightCavalry,
-    };
-    w.spawn_kind(P0, UnitKind::Ranger, at(50, 50)).unwrap();
-    advance(&mut w, 15);
-    assert!(!w.building(stable).unwrap().production_queue.is_empty());
-    assert!(w.building(second).unwrap().production_queue.is_empty());
-}

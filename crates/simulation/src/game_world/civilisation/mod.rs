@@ -13,7 +13,7 @@ pub(crate) use team_stats::TeamStats;
 mod damage;
 mod durability;
 mod imported;
-pub(crate) use imported::{DamageEffects, line_roots, order_source, resolve};
+pub(crate) use imported::{DamageEffects, line_roots, resolve};
 mod prices;
 mod rewards;
 mod roster;
@@ -277,10 +277,6 @@ impl CivilisationRules {
 
     /// Resolve the identity that an order for this kind will actually queue.
     pub fn upgrade_unit(&self, kind: UnitKind, researched: u128) -> UnitKind {
-        self.resolve_rank(self.training_source(kind, researched), researched)
-    }
-
-    pub(crate) fn resolve_rank(&self, kind: UnitKind, researched: u128) -> UnitKind {
         imported::resolve(kind, researched, self.replacements())
     }
 
@@ -336,7 +332,7 @@ impl CivilisationRules {
         self.transport_capacity != Some(0)
             && self.roster.valid()
             && self.availability_valid()
-            && TriggeredUpgrade::acyclic(self.replacements())
+            && TriggeredUpgrade::check_chain(self.replacements()).is_ok()
             && self.bonuses.valid(self.id)
             && self.prices.valid()
             && self.combat_rewards.valid()

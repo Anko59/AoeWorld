@@ -277,6 +277,92 @@ def test_hosted_replay_checks_one_game_without_blocking_a_guest(home, monkeypatc
     assert hosted.proven() == match and ("BUG" in said[0]) != match
 
 
+def test_a_proven_engine_counts_the_next_waves_without_a_replay(home, monkeypatch):
+    from league.guest.lending import hosted
+
+    (home / "lending").mkdir()
+    issued = issued_games(home, 2)
+    group = {n: (spec, None, dict(id=n)) for n, spec in issued["games"].items()}
+    accepted, played = [], []
+    service = SimpleNamespace(league=SimpleNamespace(games=[], add=accepted.append, cards={}), note=lambda _: None,
+                              beside=lambda work, then: then(work[0](*work[1:])))
+    waiting = [(issued, 1, group), (issued, 1, group), None]
+    monkeypatch.setattr(hosted, "fetch", lambda *_: (False, waiting.pop(0)))
+    intake.look(service)
+    assert service.checking and not accepted, "the first group of an engine waits for its replay"
+    service.checking = None
+    store.write(hosted.root() / "verified.json", plan.identity())
+    intake.look(service)
+    assert service.checking and not accepted, "a paused league, or one short of memory, takes nothing in"
+    service.start = lambda spec, _: played.append(spec["id"])
+    assert intake.start(service, [], True) and played and not accepted, "an AI without a large game here is replayed once"
+    service.league.games.append(dict(id="small", stage="ffa8", seats=["ai"] * 8))
+    assert intake.start(service, [], True) and len(played) == 2, "a smaller game does not tell how much it thinks"
+    service.league.games.append(dict(id="here", stage="ffa20", seats=["ai"] * 20))
+    assert not intake.start(service, [dict(public=True)], True) and service.checking and not accepted, "a running replay keeps its group"
+    intake.start(service, [], True)
+    assert service.checking is None and [row["id"] for row in accepted] == list(group)
+    assert not waiting, "the next look for a group follows at once"
+    batch = next(iter(group)).split("-")[1]
+    assert store.read(hosted.root() / f"{batch}.lane1")["accepted"] == list(group)
+
+
+@pytest.mark.parametrize("proven", [True, False])
+def test_a_replay_that_fails_holds_up_only_an_unproven_engine(home, proven):
+    from league.guest.lending import hosted
+
+    issued = issued_games(home, 2)
+    group = {n: (spec, None, dict(id=n)) for n, spec in issued["games"].items()}
+    batch, accepted = intake.Batch(hosted.ORIGIN, plan.identity(), group, {}, 3), []
+    if proven:
+        store.write(hosted.root() / "verified.json", plan.identity())
+    service = SimpleNamespace(checking=batch, league=SimpleNamespace(games=[], add=accepted.append), note=lambda _: None)
+    name = next(iter(group))
+    batch.finish(service, SimpleNamespace(spec=group[name][0]), None)
+    assert service.checking is None and len(accepted) == (2 if proven else 0)
+    assert (hosted.root() / f"{name.split('-')[1]}.lane3").exists() == proven
+
+
+def test_one_match_proves_the_engine_even_when_the_next_replay_fails(home, monkeypatch):
+    from league.guest.lending import hosted
+
+    issued, accepted = issued_games(home, 2), []
+    report = {"result": {"series": [1]}}
+    monkeypatch.setattr(intake, "unpack", lambda *_: (report, {}, {}, "start"))
+    monkeypatch.setattr(games, "stored", lambda _: report)
+    group = {n: (spec, None, dict(id=n)) for n, spec in issued["games"].items()}
+    batch = intake.Batch(hosted.ORIGIN, plan.identity(), group, {}, 3)
+    for seat, name in zip(("one", "two"), group):
+        group[name][0]["seats"] = [seat]
+    service = SimpleNamespace(checking=batch, league=SimpleNamespace(games=[], add=accepted.append), note=lambda _: None)
+    first, second = sorted(group, key=lambda name: name not in batch.checks)
+    batch.finish(service, SimpleNamespace(spec=group[first][0]), dict(id=first, failed=[]))
+    assert hosted.proven() and service.checking and not accepted
+    batch.finish(service, SimpleNamespace(spec=group[second][0]), None)
+    assert service.checking is None and len(accepted) == 2
+
+
+def test_every_ai_without_a_ranked_game_here_is_in_a_replay(home):
+    seats = {"1": ["old", "new"], "2": ["old", "newer"], "3": ["old"], "4": ["old", "new"]}
+    batch = intake.Batch("GitHub", plan.identity(), {n: (dict(seats=s, stage="ffa20"), None, {}) for n, s in seats.items()}, {}, 0)
+    games_here = [dict(stage="ffa20", seats=["old"]), dict(stage="ffa20", seats=["new"], remote=True), dict(stage="ffa8", seats=["newer"])]
+    new = batch.unmeasured(games_here)
+    assert new == {"new", "newer"}
+    tried = set()
+    for _ in range(64):
+        batch.cover(new)
+        assert len(batch.checks) == 2 and "2" in batch.checks and "3" not in batch.checks
+        tried |= batch.checks
+    assert tried == {"1", "2", "4"}, "another game is tried when one cannot be replayed"
+    batch.here = {"1", "2"}
+    assert not batch.unmeasured(games_here)
+    batch.here, batch.checks = set(), {"3"}
+    service = SimpleNamespace(checking=batch, league=SimpleNamespace(games=games_here), start=lambda *_: None)
+    assert intake.start(service, [], True) and batch.checks == {"3"}, "any game proves an engine first"
+    store.write(intake.hosted.root() / "verified.json", plan.identity())
+    assert intake.start(service, [], True) and len(batch.checks) == 2, "then its first group measures the new AIs"
+
+
 @pytest.mark.parametrize("conclusion", ["success", "failure"])
 def test_completed_runs_return_games_but_reserve_no_slots(home, monkeypatch, conclusion):
     from league.guest.lending import hosted

@@ -18,13 +18,8 @@ impl GameWorld {
         kind: UnitKind,
     ) -> Result<(), EconomyError> {
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let ordered = self
-            .research_rules(player)
-            .training_source(kind, researched);
-        let kind = self
-            .research_rules(player)
-            .resolve_rank(ordered, researched);
-        let origin = self.research_rules(player).fork_origin(ordered, researched);
+        let kind = self.research_rules(player).upgrade_unit(kind, researched);
+
         let building = self
             .economy
             .buildings
@@ -78,7 +73,7 @@ impl GameWorld {
         self.enqueue_production(
             center,
             player,
-            ProductionKind::trained(origin, kind),
+            ProductionKind::Unit(kind),
             total_ticks,
             training.cost,
         )?;
@@ -148,7 +143,7 @@ impl GameWorld {
                 self.sleep_training(id, false);
                 continue;
             }
-            let ordered = entry.kind.origin().unwrap_or(kind);
+
             let entry = entry.id;
             let mut rally = building.rally_point;
             let footprint = building.footprint;
@@ -311,10 +306,6 @@ impl GameWorld {
             let Ok(position) = position(tile) else {
                 continue;
             };
-            let researched = self.player_economy(player).map_or(0, |p| p.researched);
-            let kind = self
-                .research_rules(player)
-                .resolve_rank(ordered, researched);
             self.economy.generals.commissioning_successor = kind == UnitKind::Captain
                 && self
                     .economy
@@ -330,10 +321,6 @@ impl GameWorld {
             };
             self.economy.generals.commissioning_successor = false;
             if let Ok(unit) = spawned {
-                if let Some(origin) = self.research_rules(player).fork_origin(ordered, researched) {
-                    let at = self.lookup[&unit];
-                    self.units[at].state.upgrade_origin = Some(origin);
-                }
                 if kind == UnitKind::Captain {
                     self.bind_captain_castle(unit, id);
                 }

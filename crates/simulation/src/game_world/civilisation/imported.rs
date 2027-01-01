@@ -10,7 +10,7 @@ mod describe;
 mod source;
 pub use building::BuildingEntry;
 pub use catalogue::{Catalogue, UnitEntry};
-pub(crate) use catalogue::{line_roots, order_source, resolve};
+pub(crate) use catalogue::{line_roots, resolve};
 pub(crate) use source::DamageEffects;
 pub(crate) mod effects;
 pub use browser::{NativeBrowserBuilding, NativeBrowserContent, NativeBrowserSeat};

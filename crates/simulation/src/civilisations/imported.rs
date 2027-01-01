@@ -55,6 +55,25 @@ impl Civilisation {
         team::compile_stats(self, slots, rules);
         rewards::compile(self, slots, rules);
         let mut active: Vec<_> = self.tree.iter().filter(|node| node.available).collect();
+        for node in &active {
+            if let Some(id) = node.trigger_tech
+                && let Some(row) = self.research.get(&id)
+                && (row.cost != crate::Stockpile::default()
+                    || row.locations.iter().any(|loc| loc.can_research()))
+                && !row.locations.iter().any(|loc| {
+                    loc.can_research()
+                        && u16::try_from(loc.building)
+                            .ok()
+                            .and_then(|b| slots.building(b))
+                            .is_some()
+                })
+            {
+                return Err(format!(
+                    "civilisation {} {:?} row {} paid trigger {id} has no mapped producer",
+                    self.id, node.kind, node.id
+                ));
+            }
+        }
         let techs = research::compile_slots(self, &active, slots)?;
         let technology = |id| techs.get(&id).copied().or_else(|| built_in_tech(id));
         // Never shorten a hidden unit gate when a paid prerequisite
@@ -280,6 +299,7 @@ impl Civilisation {
         roster::building_upgrades(self, &active, rules, slots, technology);
         rules.check_search_limit()?;
         withhold_unreachable_research(rules);
+        rules.compile_chains()?;
         Ok(())
     }
 }

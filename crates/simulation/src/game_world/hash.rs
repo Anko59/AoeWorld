@@ -55,9 +55,6 @@ impl GameWorld {
         hash.update(&unit.state.previous_position.x.to_le_bytes());
         hash.update(&unit.state.previous_position.y.to_le_bytes());
         hash.update(&(unit.state.kind as u16).to_le_bytes());
-        if let Some(root) = unit.state.upgrade_origin {
-            hash.update(&(root as u16).to_le_bytes());
-        }
         hash.update(&[
             unit.state.moving as u8,
             unit.state.planning as u8,

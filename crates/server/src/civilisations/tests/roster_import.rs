@@ -123,6 +123,7 @@ fn a_hidden_follow_on_upgrades_a_standard_line() {
     civ.research.insert(22, research(vec![]));
     let mut automatic = research(vec![(3, 4, 75, -1, 0.0), (3, 74, 75, -1, 0.0)]);
     automatic.locations.clear();
+    automatic.cost = Default::default();
     automatic.prerequisites = vec![22];
     automatic.required_count = 1;
     civ.research.insert(1500, automatic);

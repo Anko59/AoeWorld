@@ -87,6 +87,8 @@ more only when it can leave ten free for CI. Games stop after 85 minutes so repo
 before the job ends.
 They use the same offline kit and Landlock check as a guest. One step downloads the private file of civilisations;
 it alone has the key, and no AI is compiled or run there. The file never enters a cache or an artifact.
-Each runner returns its reports and recordings as an artifact. The laptop checks one randomly chosen game from each
-group before accepting it. A mismatch discards the group and reports a bug. It has no effect on a guest account.
+Each runner returns its reports and recordings as an artifact. The laptop replays one
+randomly chosen game of the first group of each engine. A mismatch discards the group and reports a bug. After a match, both machines agree on this engine
+and every later wave counts as soon as it has finished. A group with an AI that never played a large game here
+is still replayed once, to measure how much the AI thinks. It has no effect on a guest account.
 When runners are unavailable, ranked games wait. Only a due final plays on the laptop.

@@ -45,7 +45,12 @@ impl CivilisationRules {
         {
             let search = Search::default();
             self.reachable(&search, 0, self.unavailable_techs, need, &|_| false);
-            search.check()?;
+            search.check().map_err(|why| {
+                format!(
+                    "civilisation {} prerequisite row {need:?}: {why}",
+                    self.id()
+                )
+            })?;
         }
         Ok(())
     }
@@ -157,5 +162,18 @@ impl CivilisationRules {
             blocked |= bit;
         }
         false
+    }
+}
+
+impl CivilisationRules {
+    pub(super) fn necessarily_after(
+        &self,
+        later: ResearchPrerequisites,
+        earlier: ResearchPrerequisites,
+    ) -> bool {
+        let search = Search::default();
+        !self.reachable(&search, 0, self.unavailable_techs, later, &|done| {
+            !earlier.met(done)
+        }) && search.check().is_ok()
     }
 }

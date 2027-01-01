@@ -405,9 +405,7 @@ pub(super) fn wire_building_state(
             .map(|entry| ProductionState {
                 id: entry.id,
                 kind: match entry.kind {
-                    Job::Unit(unit) | Job::Upgraded { current: unit, .. } => {
-                        ProductionKind::Unit(wire_kind(unit))
-                    }
+                    Job::Unit(unit) => ProductionKind::Unit(wire_kind(unit)),
                     Job::Technology(tech) => ProductionKind::Technology(wire_tech(tech)),
                 },
                 progress_ticks: entry.progress_ticks,

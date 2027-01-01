@@ -366,38 +366,6 @@ fn public_commands_reach_only_explicit_successors_and_net_bonuses() {
 }
 
 #[test]
-fn public_commands_reach_either_building_across_restore() {
-    let owner = PlayerId(0);
-    let source = BuildingKind::Dock;
-    let choices = [
-        (Tech::Loom, BuildingKind::Mill),
-        (Tech::TownWatch, BuildingKind::Market),
-    ];
-    let mut rules = CivilisationRules::new(42);
-    for (tech, to) in choices {
-        rules.add_building_upgrade(BuildingUpgrade {
-            from: source,
-            to,
-            tech,
-        });
-    }
-    for (tech, expected) in choices {
-        let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
-        world.set_civilisation_rules(owner, rules.clone()).unwrap();
-        world
-            .initialize_village(owner, TileCoord::new(32, 32))
-            .unwrap();
-        world.complete_research(owner, tech, &mut Vec::new());
-        let save = world.snapshot([0; 32]).unwrap();
-        let mut restored = GameWorld::new(world.config()).unwrap();
-        restored
-            .restore_snapshot(&save, [0; 32], &|| false)
-            .unwrap();
-        assert_eq!(restored.site_actor(owner, source), expected);
-    }
-}
-
-#[test]
 fn public_commands_reach_the_available_site_and_a_trigger_only_building() {
     use crate::civilisations::{CivilisationPack, TreeKind, imported::Slots};
     let mut pack: CivilisationPack =

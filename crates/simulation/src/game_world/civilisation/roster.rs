@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 mod captain;
 mod lines;
+pub(super) use lines::check_chain;
 mod names;
 mod prerequisites;
 pub use names::KindNames;
@@ -63,30 +64,12 @@ impl BuildingUpgrade {
     }
 
     pub(crate) fn valid_steps(steps: &[Self]) -> bool {
-        if steps.len() > BuildingKind::CODES.len()
-            || steps.iter().enumerate().any(|(i, step)| {
-                steps[..i]
-                    .iter()
-                    .any(|other| other.from == step.from && other.tech == step.tech)
-            })
-        {
-            return false;
-        }
-        // Strip leaves from all branches. A cycle on the second choice
-        // would be invisible to a walk that always chose the first one.
-        let mut edges = steps.to_vec();
-        while !edges.is_empty() {
-            let mut sources = [false; BuildingKind::CODES.len()];
-            for step in &edges {
-                sources[step.from as usize] = true;
-            }
-            let before = edges.len();
-            edges.retain(|step| sources[step.to as usize]);
-            if before == edges.len() {
-                return false;
-            }
-        }
-        true
+        steps.len() <= BuildingKind::CODES.len()
+            && !steps
+                .iter()
+                .enumerate()
+                .any(|(i, step)| steps[..i].contains(step))
+            && check_chain("building", steps.iter().map(|s| (s.from, s.to))).is_ok()
     }
 
     fn terminal(mut kind: BuildingKind, researched: u128, steps: &[Self]) -> Option<BuildingKind> {

@@ -164,7 +164,7 @@ pub(super) fn compile_rows(
 }
 
 impl super::super::NativeLocation {
-    fn can_research(&self) -> bool {
+    pub(super) fn can_research(&self) -> bool {
         self.seconds > 0 || (self.seconds == 0 && self.button > 0)
     }
 }

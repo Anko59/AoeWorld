@@ -286,7 +286,7 @@ impl<'a> Input<'a> {
                 requirement: input.requirement()??,
             })
         })?;
-        if !TriggeredUpgrade::acyclic(replacements.iter().copied()) {
+        if TriggeredUpgrade::check_chain(replacements.iter().copied()).is_err() {
             return None;
         }
         let building_upgrades = self.list(BuildingKind::CODES.len(), |input| {

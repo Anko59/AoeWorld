@@ -93,7 +93,6 @@ impl WorldSnapshot {
                     let leader = lead.unit;
                     file.len() + 2 + soldiers.len() <= limit
                         && unit.kind == leader.kind
-                        && unit.upgrade_origin == leader.upgrade_origin
                         && unit.player == leader.player
                         && unit.stance == leader.stance
                         && unit.max_hp == leader.max_hp
@@ -211,7 +210,7 @@ impl WorldSnapshot {
                 let cell = (u.position.x / radius, u.position.y / radius);
                 let key = (
                     u.player,
-                    (u.kind as usize, u.upgrade_origin.map(|root| root as u16)),
+                    u.kind as usize,
                     u.stance as u8,
                     u.max_hp,
                     r.captain_controller,

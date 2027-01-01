@@ -271,9 +271,20 @@ fn walk(civ: &Civilisation, rules: &CivilisationRules) {
                         })
                         .unwrap_or_else(|| panic!("no research for {label}"));
                     assert_eq!(row.required, Some(trigger), "{label}");
-                    let replaces = civ.research[&trigger_id]
-                        .upgrades()
-                        .any(|pair| pair == (previous, node.id));
+                    // A later card may repeat the base actor of a required
+                    // earlier promotion instead of naming the intermediate.
+                    let research = &civ.research[&trigger_id];
+                    let replaces = research.upgrades().any(|(source, target)| {
+                        target == node.id
+                            && (source == previous
+                                || (usize::from(research.required_count)
+                                    == research.prerequisites.len()
+                                    && research.prerequisites.iter().any(|key| {
+                                        civ.research.get(key).is_some_and(|prior| {
+                                            prior.upgrades().any(|pair| pair == (source, previous))
+                                        })
+                                    })))
+                    });
                     check_rank_card(
                         &bot,
                         trigger,

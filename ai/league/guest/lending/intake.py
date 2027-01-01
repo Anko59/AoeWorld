@@ -10,11 +10,12 @@ import time
 import zipfile
 import zlib
 
-from ... import games, store
+from ... import games, pick, store
 from . import hosted, observations, plan, worker
 
 BAD = (ValueError, KeyError, TypeError, IndexError, AttributeError, ArithmeticError, RecursionError, EOFError, OSError, zlib.error)
 MAX_REPORT = 8 << 20
+INFLATED = 256 << 20  # the largest recordings of 50 realms reached 111 MiB on 1 January 2027
 
 
 def allowed():
@@ -32,8 +33,8 @@ def played_with(name):
 def unpack(data, spec):
     """Bound decompression and take just one recording, without archive paths or links."""
     with gzip.GzipFile(fileobj=io.BytesIO(data)) as packed:
-        raw = packed.read((96 << 20) + 1)
-    if len(raw) > 96 << 20:
+        raw = packed.read(INFLATED + 1)
+    if len(raw) > INFLATED:
         raise ValueError("inflated recording too large")
     line, files = json.loads(raw)
     if set(line) != {"programs", "seats", "result", "realm_names", "provinces"} or len(json.dumps(line, allow_nan=False)) > MAX_REPORT:
@@ -167,7 +168,7 @@ def look(service):
 
 class Batch:
     def __init__(self, login, identity, returned, cards, lane=None):
-        self.lane = lane
+        self.lane, self.here = lane, set()
         self.login, self.identity, self.returned = login, identity, returned
         own = {name for name, card in cards.items() if card["author"].get("by", "").lower() == login.lower()}
         self.checks = {name for name, (spec, _, _) in returned.items() if own.intersection(spec["seats"])}
@@ -177,11 +178,30 @@ class Batch:
     def valid(self):
         return (self.lane is not None or self.login in allowed()) and self.identity == plan.identity()
 
+    def unmeasured(self, games):
+        """Its AIs that never played a ranked game here: only such a game tells how much they think (rating.py)."""
+        known = {seat for game in games if not game.get("remote") and game["stage"] in pick.RANKED for seat in game["seats"]}
+        known.update(seat for name in self.here for seat in self.returned[name][0]["seats"])
+        return {seat for spec, _, _ in self.returned.values() for seat in spec["seats"]} - known
+
+    def cover(self, new):
+        """Games to replay until each of these AIs was in one. In any order, so that one that cannot be replayed is not
+        the only one tried."""
+        self.checks = set()
+        for name in random.SystemRandom().sample(sorted(self.returned), len(self.returned)):
+            if new.intersection(self.returned[name][0]["seats"]):
+                self.checks.add(name)
+                new = new.difference(self.returned[name][0]["seats"])
+
     def finish(self, service, game, row):
         name = game.spec["id"]
         if not row and self.lane is not None:
-            service.note(f"Cannot replay {name} yet, retrying later.")
             service.checking = None
+            if hosted.proven():  # the group counts all the same, its new AIs are measured in a later one
+                service.note(f"Cannot replay {name}, its group counts without measuring every AI.")
+                self.accept(service, name.split("-")[1])
+            else:
+                service.note(f"Cannot replay {name} yet, retrying later.")
             return
         if not row:
             batch = name.split("-")[1]
@@ -219,14 +239,23 @@ class Batch:
             service.checking = None
             return
         self.checks.remove(name)
+        self.here.add(name)
         self.returned[name] = (game.spec, None, row)
-        if not self.checks:
-            self.release(service)
-            if self.lane is not None:
-                store.write(group, dict(checked=name, sha256=here, accepted=list(self.returned)))
-                store.write(hosted.root() / "verified.json", self.identity)
-                (hosted.root() / "handed-over").touch()  # the old workflow may go (kit.py)
+        if self.lane is not None:  # one match of any game proves the engine, whatever becomes of the other replays
+            store.write(hosted.root() / "verified.json", self.identity)
+            (hosted.root() / "handed-over").touch()  # the old workflow may go (kit.py)
+            if self.unmeasured(service.league.games):
+                return  # `start` goes on with the games that measure them
+            self.accept(service, name.split("-")[1], checked=name, sha256=here)
             service.checking = None
+        elif not self.checks:
+            self.release(service)
+            service.checking = None
+
+    def accept(self, service, batch, **check):
+        """Takes the games of one GitHub runner in and marks its lane, so that it is not fetched again."""
+        self.release(service)
+        store.write(hosted.root() / f"{batch}.lane{self.lane}", dict(check, accepted=list(self.returned)))
 
     def release(self, service):
         played = {g["id"] for g in service.league.games}
@@ -256,6 +285,17 @@ def start(service, running, big):
         return False
     if not batch.valid():
         service.checking = None
+        return False
+    new = batch.unmeasured(service.league.games) if batch.lane is not None and hosted.proven() else None
+    if new:
+        batch.cover(new)
+    elif new is not None:
+        # One replay per engine shows that both machines agree, later groups count at once.
+        name = next(iter(batch.returned)).split("-")[1]
+        batch.accept(service, name)
+        service.note(f"GitHub played {len(batch.returned)} ranked games of {name}, lane {batch.lane}.")
+        service.checking = None
+        look(service)  # the next group at once, a night of waves would take hours otherwise
         return False
     spec = batch.returned[next(iter(batch.checks))][0]
     if spec["stage"] == "ffa50" and (not big or any(s["stage"] == "ffa50" for s in running)):

@@ -40,3 +40,101 @@ impl CivilisationRules {
         line
     }
 }
+
+pub(in crate::game_world::civilisation) fn check_chain<K: Ord + Copy + std::fmt::Debug>(
+    kind: &str,
+    steps: impl Iterator<Item = (K, K)>,
+) -> Result<(), String> {
+    let mut next = std::collections::BTreeMap::new();
+    for (from, to) in steps {
+        if next.insert(from, to).is_some_and(|other| other != to) {
+            return Err(format!("{kind} row {from:?} has rival replacements"));
+        }
+    }
+    while let Some((&start, _)) = next.first_key_value() {
+        let mut current = start;
+        let mut path = std::collections::BTreeSet::new();
+        while let Some(to) = next.remove(&current) {
+            path.insert(current);
+            if path.contains(&to) {
+                return Err(format!("cyclic {kind} replacement at row {to:?}"));
+            }
+            current = to;
+        }
+    }
+    Ok(())
+}
+
+impl CivilisationRules {
+    /// A later rank may list the original actor again. If the earlier
+    /// promotion is mandatory, its result is the actual source at purchase.
+    pub(crate) fn compile_chains(&mut self) -> Result<(), String> {
+        check_chain(
+            "building",
+            self.building_upgrades().iter().map(|s| (s.from, s.to)),
+        )?;
+        let mut steps: Vec<_> = self.replacements().collect();
+        for _ in 0..UnitKind::COUNT {
+            let Some(first) = steps.iter().copied().find(|step| {
+                steps
+                    .iter()
+                    .any(|s| s.upgrade.from == step.upgrade.from && s.upgrade.to != step.upgrade.to)
+            }) else {
+                break;
+            };
+            let from = first.upgrade.from;
+            let source = steps.iter().filter(|s| s.upgrade.from == from);
+            let Some(next) = source.clone().find(|a| {
+                source.clone().all(|b| {
+                    a.upgrade.to == b.upgrade.to
+                        || (a.requirement != b.requirement
+                            && self.necessarily_after(b.requirement, a.requirement))
+                })
+            }) else {
+                return Err(format!(
+                    "civilisation {} unit row {from:?} has rival replacements",
+                    self.id()
+                ));
+            };
+            let to = next.upgrade.to;
+            for step in &mut steps {
+                if step.upgrade.from == from && step.upgrade.to != to {
+                    step.upgrade.from = to;
+                }
+            }
+        }
+        crate::civilisation::TriggeredUpgrade::check_chain(steps.iter().copied())?;
+        for step in &steps {
+            let edge = step.upgrade;
+            if let (Some(a), Some(b)) = (self.unit_binding(edge.from), self.unit_binding(edge.to))
+                && a.sites
+                    .iter()
+                    .any(|site| !b.sites.iter().any(|other| other.building == site.building))
+            {
+                return Err(format!(
+                    "civilisation {} unit row {:?} drops a training site",
+                    self.id(),
+                    edge.from
+                ));
+            }
+        }
+        for card in self.imported_research.values_mut() {
+            card.upgrades.clear();
+        }
+        self.triggered_upgrades.clear();
+        for step in steps {
+            if let Some(tech) =
+                crate::Tech::from_code(step.requirement.technologies.trailing_zeros() as u8)
+                && step.requirement.technologies == tech.bit()
+                && let Some(card) = self.imported_research.get_mut(&tech)
+            {
+                if !card.upgrades.contains(&step.upgrade) {
+                    card.upgrades.push(step.upgrade);
+                }
+            } else {
+                self.add_triggered_upgrade(step);
+            }
+        }
+        Ok(())
+    }
+}
