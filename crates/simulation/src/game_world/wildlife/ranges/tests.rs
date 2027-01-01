@@ -78,13 +78,21 @@ fn a_lone_animal_of_a_small_herd_gets_a_mate_from_a_neighbouring_pair() {
 }
 
 #[test]
-fn newcomers_come_from_three_squares_away_and_no_farther() {
-    for (away, expected) in [(3, 8), (4, 0)] {
+fn distant_breeding_pairs_refill_hunted_land_more_slowly_across_gaps() {
+    for (away, intervals) in [(3, 1), (4, 2), (25, 9)] {
         let mut ranges = Ranges::default();
+        let source = (HOME.0 + away, HOME.1);
         herd(&mut ranges, HOME, AnimalKind::Boar, 8, 0);
-        herd(&mut ranges, (HOME.0 + away, HOME.1), AnimalKind::Boar, 8, 8);
-        minutes(&mut ranges, 1000);
-        assert_eq!(alive(&ranges, HOME, AnimalKind::Boar), expected);
+        herd(&mut ranges, EAST, AnimalKind::Deer, 3, 3);
+        herd(&mut ranges, source, AnimalKind::Boar, 8, 8);
+        minutes(&mut ranges, 40 * intervals);
+        assert_eq!(alive(&ranges, HOME, AnimalKind::Boar), 0);
+        minutes(&mut ranges, 2 * intervals);
+        assert_eq!(alive(&ranges, HOME, AnimalKind::Boar), 1);
+        minutes(&mut ranges, 2000);
+        assert_eq!(alive(&ranges, HOME, AnimalKind::Boar), 8);
+        assert_eq!(alive(&ranges, source, AnimalKind::Boar), 8);
+        assert!(ranges.stock(EAST, AnimalKind::Boar).is_none());
     }
 }
 

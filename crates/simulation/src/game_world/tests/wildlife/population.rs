@@ -191,3 +191,60 @@ fn folding_and_waking_are_the_same_at_any_worker_count() {
     };
     assert_eq!(play(1), play(4));
 }
+
+#[test]
+fn mixed_village_livestock_never_replaces_losses_even_after_a_restore() {
+    use AnimalKind::{ChickenA, CowA, Sheep};
+    for lost in [[0, 3], [1, 0]] {
+        let mut w = world();
+        let flock = [CowA, ChickenA, ChickenA, Sheep]
+            .into_iter()
+            .zip(100..)
+            .map(|(kind, x)| w.spawn_animal(kind, at(x, 100)).unwrap())
+            .collect::<Vec<_>>();
+        for i in lost {
+            assert!(w.strike_animal(flock[i], EntityId(u32::MAX), u16::MAX));
+        }
+        let snapshot = w.snapshot([0; 32]).unwrap();
+        let mut restored = world();
+        restored
+            .restore_snapshot(&snapshot, [0; 32], &|| false)
+            .unwrap();
+        seconds(&mut restored, 800);
+        assert_eq!(living(&restored, CowA), 0);
+        assert_eq!(
+            living(&restored, ChickenA),
+            if lost.contains(&1) { 1 } else { 2 }
+        );
+        assert_eq!(living(&restored, Sheep), usize::from(!lost.contains(&3)));
+    }
+}
+
+#[test]
+fn partial_growth_and_immigration_survive_short_map_sessions() {
+    for survivors in [0, 2] {
+        let mut w = world();
+        let deer = herd(&mut w, 8);
+        for &id in &deer[survivors..] {
+            assert!(w.strike_animal(id, EntityId(u32::MAX), u16::MAX));
+        }
+        for x in 140..142 {
+            w.spawn_animal(AnimalKind::Deer, at(x, 100)).unwrap();
+        }
+        let mut last = w.wildlife_revision();
+        for _ in 0..50 {
+            // One minute in the depleted square, ending before the next birth.
+            w.tick.0 = 5;
+            w.advance_wildlife_ranges();
+            if living(&w, AnimalKind::Deer) > survivors + 2 {
+                break;
+            }
+            assert_ne!(w.wildlife_revision(), last);
+            let saved = w.map_herd_snapshot();
+            w = world();
+            w.restore_map_herds(saved).unwrap();
+            last = w.wildlife_revision();
+        }
+        assert_eq!(living(&w, AnimalKind::Deer), survivors + 3);
+    }
+}

@@ -115,7 +115,7 @@ impl GameWorld {
 
     pub(super) fn follow_change(&mut self, change: Change, hunted: &BTreeSet<EntityId>) {
         match change {
-            Change::Born => {}
+            Change::StockChanged => {}
             Change::Moved(from, to, kind, number) => {
                 if self.awake(from) {
                     let moved = self.remove_unseen(from, kind, number, hunted);

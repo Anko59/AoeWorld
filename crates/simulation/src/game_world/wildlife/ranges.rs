@@ -21,9 +21,8 @@ const RATE: u64 = 24_412;
 /// The fewest that breed and that a crowded range keeps.
 const REMNANT: u32 = 2;
 const PREY_PER_PREDATOR: u32 = 8;
-/// How many squares away a newcomer may come from. Species are drawn square
-/// by square, so the next square often has none.
-const REACH: i32 = 3;
+/// Distance in squares a dispersing animal covers per immigration interval.
+const STRIDE: u32 = 3;
 
 pub(crate) type RangeId = (i32, i32);
 
@@ -62,8 +61,8 @@ fn rate(kind: AnimalKind) -> u64 {
 /// What a step did to the numbers, for the animals on the map to follow.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Change {
-    /// The numbers grew; awake ranges put the newcomers on the map.
-    Born,
+    /// A stock changed, including progress towards the next animal.
+    StockChanged,
     Moved(RangeId, RangeId, AnimalKind, u32),
     /// More than an awake range holds, with nowhere to go: still counted.
     Surplus(RangeId, AnimalKind, u32),
@@ -313,9 +312,7 @@ impl Ranges {
                     total % WHOLE
                 };
             }
-            if born > 0 {
-                changes.push(Change::Born);
-            }
+            changes.push(Change::StockChanged);
         }
     }
 
@@ -356,36 +353,52 @@ impl Ranges {
             changes.push(Change::Surplus(id, kind, surplus));
         } else {
             self.shift(id, kind, 0, surplus);
+            changes.push(Change::StockChanged);
         }
     }
 
-    /// Too few to breed: now and then one walks in from a square nearby with
-    /// a pair and more than half of what it holds. The newcomer is one of its
-    /// young, so that square keeps its own and even small herds spread.
+    /// Young disperse from a breeding population. Crossing more squares
+    /// takes more time, including across gaps without that species. Only
+    /// the destination's original habitat gains animals, never the gap.
     fn draw_in(&mut self, id: RangeId, kind: AnimalKind, changes: &mut Vec<Change>) {
-        let living = (-REACH..=REACH).any(|y| {
-            (-REACH..=REACH).any(|x| {
-                let at = (id.0 + x, id.1 + y);
-                at != id
-                    && self.stock(at, kind).is_some_and(|stock| {
-                        stock.alive >= REMNANT && stock.alive * 2 > self.capacity(at, kind)
-                    })
-            })
-        });
+        let source = |at| {
+            at != id
+                && self
+                    .stock(at, kind)
+                    .is_some_and(|s| s.alive >= REMNANT && s.alive > self.capacity(at, kind) / 2)
+        };
+        // Most herds have a neighbour. Only isolated losses need a wider search.
+        let reach = STRIDE as i32;
+        let nearby =
+            (-reach..=reach).any(|y| (-reach..=reach).any(|x| source((id.0 + x, id.1 + y))));
+        let intervals = if nearby {
+            1
+        } else {
+            let Some(distance) = self
+                .ranges
+                .keys()
+                .copied()
+                .filter(|&at| source(at))
+                .map(|at| id.0.abs_diff(at.0).max(id.1.abs_diff(at.1)))
+                .min()
+            else {
+                return;
+            };
+            distance.div_ceil(STRIDE)
+        };
         let Some(stock) = self
             .ranges
             .get_mut(&id)
-            .and_then(|range| range.stocks.get_mut(&kind))
-            .filter(|_| living)
+            .and_then(|r| r.stocks.get_mut(&kind))
         else {
             return;
         };
-        stock.fraction += rate(kind);
+        stock.fraction += rate(kind).div_ceil(u64::from(intervals));
         if stock.fraction >= WHOLE {
             stock.fraction -= WHOLE;
             stock.alive += 1;
-            changes.push(Change::Born);
         }
+        changes.push(Change::StockChanged);
     }
 
     /// How many of each species live in a square.

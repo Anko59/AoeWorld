@@ -139,6 +139,7 @@ impl GameWorld {
         let settled = self.note_land_use(&BTreeSet::from([id]));
         self.spawn_missing(id, &settled, false);
         self.wildlife.ranges.set_awake(id, true);
+        self.wildlife.revision += 1;
     }
 
     /// Folds a range only while all its animals are at rest and unwatched; one
@@ -158,6 +159,7 @@ impl GameWorld {
             self.remove_animal(animal);
         }
         self.wildlife.ranges.set_awake(id, false);
+        self.wildlife.revision += 1;
     }
 
     /// Whole, idle, not hunted and seen by no person.

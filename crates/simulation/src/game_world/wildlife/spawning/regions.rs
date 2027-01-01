@@ -95,6 +95,7 @@ impl Kit {
         } else {
             self.game.extend(extra.into_iter().map(|(id, _)| id));
         }
+        // Village livestock, including mixed flocks, never replace losses.
         for (members, kinds) in self.flocks.into_iter().zip(population.flocks) {
             bind(world, &members, kinds);
         }

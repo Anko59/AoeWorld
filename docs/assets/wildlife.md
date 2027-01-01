@@ -80,7 +80,8 @@ and simulation at one and four workers.
 The land is divided into squares of 64 tiles. A square keeps, for each wild
 species, how many live there and how many lived there at first. The first
 number is never passed. Village animals count into it. Livestock is not
-counted. It never breeds and stays where it is.
+counted. Village flocks no longer replace slaughtered livestock, even when
+other animals in a mixed flock survive.
 
 A square wakes, and its animals are put on the map, when a person's unit or
 camera is in or beside it, when a computer player's villager without work can
@@ -97,9 +98,10 @@ tick handles the whole map and a loaded game continues like the one saved.
 - a square with two or more of a species and room grows on a logistic curve,
   from a tenth to nine tenths in about three game hours (large beasts half as
   fast, hares and birds twice as fast);
-- a square with none or one of a species receives, about every forty minutes,
-  one from a square up to three away that has a pair and more than half of its
-  own number. That square keeps its animals;
+- a square with none or one of a species receives young from the nearest
+  breeding pair with more than half its local capacity alive. Dispersal takes
+  about forty minutes per three squares, including across gaps. The source
+  keeps its animals and only land that originally held that species refills;
 - buildings, with four tiles round them, take land from a square. Animals no
   person watches leave the map and come back on open ground; the others walk
   there. The surplus walks to a neighbour or, unseen, is gone, down to two;
