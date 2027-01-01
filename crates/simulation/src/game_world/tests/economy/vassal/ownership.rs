@@ -365,3 +365,16 @@ fn check_recall(mut w: GameWorld, vassal: EntityId, divided: bool) {
         }
     }
 }
+
+#[test]
+fn pending_guard_recall_changes_the_hash_without_a_raid_destination() {
+    fn hash(out: bool) -> [u8; 32] {
+        let (mut w, vassal) = muster::keep();
+        w.set_human_seats(&[muster::US]);
+        let guard = muster::ours(&mut w, UnitKind::Militia, &[(105, 92)])[0];
+        w.restore_castle_guard(vassal, guard, out);
+        assert_eq!(w.castle_guards(), [(guard, vassal, out)]);
+        w.canonical_hash()
+    }
+    assert_ne!(hash(true), hash(false));
+}
