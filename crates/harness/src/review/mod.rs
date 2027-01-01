@@ -1,7 +1,7 @@
 //! One decision on the exact diff that will be pushed: a reviewer reads each changed line once, a
 //! second session checks what would block, and later reviews check the fixes (docs/shipping.md).
 use crate::process::{Cancellation, CaptureExit, capture_command};
-use crate::ship::git::{Subject, git_raw};
+use crate::ship::git::Subject;
 use memory::{Memory, Plan};
 use std::{path::Path, process::Command, time::Duration};
 mod memory;
@@ -13,9 +13,6 @@ pub(crate) struct Report {
     pub findings: Vec<Finding>,
     #[serde(default, skip_serializing)]
     rulings: Vec<Ruling>,
-    /// No session ran for it: an earlier run reviewed the same diff.
-    #[serde(skip)]
-    pub reused: bool,
 }
 
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
@@ -108,16 +105,8 @@ pub(crate) fn review(
     body: &str,
 ) -> Result<Report, String> {
     let head = subject.head.as_str();
-    let diff = git_raw(root, &["diff", "--binary", base, head])?;
-    let patch = blake3::hash(diff.as_bytes()).to_hex().to_string();
     let previous = Memory::load(root, &subject.branch)?;
-    let (scope, open) = match memory::plan(previous.as_ref(), &patch)? {
-        Plan::Reuse => {
-            eprintln!("review: this change has passed already");
-            let mut report = previous.ok_or("no review")?.report;
-            report.reused = true;
-            return Ok(report);
-        }
+    let (scope, open) = match memory::plan(previous.as_ref(), head)? {
         Plan::Full => (format!("Review `git diff {base} {head}`."), Vec::new()),
         Plan::Since(since) => (
             format!(
@@ -134,7 +123,7 @@ pub(crate) fn review(
             ask(root, prompt, rulings)
         })
     })?;
-    Memory::next(previous.as_ref(), head, patch, report.clone()).save(root, &subject.branch)?;
+    Memory::next(previous.as_ref(), head, report.clone()).save(root, &subject.branch)?;
     Ok(report)
 }
 

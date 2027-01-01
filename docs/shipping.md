@@ -36,8 +36,8 @@ The [reviewer](../crates/harness/src/review/rules.md) reads the whole change
 once. A second session checks every finding that would block, and one it
 refutes becomes minor. After a failed review, commit the fixes and ship again.
 The next review checks those findings and reads only what you added. After
-three such checks, split the change. A change that passed is not reviewed
-again until you add to it.
+three such checks, split the change. After a pass, a review reads only what you
+add.
 
 If a push fails, inspect the remote branch. After a deliberate history
 rewrite, verify the tip of origin/your-branch before using `SHIP_FORCE=1`.

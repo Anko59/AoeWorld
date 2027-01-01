@@ -194,11 +194,9 @@ pub(super) fn record(
             }
         })
         .collect();
-    if !report.reused || history.is_empty() {
-        writeln!(file, "\n{}", serde_json::to_string(&attempt)?)?;
-        history.push(attempt);
-    }
+    writeln!(file, "\n{}", serde_json::to_string(&attempt)?)?;
     drop(file);
+    history.push(attempt);
     let first = history.first().ok_or("missing review history")?;
     let heads = history.iter().map(|a| &a.head).collect::<BTreeSet<_>>();
     let outcomes = history.iter().map(|a| &a.outcome).collect::<Vec<_>>();

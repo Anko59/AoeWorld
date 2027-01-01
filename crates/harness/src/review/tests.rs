@@ -56,20 +56,18 @@ fn a_later_review_settles_the_earlier_findings() {
 
 #[test]
 fn a_branch_is_read_once_and_its_fixes_at_most_three_times() {
-    assert_eq!(plan(None, "a"), Ok(Plan::Full));
-    let mut memory = Memory::next(None, "h0", "a".into(), report(MAJOR, ""));
-    assert!(plan(Some(&memory), "a").is_err(), "nothing was fixed");
-    for (patch, since) in [("b", "h0"), ("c", "h1"), ("d", "h2")] {
-        assert_eq!(plan(Some(&memory), patch), Ok(Plan::Since(since.into())));
-        let head = format!("h{}", memory.checks + 1);
-        memory = Memory::next(Some(&memory), &head, patch.into(), report(MAJOR, ""));
+    assert_eq!(plan(None, "h0"), Ok(Plan::Full));
+    let mut memory = Memory::next(None, "h0", report(MAJOR, ""));
+    assert!(plan(Some(&memory), "h0").is_err(), "nothing was fixed");
+    for (since, head) in [("h0", "h1"), ("h1", "h2"), ("h2", "h3")] {
+        assert_eq!(plan(Some(&memory), head), Ok(Plan::Since(since.into())));
+        memory = Memory::next(Some(&memory), head, report(MAJOR, ""));
     }
-    assert!(plan(Some(&memory), "e").unwrap_err().contains("split"));
+    assert!(plan(Some(&memory), "h4").unwrap_err().contains("split"));
     let passed = judged(vec![], &[report("", "")]).0;
-    memory = Memory::next(Some(&memory), "h4", "e".into(), passed);
-    assert_eq!(plan(Some(&memory), "e"), Ok(Plan::Reuse));
-    assert_eq!(plan(Some(&memory), "f"), Ok(Plan::Since("h4".into())));
-    memory = Memory::next(Some(&memory), "h5", "f".into(), report(MAJOR, ""));
+    memory = Memory::next(Some(&memory), "h4", passed);
+    assert_eq!(plan(Some(&memory), "h5"), Ok(Plan::Since("h4".into())));
+    memory = Memory::next(Some(&memory), "h5", report(MAJOR, ""));
     assert_eq!(memory.checks, 0, "a pass settles what came before");
 }
 

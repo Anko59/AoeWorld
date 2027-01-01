@@ -15,8 +15,6 @@ const CHECKS: usize = 3;
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Memory {
     pub head: String,
-    /// The hash of the change's diff.
-    pub patch: String,
     pub checks: usize,
     pub report: Report,
 }
@@ -24,17 +22,15 @@ pub(super) struct Memory {
 #[derive(Debug, PartialEq)]
 pub(super) enum Plan {
     Full,
-    Reuse,
     /// Check the open findings and read only what changed since this commit.
     Since(String),
 }
 
-pub(super) fn plan(memory: Option<&Memory>, patch: &str) -> Result<Plan, String> {
+pub(super) fn plan(memory: Option<&Memory>, head: &str) -> Result<Plan, String> {
     let Some(memory) = memory else {
         return Ok(Plan::Full);
     };
-    match (memory.report.passed(), memory.patch == patch) {
-        (true, true) => Ok(Plan::Reuse),
+    match (memory.report.passed(), memory.head == head) {
         (false, true) => Err(format!(
             "this change has open findings, commit the fixes first:\n{}",
             memory.report.markdown()
@@ -56,13 +52,12 @@ impl Memory {
             .collect()
     }
 
-    pub fn next(previous: Option<&Self>, head: &str, patch: String, report: Report) -> Self {
+    pub fn next(previous: Option<&Self>, head: &str, report: Report) -> Self {
         let checks = previous
             .filter(|memory| !memory.report.passed())
             .map_or(0, |memory| memory.checks + 1);
         Self {
             head: head.to_owned(),
-            patch,
             checks,
             report,
         }
