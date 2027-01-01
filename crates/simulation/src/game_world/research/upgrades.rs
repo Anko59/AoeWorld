@@ -271,8 +271,8 @@ impl GameWorld {
             }
         }
         for from in sources {
-            let previous = self.upgrade_unit_kind(player, from, old);
-            let to = self.upgrade_unit_kind(player, from, new);
+            let previous = self.research_rules(player).resolve_rank(from, old);
+            let to = self.research_rules(player).resolve_rank(from, new);
             // Another branch may already have converted the field and the
             // queue. Keep both in step with orders issued after this choice.
             if previous != from && previous != to {

@@ -221,6 +221,14 @@ fn researches_a_unique_technology_and_skips_an_unavailable_one() {
     economy.gold = 10_000;
     let mut rules = CivilisationRules::new(1);
     rules.set_tech_available(SimTech::Fletching, false);
+    rules.set_stock_unit_effects(
+        SimUnit::Archer,
+        vec![NativeUnitEffect {
+            tech: SimTech::Imported000,
+            stat: NativeUnitStat::HitPoints,
+            change: NativeStatChange::Add(1000),
+        }],
+    );
     rules.add_imported_research(
         SimTech::Imported000,
         ImportedResearch {

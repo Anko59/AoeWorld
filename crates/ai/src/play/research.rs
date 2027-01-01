@@ -56,6 +56,22 @@ pub fn step(ctx: &mut Context<'_>) -> Done {
     Ok(())
 }
 
+fn queued(ctx: &Context<'_>) -> (Vec<Tech>, BTreeSet<u32>) {
+    let mut pending = BTreeSet::new();
+    let mut list: Vec<_> = ctx
+        .buildings
+        .iter()
+        .flat_map(|b| b.queued_technologies.iter().copied())
+        .collect();
+    for entry in ctx.board.tracked.values() {
+        if let Order::Research { tech, building } = &entry.order {
+            list.push(*tech);
+            pending.insert(building.0);
+        }
+    }
+    (list, pending)
+}
+
 fn research(ctx: &mut Context<'_>, tech: Tech) -> Done {
     let Some(row) = ctx.technologies().iter().find(|row| row.tech == tech) else {
         return Ok(());
@@ -73,14 +89,14 @@ fn research(ctx: &mut Context<'_>, tech: Tech) -> Done {
         return Ok(());
     };
     let key = format!("research:{tech:?}");
-    let conflicts = |queued: &[Tech]| {
-        queued.contains(&tech)
-            || ctx
-                .civilisation()
-                .is_some_and(|civ| civ.conflicts_with_queue(tech, queued))
-    };
-    if ctx.buildings.iter().any(|b|!b.queued_technologies.is_empty() && conflicts(&b.queued_technologies))
-        || ctx.board.tracked.values().any(|entry|matches!(&entry.order,Order::Research{tech:pending,..} if conflicts(std::slice::from_ref(pending))))
+    let (mut committed, _) = queued(ctx);
+    if let Some(eco) = &ctx.economy {
+        committed.extend_from_slice(&eco.researched);
+    }
+    if committed.contains(&tech)
+        || ctx
+            .civilisation()
+            .is_some_and(|civ| civ.conflicts_with_queue(tech, &committed))
         || ctx.board.cooling(&key, ctx.tick)
     {
         return Ok(());
@@ -123,18 +139,7 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
         return Ok(());
     };
     let researched = &eco.researched;
-    let mut active: Vec<Tech> = ctx
-        .buildings
-        .iter()
-        .flat_map(|b| b.queued_technologies.iter().copied())
-        .collect();
-    let mut pending_buildings = BTreeSet::new();
-    for tracked in ctx.board.tracked.values() {
-        if let Order::Research { building, tech } = &tracked.order {
-            active.push(*tech);
-            pending_buildings.insert(building.0);
-        }
-    }
+    let (active, pending_buildings) = queued(ctx);
     // Most buildings are houses, farms and walls, which research nothing: only
     // the kinds a technology is researched at are kept as sites.
     let mut schools: Vec<BuildingKind> = Vec::new();
@@ -162,6 +167,7 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
             researching_kinds.push(building.kind);
         }
     }
+    let mut started: Vec<Tech> = active.iter().chain(researched).copied().collect();
     let candidates: Vec<&Technology> = ctx
         .technologies()
         .iter()
@@ -173,7 +179,7 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
                 && !active.contains(&row.tech)
                 && !ctx
                     .civilisation()
-                    .is_some_and(|civ| civ.conflicts_with_queue(row.tech, &active))
+                    .is_some_and(|civ| civ.conflicts_with_queue(row.tech, &started))
                 && has_site(&sites, row.building)
                 && age_rank(row.age) <= age_rank(eco.age)
                 && ctx.meets_technology_prerequisite(row)
@@ -194,7 +200,6 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
     let fielded = ctx.combat_lines().clone();
     let castle_opening = ctx.castle() && !ctx.imperial() && stat(ctx, "castle_units_peak") == 0;
     if castle_opening {
-        let started: Vec<Tech> = active.iter().chain(researched).copied().collect();
         if first_castle_upgrade(ctx, &candidates, &started, &sites, &fielded)? {
             return Ok(());
         }
@@ -216,7 +221,7 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
     for (priority, row) in ranked {
         if ctx
             .civilisation()
-            .is_some_and(|civ| civ.conflicts_with_queue(row.tech, &active))
+            .is_some_and(|civ| civ.conflicts_with_queue(row.tech, &started))
         {
             continue;
         }
@@ -283,7 +288,7 @@ fn upgrades(ctx: &mut Context<'_>) -> Done {
             continue;
         };
         claim(ctx, row, &building)?;
-        active.push(row.tech);
+        started.push(row.tech);
         if !ctx.imperial() {
             return Ok(());
         }

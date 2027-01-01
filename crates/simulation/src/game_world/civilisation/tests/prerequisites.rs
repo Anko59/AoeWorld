@@ -407,3 +407,80 @@ fn excluding_the_required_age_blocks_a_dependent_card() {
 }
 
 mod choices;
+
+#[test]
+fn independent_duplicate_assignments_hide_the_second_card() {
+    let mut pack = public();
+    let civ = &mut pack.civilisations[0];
+    for tech in [Tech::Loom, Tech::TownWatch] {
+        civ.research.get_mut(&id(tech)).unwrap().commands = vec![(1, 78, 0, -1, 0.15)];
+    }
+    let rules = civ.compiled(&Slots::default()).unwrap();
+    let menu = crate::BrowserContent::decode(&crate::browser_content_for(Some(&rules))).unwrap();
+    let loom = menu
+        .techs
+        .iter()
+        .find(|r| r.tech == Tech::Loom as u8)
+        .unwrap();
+    assert!(loom.available);
+    assert!(rules.purchase_blocked(Tech::Loom, Tech::TownWatch.bit()));
+    assert_ne!(loom.excludes & Tech::TownWatch.bit(), 0);
+}
+
+#[test]
+fn gated_menu_orders_remember_the_fork_even_when_submitted_as_the_rank() {
+    let player = PlayerId(0);
+    let mut rules = CivilisationRules::new(1);
+    let rank = UnitKind::Skirmisher;
+    let mut binding = rules.unit_binding(rank).unwrap().clone();
+    binding.required = Some(Tech::Loom);
+    rules.bind_unit(rank, binding);
+    rules.add_triggered_upgrade(TriggeredUpgrade {
+        requirement: ResearchPrerequisites {
+            technologies: Tech::Loom.bit(),
+            required: 1,
+        },
+        upgrade: UnitUpgrade {
+            from: UnitKind::Archer,
+            to: rank,
+        },
+    });
+    let mut world = GameWorld::new(WorldConfig::new(100, 100, Seed(21)).unwrap()).unwrap();
+    world.set_civilisation_rules(player, rules.clone()).unwrap();
+    let menu = crate::BrowserContent::decode(&crate::browser_content_for(Some(&rules))).unwrap();
+    let native = world.native_browser_content(player).unwrap();
+    let menu = menu.bind(native.owner().unwrap());
+    world
+        .initialize_village(player, TileCoord::new(32, 32))
+        .unwrap();
+    let range = world
+        .insert_building(
+            player,
+            BuildingKind::ArcheryRange,
+            aoe_core::TileRect::from_xywh(50, 50, 3, 3),
+            true,
+        )
+        .unwrap();
+    for tech in [Tech::FeudalAge, Tech::CastleAge, Tech::Loom] {
+        world.complete_research(player, tech, &mut Vec::new());
+    }
+    let state = world.economy.players.get_mut(&player).unwrap();
+    state.stockpile.food = 900;
+    state.stockpile.wood = 900;
+    let bits = state.researched;
+    let command = menu.current(UnitKind::Archer, bits);
+    assert_eq!(command, rank);
+    world.issue_train(player, range, command).unwrap();
+    world.complete_research(player, Tech::Crossbowman, &mut Vec::new());
+    assert_eq!(
+        world.building(range).unwrap().production_queue[0]
+            .kind
+            .unit(),
+        Some(UnitKind::Crossbowman)
+    );
+    assert!(!menu.offered(
+        BuildingKind::ArcheryRange,
+        rank,
+        bits | Tech::Crossbowman.bit()
+    ));
+}

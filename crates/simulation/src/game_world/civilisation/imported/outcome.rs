@@ -81,8 +81,8 @@ impl CivilisationRules {
             .filter(move |step| {
                 self.contributes(tech, step.requirement, before, |complete| {
                     let source = step.upgrade.from;
-                    self.upgrade_unit(source, complete & !mask)
-                        != self.upgrade_unit(source, complete)
+                    self.resolve_rank(source, complete & !mask)
+                        != self.resolve_rank(source, complete)
                 })
             })
             .map(|step| step.upgrade.from)

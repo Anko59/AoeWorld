@@ -385,3 +385,42 @@ pub(super) fn castle_families<'a>(
     }
     family
 }
+
+/// Menus submit the unlocked rank. Trace gated ranks back to the order
+/// that supplied them, stopping at an independently trainable actor.
+pub(crate) fn order_source(
+    mut kind: UnitKind,
+    researched: u128,
+    steps: impl Iterator<Item = super::TriggeredUpgrade> + Clone,
+    gate: impl Fn(UnitKind) -> u128,
+) -> UnitKind {
+    for _ in 0..UnitKind::COUNT {
+        let mask = gate(kind);
+        if mask & researched == 0 {
+            break;
+        }
+        let mut parents = steps.clone().filter(|s| {
+            s.upgrade.to == kind
+                && s.requirement.technologies & mask != 0
+                && s.requirement.met(researched)
+        });
+        let Some(first) = parents.next() else {
+            break;
+        };
+        if parents.any(|next| next.upgrade.from != first.upgrade.from) {
+            break;
+        }
+        kind = first.upgrade.from;
+    }
+    kind
+}
+
+impl CivilisationRules {
+    pub(crate) fn training_source(&self, kind: UnitKind, researched: u128) -> UnitKind {
+        order_source(kind, researched, self.replacements(), |k| {
+            Catalogue(Some(self)).unit(k).map_or(0, |r| {
+                r.required.map_or(0, Tech::bit) | r.counted.map_or(0, |n| n.technologies)
+            })
+        })
+    }
+}

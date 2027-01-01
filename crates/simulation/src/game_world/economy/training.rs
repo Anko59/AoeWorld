@@ -18,8 +18,12 @@ impl GameWorld {
         kind: UnitKind,
     ) -> Result<(), EconomyError> {
         let researched = self.player_economy(player).map_or(0, |p| p.researched);
-        let ordered = kind;
-        let kind = self.upgrade_unit_kind(player, kind, researched);
+        let ordered = self
+            .research_rules(player)
+            .training_source(kind, researched);
+        let kind = self
+            .research_rules(player)
+            .resolve_rank(ordered, researched);
         let origin = self.research_rules(player).fork_origin(ordered, researched);
         let building = self
             .economy
@@ -308,7 +312,9 @@ impl GameWorld {
                 continue;
             };
             let researched = self.player_economy(player).map_or(0, |p| p.researched);
-            let kind = self.upgrade_unit_kind(player, ordered, researched);
+            let kind = self
+                .research_rules(player)
+                .resolve_rank(ordered, researched);
             self.economy.generals.commissioning_successor = kind == UnitKind::Captain
                 && self
                     .economy

@@ -241,6 +241,21 @@ impl CivilisationRules {
                 candidates |= need.technologies;
             }
         }
+        if self.roster.economy_mask & tech.bit() != 0 {
+            candidates |= self.roster.economy_mask;
+        }
+        let catalogue = super::Catalogue(Some(self));
+        for effects in catalogue.units().map(|u| u.effects).chain(
+            catalogue
+                .buildings()
+                .map(|b| self.building_durability(b.kind)),
+        ) {
+            for target in effects.iter().filter(|e| e.tech == tech) {
+                for other in effects.iter().filter(|e| e.stat == target.stat) {
+                    candidates |= other.tech.bit();
+                }
+            }
+        }
         candidates &= !tech.bit();
         let mut blocked = 0;
         while candidates != 0 {
