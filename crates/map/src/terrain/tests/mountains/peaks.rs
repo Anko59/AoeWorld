@@ -147,3 +147,39 @@ fn sculpted_corners_belong_to_one_map_and_survive_cache_collisions() {
         std::thread::spawn(move || read(&high, 32)).join().unwrap()
     );
 }
+
+#[test]
+fn sculpted_slopes_grow_trees_below_the_exposed_summits() {
+    let terrain = range(|x, _| 500 + x * 450).with_sculpted_relief();
+    let mut forest = 0;
+    let mut bare = 0;
+    for y in 1..5 {
+        for x in 0..6 {
+            let chunk = terrain
+                .landscape_chunk_with_cancel(x, y, &|| false)
+                .unwrap();
+            let trees = chunk
+                .resources
+                .iter()
+                .filter(|r| r.visual_family.is_tree())
+                .map(|r| r.node.tile)
+                .collect::<std::collections::HashSet<_>>();
+            for tile in chunk.tiles {
+                let tree = trees.contains(&tile.tile);
+                if matches!(
+                    tile.terrain.material,
+                    GroundMaterial::Rock | GroundMaterial::Snow
+                ) {
+                    assert!(!tree, "tree on exposed mountain at {:?}", tile.tile);
+                    bare += 1;
+                } else if tree && tile.terrain.geographic_height_centimeters > 100_000 {
+                    forest += 1;
+                }
+            }
+        }
+    }
+    assert!(
+        forest > 0 && bare > 0,
+        "{forest} trees on slopes, {bare} exposed tiles"
+    );
+}

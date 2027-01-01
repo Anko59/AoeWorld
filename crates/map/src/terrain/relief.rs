@@ -12,10 +12,10 @@ use aoe_core::TileCoord;
 pub(in crate::terrain) const MAX_UPLIFT: u8 = 8;
 
 impl crate::MapRequest {
-    /// Conservative ceiling for culling terrain. Only sourced world maps can
-    /// lift the mesh above the highest sampled or modelled water level.
+    /// Conservative ceiling for culling terrain. A positive source peak can
+    /// quantize to zero before the mountain mesh adds its relief.
     pub fn maximum_surface_level(self, source_max: i16) -> i16 {
-        if source_max > 0 {
+        if source_max >= 0 {
             source_max.saturating_add(i16::from(MAX_UPLIFT))
         } else {
             source_max

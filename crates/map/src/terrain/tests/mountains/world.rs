@@ -229,3 +229,12 @@ fn tile_centres_follow_the_projection_including_the_date_line() {
     assert!(region.coordinates_e7(TileCoord::new(51, 50)).unwrap().1 < -1_790_000_000);
     assert!(region.coordinates_e7(TileCoord::new(50, 49)).unwrap().0 > 210_000_000);
 }
+
+#[test]
+fn a_peak_below_one_game_level_still_has_room_for_relief() {
+    let request = MapRequest {
+        compression: Ratio::new(1_000, 1).unwrap(),
+        ..MapRequest::default()
+    };
+    assert_eq!(request.maximum_surface_level(0), 8);
+}
