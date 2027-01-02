@@ -145,6 +145,7 @@ dependencies = [
  "aoe-simulation",
  "clap",
  "gungraun",
+ "postcard",
  "proc-macro2",
  "rayon",
  "serde",

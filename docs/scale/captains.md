@@ -122,6 +122,15 @@ The site takes the newest one of dev and keeps it with its history, where a late
 it once GitHub has dropped the artifact. The trial writes nothing to the repository.
 `captains.html?generals` reads `generals.json` instead.
 
+Each scene has three pictures on the page: the start, the way there and the decision, which is
+the fall of a town or the last fight for it, and elsewhere the fight that cost most. The
+nightly film's job makes them with the original art after the film. `make contest-pictures`
+plays today's mind once per scene, saves the three moments with the piece of land beside each,
+and opens them in the real client. Only the finished pictures leave the job, as the artifact
+`contest-pictures`. A scene keeps its pictures until its entry in `scenes.json` changes, or
+`VERSION` in `crates/contest/src/arena/pictures/mod.rs`. One that fails is left out and tried
+again the next night.
+
 The run's input `minds` names files in `captains/` of
 [Anko59/AoeWorld-ais](https://github.com/Anko59/AoeWorld-ais). They are checked and built,
 then play in a container without the network that can write nothing but the results.

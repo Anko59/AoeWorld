@@ -469,3 +469,15 @@ test("the 5:59 checkpoint gives way to the six hour result", async () => {
   );
   assert.equal(scenes.at(-1).kind, "end");
 });
+
+test("a scene's first picture shows all its land, or the middle of what matters on larger land", async () => {
+  const { MOST_BYTES, NAMES, view } = await import("./scenes.js");
+  const small = view("start", { x: 9, y: 9, size: [48, 24] });
+  assert.deepEqual([small.x, small.y], [24, 12]);
+  assert.ok(small.zoom * (48 + 24) * 64 <= 1280);
+  const large = { x: 70, y: 90, size: [160, 160] };
+  assert.deepEqual(view("start", large), { x: 70, y: 90, zoom: 0.1 });
+  assert.ok(view("decision", large).zoom > view("way", large).zoom);
+  // 35 scenes stay below 15 MB.
+  assert.ok(35 * NAMES.length * MOST_BYTES < 15_000_000);
+});

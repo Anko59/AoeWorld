@@ -135,7 +135,7 @@ impl Army {
     }
 
     /// Price of the army, and of the health it has lost.
-    fn losses(&self, w: &GameWorld) -> (f64, f64) {
+    pub(super) fn losses(&self, w: &GameWorld) -> (f64, f64) {
         self.men
             .iter()
             .fold((0., 0.), |(all, lost), (&id, &(max, price))| {
@@ -185,12 +185,33 @@ pub(super) fn run(
 }
 
 pub(super) fn play(
+    w: GameWorld,
+    field: &Field,
+    scene: &Scene,
+    job: Job,
+    civilisations: Option<&Civilisations>,
+    count: bool,
+) -> Result<Row, BoxError> {
+    watch(
+        w,
+        field,
+        scene,
+        job,
+        civilisations,
+        count,
+        &mut |_, _, _| {},
+    )
+}
+
+/// `play`, with `look_on` before each second and at the end.
+pub(super) fn watch(
     mut w: GameWorld,
     field: &Field,
     scene: &Scene,
     job: Job,
     civilisations: Option<&Civilisations>,
     count: bool,
+    look_on: &mut dyn FnMut(u64, &GameWorld, &[Army]),
 ) -> Result<Row, BoxError> {
     let mut armies = deploy::armies(&mut w, field, scene, job, civilisations)?;
     let views = [view(&w)];
@@ -218,6 +239,7 @@ pub(super) fn play(
         if count && second > 16 {
             break;
         }
+        look_on(second, &w, &armies);
         let began = Instant::now();
         if sample {
             callgrind::start_instrumentation();
@@ -319,6 +341,7 @@ pub(super) fn play(
             break;
         }
     }
+    look_on(last.div_ceil(hz), &w, &armies);
     for army in &mut armies {
         army.join(&w);
     }
