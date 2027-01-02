@@ -82,7 +82,7 @@ pub(super) struct Cost {
     pub mind: String,
     /// Instructions per living soldier and tick, both sides together.
     pub game: f64,
-    /// Of these the Captains' own.
+    /// Of these, what the minds spent on their answers.
     pub captains: f64,
 }
 
@@ -285,7 +285,7 @@ pub(super) fn write_cost(out: &Path, costs: &[Cost]) -> std::result::Result<(), 
     for c in costs {
         writeln!(
             table,
-            "| {} | {} | {:.0} | {:.0} |",
+            "| {} | {} | {:.0} | {:.1} |",
             c.kind, c.mind, c.game, c.captains
         )?;
     }

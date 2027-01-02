@@ -110,6 +110,8 @@ then play in a container without the network that can write nothing but the resu
 
 `make captains-cost` after a run writes `cost.json` and a second table, never mixed
 into the points. Scenes marked `cost` are played again on
-the first land under Callgrind, in second 16 and the seconds of an order. It gives all
-instructions per living soldier and tick, and those in the Captains' own code and in
-this crate. Both sides count together. Compare only against the same opponent.
+the first land under Callgrind, in seconds 8 and 16 and the seconds of later orders. The
+first order is left out, since the game then reads its land. It uses the build that played. It gives all instructions of the game per living soldier and tick, and
+of these what the minds spent on their answers. The game's own work for a Captain, such as
+looking around and carrying out his orders, is in the first number only. Both sides count
+together. Compare only against the same opponent.

@@ -238,7 +238,8 @@ pub(super) fn play(
             side.orders.iter().any(|order| order.0 == second)
                 || side.borrowed && (second == borrowed || second == borrowed + 4)
         });
-        let sample = count && (event || second == 16);
+        // The first order makes the game read its land, which would hide all else.
+        let sample = count && second > 0 && (event || second == 8 || second == 16);
         if count && second > 16 {
             break;
         }

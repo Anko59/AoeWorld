@@ -1,6 +1,6 @@
 //! Who competes: today's Captain, the one that does nothing and every file in `captains/`.
-use super::controls::Idle;
-use aoe_simulation::CaptainMind;
+use super::{controls::Idle, instructions::Counted};
+use aoe_simulation::{CaptainMind, TodaysCaptain};
 use serde::Serialize;
 use std::sync::Arc;
 
@@ -39,13 +39,12 @@ impl Who {
         }
     }
 
-    /// None keeps the mind every realm has.
-    pub fn build(self) -> Option<Arc<dyn CaptainMind>> {
-        match self {
-            Self::Today => None,
-            Self::Idle => Some(Arc::new(Idle)),
-            Self::Candidate(i) => Some((CANDIDATES[i].build)()),
-        }
+    pub fn build(self) -> Arc<dyn CaptainMind> {
+        Arc::new(Counted(match self {
+            Self::Today => Arc::new(TodaysCaptain),
+            Self::Idle => Arc::new(Idle),
+            Self::Candidate(i) => (CANDIDATES[i].build)(),
+        }))
     }
 }
 
