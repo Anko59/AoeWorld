@@ -7,7 +7,16 @@ use std::sync::OnceLock;
 /// Built at the first question and dropped by every change of the table. It follows from the
 /// other fields, so it is neither compared, copied nor stored.
 #[derive(Debug, Default)]
-pub(in crate::game_world::civilisation) struct Steps(OnceLock<Box<[TriggeredUpgrade]>>);
+pub(in crate::game_world::civilisation) struct Steps(OnceLock<Table>);
+
+#[derive(Debug)]
+struct Table {
+    /// By the unit they start from; those from one unit keep the order of
+    /// [`CivilisationRules::replacements`].
+    from: Box<[TriggeredUpgrade]>,
+    /// For each unit, the technologies that alone turn another unit into it.
+    alone: Box<[u128]>,
+}
 
 impl Clone for Steps {
     fn clone(&self) -> Self {
@@ -24,21 +33,31 @@ impl PartialEq for Steps {
 impl Eq for Steps {}
 
 impl CivilisationRules {
-    /// Every upgrade to a unit of this civilisation. Those from one unit keep the order of
-    /// [`Self::replacements`].
-    pub(in crate::game_world::civilisation) fn steps(&self) -> &[TriggeredUpgrade] {
+    fn steps(&self) -> &Table {
         self.steps.0.get_or_init(|| {
-            let mut steps: Vec<_> = self.replacements().collect();
-            steps.sort_by_key(|step| step.upgrade.from as usize);
-            steps.into()
+            let mut from: Vec<_> = self.replacements().collect();
+            let mut alone = vec![0; UnitKind::COUNT];
+            for step in from.iter().filter(|s| s.requirement.required == 1) {
+                alone[step.upgrade.to as usize] |= step.requirement.technologies;
+            }
+            from.sort_by_key(|step| step.upgrade.from as usize);
+            Table {
+                from: from.into(),
+                alone: alone.into(),
+            }
         })
+    }
+
+    /// The technologies that alone turn another unit into this one.
+    pub(in crate::game_world::civilisation) fn upgrades_to(&self, kind: UnitKind) -> u128 {
+        self.steps().alone[kind as usize]
     }
 
     /// The identity that an order for this kind will actually queue. A technology may leave a
     /// unit at an intermediate rank, so the kind it becomes is asked again. The bound ends
     /// even a cyclic table.
     pub fn upgrade_unit(&self, mut kind: UnitKind, researched: u128) -> UnitKind {
-        let steps = self.steps();
+        let steps = &self.steps().from;
         for _ in 0..UnitKind::COUNT {
             let first = steps.partition_point(|s| (s.upgrade.from as usize) < kind as usize);
             let Some(next) = steps[first..]

@@ -138,11 +138,7 @@ impl<'a> Catalogue<'a> {
             .or_else(|| row.and_then(|data| data.counted_prerequisites));
         let mut required = required;
         if let (Some(rules), Some(first), None) = (self.0, required, counted) {
-            let technologies = rules
-                .steps()
-                .iter()
-                .filter(|step| step.upgrade.to == kind && step.requirement.required == 1)
-                .fold(0, |mask, step| mask | step.requirement.technologies);
+            let technologies = rules.upgrades_to(kind);
             if technologies & first.bit() != 0 && technologies.count_ones() > 1 {
                 counted = Some(ResearchPrerequisites {
                     technologies,
