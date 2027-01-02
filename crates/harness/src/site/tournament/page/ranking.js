@@ -166,8 +166,15 @@ function ranking(data, rated) {
 
 /** The limits hold for an AI that decides twice a second. */
 const LEVELS = { quick: 'Quick, up to 0.3 ms', light: 'Light, up to 0.6 ms', middle: 'Middle, up to 1.2 ms', heavy: 'Heavy, up to 25 ms' };
+/** What a realm takes of the server in a tick of its first hour. */
+const LOADS = { light: 'Light, up to 0.25 ms a tick', middle: 'Middle, up to 0.5 ms a tick', heavy: 'Heavy, over 0.5 ms a tick' };
 
-function levels(best) {
+const thinks = (ai) => [
+  known(ai.cost_us) && `, ${micros(ai.cost_us)} a decision`,
+  known(ai.thread_of_199) && `. 199 realms of it think with ${Number(ai.thread_of_199.toPrecision(2))} of one processor thread`,
+];
+
+function leaders(best, names, more) {
   return h(
     'ul',
     { class: 'levels' },
@@ -175,34 +182,45 @@ function levels(best) {
       h(
         'li',
         {},
-        h('b', {}, LEVELS[level]),
+        h('b', {}, names[level]),
         aiLink(ai),
-        h(
-          'span',
-          { class: 'note' },
-          `Rating ${number(ai.rating)} ± ${number(margin(ai))}`,
-          known(ai.cost_us) && `, ${micros(ai.cost_us)} a decision`,
-          known(ai.thread_of_199) && `. 199 realms of it think with ${Number(ai.thread_of_199.toPrecision(2))} of one processor thread`,
-          '.',
-        ),
+        h('span', { class: 'note' }, `Rating ${number(ai.rating)} ± ${number(margin(ai))}`, ...more(ai), '.'),
       ),
     ),
   );
 }
 
-function cost(data) {
-  const best = data.best_of_level.map(([level, id]) => ({ level, ai: data.byId.get(id) })).filter(({ ai }) => ai);
+/** The named leaders among `data.ais`, and a dot for every living AI at `across(ai)`. */
+function against(data, leading, across) {
+  const best = leading.map(([level, id]) => ({ level, ai: data.byId.get(id) })).filter(({ ai }) => ai);
   const leads = (ai) => best.some((one) => one.ai === ai);
   const dots = data.ais
-    .filter((ai) => known(ai.rating) && ai.cost_us > 0 && (leads(ai) || (ai.games >= data.settled_games && !gone(ai, data))))
-    .map((ai) => ({ x: ai.cost_us, y: ai.rating, error: best.length ? margin(ai) : 0, best: leads(ai), name: ai.name, href: `#/ai/${encodeURIComponent(ai.id)}` }));
+    .filter((ai) => known(ai.rating) && across(ai) > 0 && (leads(ai) || (ai.games >= data.settled_games && !gone(ai, data))))
+    .map((ai) => ({ x: across(ai), y: ai.rating, error: best.length ? margin(ai) : 0, best: leads(ai), name: ai.name, href: `#/ai/${encodeURIComponent(ai.id)}` }));
+  return { best, dots };
+}
+
+function server(data) {
+  const { best, dots } = against(data, data.best_of_load, (ai) => ai.server_load);
+  if (dots.length < 3 || !best.length) return null;
+  const fold = (value) => `${Number(value.toPrecision(2))}×`;
+  return section(
+    'Strength against server load',
+    `How much work its play causes on the game server; 1× is ${OLD_AI} · Lighter to the left · Level leaders in blue`,
+    costChart('Rating against server load', dots, fold),
+    leaders(best, LOADS, (ai) => [known(ai.server_load) && `, ${fold(ai.server_load)} the work of ${OLD_AI}`]),
+  );
+}
+
+function cost(data) {
+  const { best, dots } = against(data, data.best_of_level, (ai) => ai.cost_us);
   if (dots.length < 3) return null;
   if (best.length)
     return section(
       'Strength against thinking time',
       'Cheaper to the left · Stronger at the top · Level leaders in blue',
       costChart('Rating against decision cost', dots, micros),
-      levels(best),
+      leaders(best, LEVELS, thinks),
     );
   for (const dot of dots) dot.best = !dots.some((d) => d !== dot && d.x <= dot.x && d.y >= dot.y && (d.x < dot.x || d.y > dot.y));
   return section(
@@ -227,6 +245,7 @@ export function rankingView(data) {
       overTime(data, rated),
       ranking(data, rated),
       cost(data),
+      server(data),
     ].filter(Boolean),
   };
 }

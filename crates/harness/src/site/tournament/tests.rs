@@ -400,8 +400,8 @@ fn an_ai_shows_how_it_does_in_each_kind_of_game_and_a_bad_kind_costs_only_itself
         json!({"id": "broken", "rating": 800.0, "games": 1}),
     ];
     let levels = json!({"heavy": "strong", "quick": "child", "middle": null, "huge": "old"});
-    let file = json!({"round": 1, "rows": rows, "best_of_level": levels}).to_string();
-    fs::write(dir.path().join("ratings.json"), file).unwrap();
+    let file = json!({"rows": rows, "best_of_level": levels, "best_of_load": {"light": "old"}});
+    fs::write(dir.path().join("ratings.json"), file.to_string()).unwrap();
     // Three kinds of `child` and all of `old`.
     let records = read::read(dir.path(), "someone").unwrap();
     assert_eq!((records.ratings.rows.len(), records.skipped), (4, 4));
@@ -413,9 +413,9 @@ fn an_ai_shows_how_it_does_in_each_kind_of_game_and_a_bad_kind_costs_only_itself
     let shown = json!([{"kind": "[…]", "starts": 1, "times": 2.0},
         {"kind": "land-20", "starts": 5, "times": 0.66}]);
     assert_eq!(of("child")["kinds"], shown);
-    // Known levels only, the cheapest first.
-    let best = json!([["quick", "child"], ["heavy", "strong"]]);
+    let best = json!([["quick", "child"], ["heavy", "strong"]]); // known ones, the cheapest first
     assert_eq!(published["best_of_level"], best);
+    assert_eq!(published["best_of_load"], json!([["light", "old"]]));
     assert_eq!(of("child")["thread_of_199"], 0.2);
     for (id, rating) in [("old", 900.0), ("strong", 1300.0), ("broken", 800.0)] {
         assert_eq!(of(id)["kinds"], json!([]), "{id}");
