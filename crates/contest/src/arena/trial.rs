@@ -45,12 +45,16 @@ pub(super) struct Army {
     pub towns: Vec<(EntityId, TileRect)>,
     /// Towns of others that fell with its men beside them.
     pub razed: BTreeSet<EntityId>,
+    /// Towns of others it took. What it took may burn down later for want of repair.
+    pub taken: BTreeSet<EntityId>,
     /// What one of its armies started with.
     pub roster: Vec<UnitKind>,
     /// Boats of a landing, each with its beach.
     pub boats: Vec<(EntityId, TileCoord)>,
     /// The order the General has, and the second it was due.
     pub sent: Option<(u64, GeneralOrder)>,
+    /// Realms whose town its men have seen.
+    pub found: BTreeSet<PlayerId>,
     /// The General is new and has no Captains yet.
     pub successor: bool,
     pub funds: u32,
@@ -103,11 +107,20 @@ impl Army {
     /// Recruits belong to the army from the second they stand on the map.
     pub(super) fn join(&mut self, w: &GameWorld) {
         let rules = w.civilisation_rules(self.player);
-        for u in w.units().filter(|u| u.player == self.player) {
+        let own = w.units().filter(|u| u.player == self.player);
+        // A boat that has landed its men is no part of the army.
+        for u in own.filter(|u| u.kind != UnitKind::TransportShip) {
             self.men
                 .entry(u.id)
                 .or_insert_with(|| (u.max_hp, ground::price(rules, u.kind).unwrap_or(100)));
         }
+    }
+
+    pub(super) fn fights_on(&self, w: &GameWorld) -> bool {
+        self.soldiers().any(|id| {
+            w.unit(id)
+                .is_some_and(|u| u.hp > 0 && u.player == self.player)
+        })
     }
 
     pub(super) fn soldiers(&self) -> impl Iterator<Item = EntityId> + '_ {
@@ -122,7 +135,9 @@ impl Army {
         self.men
             .iter()
             .fold((0., 0.), |(all, lost), (&id, &(max, price))| {
-                let hp = w.unit(id).map_or(0, |u| u.hp).min(max);
+                // Who went over to another realm is lost as well.
+                let own = w.unit(id).filter(|u| u.player == self.player);
+                let hp = own.map_or(0, |u| u.hp).min(max);
                 let price = f64::from(price);
                 (
                     all + price,
@@ -201,10 +216,15 @@ pub(super) fn play(
         if sample {
             callgrind::start_instrumentation();
         }
-        let rivals: Vec<_> = (armies.iter().filter(|army| !army.towns.is_empty()))
-            .map(|army| {
-                let held = |owner| owner == army.player;
-                (army.player, army.stand(&w, held).any(|health| health > 0.))
+        let rivals: Vec<_> = (armies.iter())
+            .map(|army| campaign::Rival {
+                player: army.player,
+                town: (army.towns.iter())
+                    .find(|(id, _)| {
+                        let town = w.building(*id).filter(|b| b.hp > 0);
+                        town.is_some_and(|b| b.player == army.player)
+                    })
+                    .map(|town| town.1),
             })
             .collect();
         for (army, side) in armies.iter_mut().zip(&scene.sides) {

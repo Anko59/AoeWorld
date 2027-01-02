@@ -8,7 +8,7 @@ use super::{
 };
 use crate::draw::fill;
 use aoe_core::{
-    ArmyState, DiplomaticStance, EntityId, Formation, GeneralOrder, PlayerId, TileCoord,
+    ArmyState, DiplomaticStance, EntityId, Formation, GeneralOrder, PlayerId, TileCoord, TileRect,
     WorldPosition,
 };
 use aoe_simulation::{BuildingKind, GameWorld, UnitKind};
@@ -76,8 +76,11 @@ pub(super) fn fleet(
     Ok(boats)
 }
 
-fn alive(world: &GameWorld, id: EntityId) -> bool {
-    world.unit(id).is_some_and(|u| u.hp > 0)
+/// A leader may also have gone over to another realm.
+fn serves(world: &GameWorld, army: &Army, id: EntityId) -> bool {
+    world
+        .unit(id)
+        .is_some_and(|u| u.hp > 0 && u.player == army.player)
 }
 
 fn distance(a: WorldPosition, b: WorldPosition) -> i64 {
@@ -85,13 +88,20 @@ fn distance(a: WorldPosition, b: WorldPosition) -> i64 {
     dx * dx + dy * dy
 }
 
-/// One second of the player. `rivals` holds each realm with a town, and whether one stands.
+/// A realm with towns, as the player who attacks it sees it.
+pub(super) struct Rival {
+    pub player: PlayerId,
+    /// A town of it that is not taken yet.
+    pub town: Option<TileRect>,
+}
+
+/// One second of the player.
 pub(super) fn lead(
     world: &mut GameWorld,
     army: &mut Army,
     side: &Side,
     second: u64,
-    rivals: &[(PlayerId, bool)],
+    rivals: &[Rival],
 ) -> Result<(), BoxError> {
     if second == LANDING {
         for &(boat, beach) in &army.boats {
@@ -102,7 +112,7 @@ pub(super) fn lead(
         let captain = captains(world, army).next();
         world.issue_delete(army.player, captain.as_slice())?;
     }
-    if army.leader.is_none_or(|id| !alive(world, id)) {
+    if army.leader.is_none_or(|id| !serves(world, army, id)) {
         if army.sent.take().is_some() {
             // Else they march on by his last order, and no successor may have them.
             let left: Vec<_> = captains(world, army).collect();
@@ -112,7 +122,7 @@ pub(super) fn lead(
         }
         succeed(world, army);
     }
-    let Some(general) = army.leader.filter(|&id| alive(world, id)) else {
+    let Some(general) = army.leader.filter(|&id| serves(world, army, id)) else {
         return Ok(());
     };
     if army.successor && !takes_over(world, army, side, general)? {
@@ -124,19 +134,26 @@ pub(super) fn lead(
     let order = if matches!(side.goal, Goal::Take | Goal::Retake) {
         // Against the next realm round the map whose town still stands.
         let seat = |player: PlayerId| [0, 2, 1, 3][usize::from(player.0 % 4)];
-        let turn = |(rival, _): &(PlayerId, bool)| (seat(*rival) + 3 - seat(army.player)) % 4;
-        let rival = rivals
+        let target = rivals
             .iter()
-            .filter(|(rival, stands)| {
-                *stands
-                    && world.diplomatic_stance(army.player, *rival) == DiplomaticStance::Enemy
-                    && !world.defeated(*rival)
+            .filter_map(|rival| Some((rival.player, rival.town?)))
+            .filter(|&(rival, _)| {
+                world.diplomatic_stance(army.player, rival) == DiplomaticStance::Enemy
+                    && !world.defeated(rival)
             })
-            .min_by_key(|rival| turn(rival));
-        let Some(&(rival, _)) = rival else {
+            .min_by_key(|&(rival, _)| (seat(rival) + 3 - seat(army.player)) % 4);
+        let Some((rival, town)) = target else {
             return Ok(());
         };
-        GeneralOrder::Defeat(rival)
+        if world.building_visible_to(army.player, town) {
+            army.found.insert(rival);
+        }
+        if army.found.contains(&rival) {
+            GeneralOrder::Defeat(rival)
+        } else {
+            // The player knows where the town lies. By himself a General would search for it.
+            GeneralOrder::Move(WorldPosition::from_tile_center(town.min)?)
+        }
     } else {
         GeneralOrder::Move(WorldPosition::from_tile_center(to)?)
     };
@@ -153,7 +170,7 @@ fn captains<'a>(world: &'a GameWorld, army: &'a Army) -> impl Iterator<Item = En
     army.soldiers().filter(|&id| {
         world
             .unit(id)
-            .is_some_and(|u| u.hp > 0 && u.kind == UnitKind::Captain)
+            .is_some_and(|u| u.hp > 0 && u.player == army.player && u.kind == UnitKind::Captain)
     })
 }
 
@@ -174,11 +191,10 @@ fn form(
 
 /// The player trains one General for a lost one where he has a Castle.
 fn succeed(world: &mut GameWorld, army: &mut Army) {
-    let next = army.soldiers().find(|&id| {
-        world
-            .unit(id)
-            .is_some_and(|u| u.hp > 0 && u.kind == UnitKind::General)
-    });
+    let next = world
+        .units()
+        .find(|u| u.player == army.player && u.hp > 0 && u.kind == UnitKind::General)
+        .map(|u| u.id);
     if let Some(next) = next {
         army.leader = Some(next);
         army.successor = true;

@@ -109,6 +109,9 @@ pub(super) struct Side {
     /// A General's armies start in boats at the enemy's shore.
     #[serde(default)]
     pub landing: bool,
+    /// Houses beside the buildings. A full realm trains nobody.
+    #[serde(default)]
+    pub houses: usize,
     /// More towns, each with the same buildings.
     #[serde(default)]
     pub towns: Vec<Place>,

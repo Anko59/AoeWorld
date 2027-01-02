@@ -37,35 +37,28 @@ pub(super) fn look(w: &GameWorld, goal: Goal, armies: &[Army], role: usize) -> (
             (share, share >= 0.9 && foes == 0 && peace)
         }
         Goal::Take | Goal::Retake => {
-            let foreign = |a: &&Army| a.player != army.player;
-            let alive = army
-                .soldiers()
-                .any(|id| w.unit(id).is_some_and(|u| u.hp > 0));
+            let foreign = || armies.iter().filter(|a| a.player != army.player);
+            let alive = army.fights_on(w);
+            // Of several realms, only the one that took a town gains by its fall. A town to be
+            // freed must be taken, not razed.
+            let gained =
+                |id| army.taken.contains(id) || goal == Goal::Take && army.razed.contains(id);
+            let own: Vec<_> = foreign()
+                .flat_map(|a| &a.towns)
+                .map(|(id, _)| f64::from(u8::from(gained(id))))
+                .collect();
+            let share = mean(&own);
             if goal == Goal::Retake {
-                let own: Vec<_> = (armies.iter().filter(foreign))
-                    .flat_map(|a| a.stand(w, |owner| owner == army.player))
-                    .map(|health| f64::from(u8::from(health > 0.)))
-                    .collect();
-                let share = mean(&own);
                 return (share, share == 1. && alive);
             }
             // A town another realm has taken still stands in the way.
-            let stands: Vec<_> = (armies.iter().filter(foreign))
+            let stands: Vec<_> = foreign()
                 .flat_map(|a| a.stand(w, |owner| owner != army.player))
                 .collect();
             let fallen = stands.iter().all(|&health| health == 0.);
             if armies.len() == 2 {
                 return (1. - mean(&stands), fallen && alive);
             }
-            // Of several realms, only the one that took a town gains by its fall.
-            let own: Vec<_> = (armies.iter().filter(foreign))
-                .flat_map(|a| &a.towns)
-                .map(|&(id, _)| {
-                    let held = w.building(id).is_some_and(|b| b.player == army.player);
-                    f64::from(u8::from(held || army.razed.contains(&id)))
-                })
-                .collect();
-            let share = mean(&own);
             (share, fallen && alive && share > 0.)
         }
         Goal::Keep => {
@@ -75,8 +68,24 @@ pub(super) fn look(w: &GameWorld, goal: Goal, armies: &[Army], role: usize) -> (
     }
 }
 
-/// Note who stood at a town that is gone.
+/// Note who took each town, and who stood at one that is gone.
 pub(super) fn raze(w: &GameWorld, armies: &mut [Army]) {
+    let towns: Vec<_> = (armies.iter())
+        .flat_map(|a| a.towns.iter().map(|&(id, _)| (a.player, id)))
+        .collect();
+    for (first, id) in towns {
+        // What is gone stays with the last realm that had it.
+        let Some(owner) = w.building(id).filter(|b| b.hp > 0).map(|b| b.player) else {
+            continue;
+        };
+        for army in armies.iter_mut() {
+            if owner == army.player && owner != first {
+                army.taken.insert(id);
+            } else {
+                army.taken.remove(&id);
+            }
+        }
+    }
     let gone: Vec<_> = (armies.iter())
         .flat_map(|a| a.towns.iter().map(|&town| (a.player, town)))
         .filter(|(_, (id, _))| w.building(*id).is_none_or(|b| b.hp == 0))
@@ -129,15 +138,9 @@ pub(super) fn over(w: &GameWorld, scene: &Scene, armies: &[Army], grades: &[Grad
     };
     let won = judged()
         .any(|((side, _), grade)| grade.goal && matches!(side.goal, Goal::Take | Goal::Retake));
-    let lost = |side: &Side, army: &Army| {
-        let men = || {
-            army.soldiers()
-                .any(|id| w.unit(id).is_some_and(|u| u.hp > 0))
-        };
-        match side.goal {
-            Goal::Keep => army.stand(w, |owner| owner == army.player).all(|h| h == 0.),
-            _ => !side.train && !men(),
-        }
+    let lost = |side: &Side, army: &Army| match side.goal {
+        Goal::Keep => army.stand(w, |owner| owner == army.player).all(|h| h == 0.),
+        _ => w.defeated(army.player) || !side.train && !army.fights_on(w),
     };
     won || judged().count() > 0 && judged().all(|((side, army), _)| lost(side, army))
 }

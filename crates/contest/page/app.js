@@ -1,17 +1,19 @@
-// The Captains' tournament, drawn from captains.json (docs/scale/captains.md, "The page").
+// The Captains' tournament, or with ?generals the Generals', each from its own file (docs/scale/captains.md, "The page").
 // Names and ideas are written by coding agents: they only ever become text.
 import { compact, h, number, plural, signed } from '../ai/dom.js';
 
-const SOURCE = 'captains/captains.json';
+const GENERALS = new URLSearchParams(location.search).has('generals');
+const ONE = GENERALS ? 'General' : 'Captain';
+const SOURCE = `captains/${ONE.toLowerCase()}s.json`;
 const VERSION = 1;
-const BUILT_IN = { Today: 'Today’s Captain', Idle: 'Does nothing' };
+const BUILT_IN = { Today: `Today’s ${ONE}`, Idle: 'Does nothing' };
 const named = (name) => (Object.hasOwn(BUILT_IN, name) ? BUILT_IN[name] : name.replaceAll('_', ' '));
 const view = document.getElementById('view');
 
 const section = (title, ...rest) => h('section', {}, h('h2', {}, title), rest);
 const tile = (label, value) => h('div', {}, h('dt', {}, label), h('dd', {}, value));
 
-/** A bar of `share` of the whole, with a mark where today's Captain stands. */
+/** A bar of `share` of the whole, with a mark where today's mind stands. */
 const bar = (share, mark) =>
   h(
     'span',
@@ -23,7 +25,7 @@ const bar = (share, mark) =>
 function first(data) {
   const leader = data.minds.find((mind) => mind.name === data.leader);
   const guests = data.minds.filter((mind) => !Object.hasOwn(BUILT_IN, mind.name));
-  const text = guests.length === 0 ? 'No new Captain has played yet.' : leader?.idea;
+  const text = guests.length === 0 ? `No new ${ONE} has played yet.` : leader?.idea;
   const fights = [...data.runs, ...data.seasons].reduce((sum, run) => sum + run.fights, 0);
   return h(
     'section',
@@ -32,7 +34,7 @@ function first(data) {
     h(
       'dl',
       { class: 'numbers' },
-      tile('New Captains', number(guests.length)),
+      tile(`New ${ONE}s`, number(guests.length)),
       tile('Kinds of scene', number(data.kinds.length)),
       tile('Fights', number(fights)),
       tile('Nights', number(new Set(data.runs.map((run) => run.night)).size + data.seasons.reduce((sum, season) => sum + season.nights, 0))),
@@ -59,7 +61,7 @@ function scene(kind, sum) {
   if (!sum) return h('li', {}, h('div', { class: 'words' }, h('span', {}, kind.title), h('small', {}, 'Not played yet')));
   return h(
     'li',
-    { title: `${kind.title}: ${number(sum.points)} points, today’s Captain ${number(sum.today)}` },
+    { title: `${kind.title}: ${number(sum.points)} points, today’s ${ONE} ${number(sum.today)}` },
     h(
       'div',
       { class: 'words' },
@@ -78,14 +80,14 @@ function scenes(data, mind, choose) {
     'Scene by scene',
     h(
       'div',
-      { class: 'choose', role: 'group', 'aria-label': 'Captain' },
+      { class: 'choose', role: 'group', 'aria-label': ONE },
       rivals.map((other) =>
         h('button', { type: 'button', 'aria-pressed': String(other === mind), onclick: () => choose(other.name) }, named(other.name)),
       ),
     ),
     h('p', { class: 'idea' }, mind.idea),
     land(mind, data.land_needed),
-    h('ul', { class: 'key' }, h('li', {}, h('i'), `${named(mind.name)}, points of 100`), h('li', {}, h('i'), 'Today’s Captain')),
+    h('ul', { class: 'key' }, h('li', {}, h('i'), `${named(mind.name)}, points of 100`), h('li', {}, h('i'), BUILT_IN.Today)),
     h(
       'div',
       { class: 'groups-of-scenes' },
@@ -122,15 +124,15 @@ function everyone(data) {
     );
   };
   return section(
-    'All Captains',
-    h('p', { class: 'note' }, 'To lead, a Captain must be better in at least one kind of scene and worse in none.'),
+    `All ${ONE}s`,
+    h('p', { class: 'note' }, `To lead, a ${ONE} must be better in at least one kind of scene and worse in none.`),
     h(
       'div',
       { class: 'scroll' },
       h(
         'table',
         {},
-        h('thead', {}, h('tr', {}, h('th', {}, 'Captain'), h('th', { class: 'n' }, 'Better in'), h('th', { class: 'n' }, 'Worse in'), h('th', {}, 'Weakest scene'), h('th', { class: 'n' }, 'Nights'))),
+        h('thead', {}, h('tr', {}, h('th', {}, ONE), h('th', { class: 'n' }, 'Better in'), h('th', { class: 'n' }, 'Worse in'), h('th', {}, 'Weakest scene'), h('th', { class: 'n' }, 'Nights'))),
         h('tbody', {}, data.minds.map(row)),
       ),
     ),
@@ -143,7 +145,7 @@ function cost(data) {
   const most = Math.max(...counted.flatMap((mind) => [mind.cost.game, mind.cost.today_game]));
   return section(
     'Computing cost',
-    h('p', { class: 'note' }, 'Processor instructions for each soldier, ten times a second, in fights led by each Captain. The mark is today’s. Not part of the points.'),
+    h('p', { class: 'note' }, `Processor instructions for each soldier, ten times a second, in fights led by each ${ONE}. The mark is today’s. Not part of the points.`),
     h(
       'ul',
       { class: 'scores-list cost' },
@@ -166,7 +168,7 @@ function history(data) {
       'tr',
       {},
       h('td', {}, run.date),
-      h('td', {}, guests.length > 0 ? guests.map(named).join(', ') : 'Today’s Captain only'),
+      h('td', {}, guests.length > 0 ? guests.map(named).join(', ') : `${BUILT_IN.Today} only`),
       h('td', { class: 'n' }, number(run.fights)),
       h('td', {}, h('b', {}, named(run.leader))),
     );
@@ -208,6 +210,12 @@ function draw(data, name) {
 }
 
 const remember = (name) => globalThis.history.replaceState(null, '', `#${name}`);
+
+document.title = `${ONE}s’ tournament · AoeWorld`;
+document.querySelector('h1').textContent = `${ONE}s’ tournament`;
+if (GENERALS) document.querySelector('.lede').textContent = 'Who leads several armies best?';
+const other = (name, query, on) => h('a', { href: `captains.html${query}`, 'aria-current': on ? 'page' : 'false' }, name);
+view.before(h('nav', { class: 'choose', 'aria-label': 'Tournament' }, other('Captains', '', !GENERALS), other('Generals', '?generals', GENERALS)));
 
 try {
   const answer = await fetch(SOURCE, { cache: 'no-cache' });

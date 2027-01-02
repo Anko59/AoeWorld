@@ -1,13 +1,14 @@
 //! Who competes in a league: today's mind, the one that does nothing and every entered file.
 use super::{controls::Idle, instructions::Counted};
 use aoe_simulation::{CaptainMind, GeneralMind, TodaysCaptain, TodaysGeneral};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{path::Path, sync::Arc};
 
 include!(concat!(env!("OUT_DIR"), "/minds.rs"));
 
 /// Captains against Captains, or Generals who all lead the same Captains.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub(super) enum League {
     #[default]
     Captains,

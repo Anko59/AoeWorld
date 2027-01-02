@@ -44,7 +44,7 @@ fn add(ledger: &mut Ledger, played: Played) {
 
 #[test]
 fn nights_add_up_until_a_difference_counts() {
-    let mut ledger = Ledger::new().unwrap();
+    let mut ledger = Ledger::new(League::Captains).unwrap();
     add(&mut ledger, run("a", "r", "s", 60., 6));
     assert_eq!(ledger.land_needed, 10);
     let of = |ledger: &Ledger| {
@@ -79,7 +79,7 @@ fn nights_add_up_until_a_difference_counts() {
 
 #[test]
 fn one_kind_that_got_worse_keeps_a_mind_from_leading() {
-    let mut ledger = Ledger::new().unwrap();
+    let mut ledger = Ledger::new(League::Captains).unwrap();
     let mut played = value("a", "r", "s", 60., 12);
     played["kinds"][3]["results"][1] = json!({"mind": "new", "legs": 72, "land": 12,
         "points": 20., "today": 50., "better": 0, "worse": 12});
@@ -94,7 +94,7 @@ fn a_run_without_civilisations_is_refused() {
     let mut played = value("a", "r", "s", 60., 12);
     played["civilisations"] = json!(false);
     let played = serde_json::from_value(played).unwrap();
-    let mut ledger = Ledger::new().unwrap();
+    let mut ledger = Ledger::new(League::Captains).unwrap();
     assert!(
         ledger
             .play(
@@ -106,4 +106,13 @@ fn a_run_without_civilisations_is_refused() {
             )
             .is_err()
     );
+}
+
+#[test]
+fn each_tournament_keeps_to_its_own_file() {
+    let played = || run("a", "r", "s", 60., 12);
+    let mut ledger = Ledger::new(League::Generals).unwrap();
+    let mut add = |league| ledger.play(played(), Vec::new(), String::new(), String::new(), league);
+    assert!(add(League::Captains).is_err());
+    add(League::Generals).unwrap();
 }

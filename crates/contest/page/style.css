@@ -10,6 +10,8 @@
 
 .choose { display: flex; flex-wrap: wrap; gap: 8px; }
 .choose button { min-height: 44px; }
+.choose a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; }
+.choose a[aria-current=page] { font-weight: 700; text-decoration: none; }
 .choose button[aria-pressed=true] { background: #312417; color: #ffe3a1; border-color: #936c39; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 20px; list-style: none; font-size: 14px; }
 .key li { display: inline-flex; align-items: center; gap: 8px; }

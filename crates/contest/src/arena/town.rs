@@ -34,9 +34,11 @@ pub(super) fn found(
     for &middle in middles.iter().filter(|_| side.walls) {
         walls(world, player, middle, &mut buildings);
     }
-    let sites = middles
-        .iter()
-        .flat_map(|&middle| side.buildings.iter().map(move |k| (middle, *k)));
+    let sites = middles.iter().flat_map(|&middle| {
+        let houses = std::iter::repeat_n(BuildingKind::House, side.houses);
+        let kinds = side.buildings.iter().copied().chain(houses);
+        kinds.map(move |kind| (middle, kind))
+    });
     for (middle, kind) in sites {
         // Half the town stands behind the middle, away from where the men gather.
         let size = (kind.rules().side, kind.rules().depth);

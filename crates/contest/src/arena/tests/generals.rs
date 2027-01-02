@@ -10,6 +10,7 @@ use aoe_core::{PlayerId, Seed, TileCoord, TileRect, WorldConfig};
 use aoe_simulation::{
     Age, BuildingKind, GameWorld, GeneralMind, STAGE_VERSION, StageBuilding, StageList, UnitKind,
 };
+use rayon::prelude::*;
 
 #[test]
 fn a_mind_for_a_general_names_only_his_module() {
@@ -108,10 +109,11 @@ fn plant(world: &mut GameWorld, wood: impl Fn(TileCoord) -> bool) {
 /// Both fights of a pair count, for what one side wins by its place the other loses by it.
 #[test]
 fn doing_nothing_loses_every_kind_that_level_land_can_hold() {
-    for scene in scene::all(League::Generals).unwrap() {
+    let scenes = scene::all(League::Generals).unwrap();
+    scenes.into_par_iter().for_each(|scene| {
         // No level land has a sea.
         if scene.ground == scene::Ground::Strait {
-            continue;
+            return;
         }
         let [today, idle] = if scene.duel() {
             let first = play(&scene.kind, [Who::Today, Who::Idle]).grades;
@@ -121,12 +123,11 @@ fn doing_nothing_loses_every_kind_that_level_land_can_hold() {
             [Who::Today, Who::Idle].map(|who| [play(&scene.kind, [who; 2]).grades[0]; 2])
         };
         let points = |grades: [trial::Grade; 2]| grades[0].points + grades[1].points;
-        println!("K {} {:?} {:?}", scene.kind, today, idle);
         assert!(idle.iter().all(|g| !g.goal), "{}: {idle:?}", scene.kind);
         assert!(
             points(today) > points(idle),
             "{}: {today:?} {idle:?}",
             scene.kind
         );
-    }
+    });
 }

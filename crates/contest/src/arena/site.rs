@@ -58,11 +58,15 @@ pub(super) fn stands(
     civilisations: Option<&Civilisations>,
 ) -> Result<(), BoxError> {
     let armies = deploy::armies(&mut world, field, scene, job, civilisations)?;
-    // Water parts these two, and both banks are known to be joined to their ends. Walls are
+    // Everybody has the sea behind him once the boats are empty.
+    for army in &armies {
+        for &(boat, beach) in &army.boats {
+            world.issue_unload(army.player, boat, beach)?;
+        }
+    }
+    // A river parts the realms, and its banks are known to be joined to their ends. Walls are
     // meant to close a town.
-    if matches!(scene.ground, Ground::River | Ground::Strait)
-        || scene.sides.iter().any(|side| side.walls)
-    {
+    if scene.ground == Ground::River || scene.sides.iter().any(|side| side.walls) {
         return Ok(());
     }
     let tiles = |army: &Army| -> Vec<TileCoord> {
