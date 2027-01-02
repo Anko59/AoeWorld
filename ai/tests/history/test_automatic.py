@@ -74,6 +74,21 @@ def test_new_ai_and_engine_reopen_a_settled_draw():
     assert all("extra" in g["seats"] for g in result["games"].values())
 
 
+def test_most_series_are_an_hour_and_wide_maps_keep_their_share():
+    arenas = {"ffa20": [dict(name=f"land{i}", region=f"r{i}") for i in range(7)],
+              "ffa20-wide": [dict(name=f"wide{i}", region=f"r{i}", wide=True) for i in range(7)]}
+    lengths = {}
+    for number in range(60):
+        for game in automatic.decide(source(), [], arenas, f"{number:016x}")["games"].values():
+            lengths.setdefault(game["series"], set()).add((game["minutes"], bool(game["arena"].get("wide"))))
+    assert all(len(kinds) == 1 for kinds in lengths.values()), "one length for all games of a series"
+    kinds = [kind for (kind,) in lengths.values()]
+    assert set(kinds) == {(60, False), (150, False), (90, True)}
+    wide = kinds.count((90, True))
+    assert 0.35 < wide / len(kinds) < 0.65, "a region with both kinds of map plays both as often"
+    assert 0.6 < kinds.count((60, False)) / (len(kinds) - wide) < 0.9
+
+
 def test_issued_draw_reconstructed_only_for_its_published_main_run(monkeypatch):
     data = source()
     arenas = {"ffa20": [dict(name="west"), dict(name="east")]}

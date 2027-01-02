@@ -10,6 +10,11 @@ else:
 TOP, CONFIDENCE, CLOSE = 10, 0.90, 30
 POINTS = 1000
 BATCH, LANES = 50, 6
+# Minutes of most games. 540 games of 1 January 2027, cut at each length, rate the AIs at minute 60 as games of 90 to
+# 150 minutes do at their end (true correlation 0.97, at minute 30 only 0.69), and for its time an hour tells 5 times what 90
+# minutes tell and 8 times what 150 do. But those AIs all run out of wood soon after the hour and none prepares for it. One that does
+# can only show it later, so one series in LONG goes on to 150 minutes. Those on wide maps last 90, as before.
+HOUR, LONG = 60, 4
 
 
 def combine(*groups):
@@ -94,7 +99,7 @@ def decide(data, rows, arenas, batch):
         choices = [k for k, pool in pools.items() if any(pick.region(a) == region for a in pool)]
         pool = chance.choice(sorted(choices))
         arena = pick.in_turn([a for a in pools[pool] if pick.region(a) == region], least // pick.GAMES_PER_MAP["ffa20"])
-        minutes = 90 if pool == "ffa20-wide" else chance.choice([60, 90, 150])
+        minutes = 90 if pool == "ffa20-wide" else 150 if chance.randrange(LONG) == 0 else HOUR
         series, seed = f"lend-{batch}-{len(games)}", chance.randrange(1, 10**6)
         before = []
         for turn in range(min(limit - len(games), pick.GAMES_PER_MAP["ffa20"])):

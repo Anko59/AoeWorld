@@ -212,6 +212,14 @@ still open. The old AI has one seat in every game, no AI more than five.
 - **Short and small games mislead**: they judge the same AI wrongly in the same way every time, and more of them do not cure it. Each
   stored game holds every minute, so 141 large games were judged as if they had ended early (2026-12-25). The lasting error at 20, 60,
   90 and 120 minutes was 0.075, 0.024, 0.015 and 0.005 of fitness, and 0.1 in duels, while true strengths differ by about 0.05. Sizes four and eight are estimated to lie between.
+- **But an hour is long enough** (2027-01-02, 540 GitHub games of 20 realms with civilisations). Cut at minute 60 they rate 33 AIs as other games
+  of 90 to 150 minutes do at their end: the correlation is 0.97 with luck taken out, 0.95 at minute 45 and 0.69 at minute 30. For its
+  time such a game tells 5 times what one of 90 minutes tells and 8 times what one of 150 does, each game counted by itself. So three
+  GitHub series in four on ordinary maps last 60 minutes. Those 33 AIs all run out of wood soon after the hour, though, and none prepares for it. One that
+  does shows it only later, so the fourth goes on to 150 minutes. Wide maps keep their share and their 90 minutes.
+- **Twenty realms foretell the great games**: in six nightly games of 99 realms and six hours, an AI leads by 0.8 ± 0.3 of what its games of
+  20 say, 24 AIs compared. Names shuffled at random do as well in less than 1 % of tries. The lasting error between the two sizes is most likely under 0.02, and 0.03 is still possible. One
+  night says little by itself: most of an AI's lead there is luck that does not come back the next night.
 - **Past series** include fifty-seat games and continuations from saves.
   Their results still count. GitHub draws fresh twenty-seat starts. Unfinished
   ordinary local series no longer reserve a region or determine practice starts.
