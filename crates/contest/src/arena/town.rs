@@ -1,7 +1,7 @@
 //! The buildings a realm starts with.
 use super::{
     BoxError,
-    deploy::end,
+    deploy::{end, roster},
     ground::Realm,
     scene::{Scene, Side},
     trial::Job,
@@ -9,6 +9,7 @@ use super::{
 use aoe_core::{PlayerId, TileCoord, TileRect};
 use aoe_simulation::{
     BuildingKind, GameWorld, STAGE_VERSION, StageBuilding, StageList, StagePlayer, Stockpile,
+    civilisation::Catalogue,
 };
 
 /// Tiles from a town's middle to its wall.
@@ -34,11 +35,14 @@ pub(super) fn found(
     for &middle in middles.iter().filter(|_| side.walls) {
         walls(world, player, middle, &mut buildings);
     }
+    let houses = houses(world, player, scene, side, realm);
     let sites = middles.iter().flat_map(|&middle| {
-        let houses = std::iter::repeat_n(BuildingKind::House, side.houses);
+        let houses = std::iter::repeat_n(BuildingKind::House, houses);
         let kinds = side.buildings.iter().copied().chain(houses);
         kinds.map(move |kind| (middle, kind))
     });
+    let camp = frame.at(side.army.unwrap_or(side.at), end);
+    let sites = sites.chain(side.camp.iter().map(|&kind| (camp, kind)));
     for (middle, kind) in sites {
         // Half the town stands behind the middle, away from where the men gather.
         let size = (kind.rules().side, kind.rules().depth);
@@ -101,6 +105,23 @@ pub(super) fn found(
     }
     world.stage_learned(player);
     Ok(())
+}
+
+/// Houses for the whole army, its leaders and the men it may still train.
+fn houses(world: &GameWorld, player: PlayerId, scene: &Scene, side: &Side, realm: &Realm) -> usize {
+    let Some(room) = side.room else { return 0 };
+    let men = roster(world, player, side, realm, scene).len();
+    let people = (men + 1) * side.captains.max(1) + 1 + room;
+    let rules = Catalogue(world.civilisation_rules(player));
+    let home = |kind: BuildingKind| {
+        let row = rules.buildings().find(|row| row.kind == kind);
+        row.map_or(0, |row| usize::from(row.population_support))
+    };
+    let housed: usize = side.buildings.iter().map(|&kind| home(kind)).sum();
+    match home(BuildingKind::House) {
+        0 => 0,
+        each => people.saturating_sub(housed).div_ceil(each),
+    }
 }
 
 /// A ring of stone with a gate towards each end of the cut. Trees and water close it elsewhere.

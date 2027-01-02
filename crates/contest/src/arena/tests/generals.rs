@@ -20,11 +20,19 @@ fn a_mind_for_a_general_names_only_his_module() {
     let _: &dyn GeneralMind = &general::Mind;
 }
 
+/// Cheap foot soldiers, as most realms of the nightly games have: the largest armies.
 fn level(scene: &scene::Scene) -> ground::Field {
     let realm = ground::Realm {
         civilisation: None,
-        age: Age::Castle,
-        pool: [UnitKind::Spearman, UnitKind::Archer, UnitKind::Knight].repeat(20),
+        age: Age::Imperial,
+        pool: [
+            UnitKind::Champion,
+            UnitKind::Champion,
+            UnitKind::Pikeman,
+            UnitKind::Champion,
+            UnitKind::LightCavalry,
+        ]
+        .repeat(16),
     };
     ground::Field {
         rect: scene.ground.frame().bounds(),

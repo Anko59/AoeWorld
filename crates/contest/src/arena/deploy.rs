@@ -125,7 +125,7 @@ pub(super) fn end(scene: &Scene, role: usize, job: Job) -> usize {
 }
 
 /// Soldiers of the realm's own army for about `side.worth`, as its civilisation has them.
-fn roster(
+pub(super) fn roster(
     world: &GameWorld,
     player: PlayerId,
     side: &Side,
@@ -202,6 +202,7 @@ fn army(
         && side.army.is_none()
         && !side.walls
         && (side.at == Place::Home || side.captains > 0 && side.at == Place::Corner)
+        || !side.camp.is_empty()
     {
         let front = if side.captains > 0 { 14 } else { 6 };
         anchor.x += [front, -front][end];

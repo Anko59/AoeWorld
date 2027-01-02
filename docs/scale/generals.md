@@ -10,8 +10,8 @@ opponent, from both ends. The rules are in [captains.md](captains.md).
 | Large armies | 4 armies of about 60 men | The town |
 | Three realms | And a weaker one under today's General, which marches after 5 minutes | Both towns |
 | Four realms | And two such | All three towns |
-| Money is short | 3 armies, who can recruit a little | The town |
-| Armies without leaders | 4 armies that march at once | The town |
+| Money is short | 3 armies, who can recruit a little at a camp apart from the town | The town |
+| Armies without leaders | 4 smaller armies that march at once | The town |
 | Landing across the sea | 4 armies at home | The town |
 | A long campaign | Recruits for up to 45 minutes | Town and Castle |
 | The General falls | 4 armies at home | The town |
