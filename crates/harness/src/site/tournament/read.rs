@@ -337,13 +337,10 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
                 continue;
             }
             one.parents.retain(|id| valid_id(id));
-            for text in [
-                &mut one.name,
-                &mut one.family,
-                &mut one.idea,
-                &mut one.kind,
-                &mut one.state,
-            ] {
+            if !valid_id(&one.family) {
+                one.family = clean(&one.family, user);
+            }
+            for text in [&mut one.name, &mut one.idea, &mut one.kind, &mut one.state] {
                 *text = clean(text, user);
             }
             one.written_on = clean(&one.written_on, user);
@@ -357,6 +354,7 @@ pub(crate) fn read(from: &Path, user: &str) -> std::io::Result<Records> {
             candidates.insert(one.id.clone(), one);
         }
     }
+    super::families::name(&mut candidates, user);
     let mut games: Vec<Game> = lines(&from.join("games.jsonl"), &mut skipped);
     games.retain(|game| {
         valid_id(&game.id)
