@@ -1,5 +1,7 @@
 use super::*;
-use aoe_core::CombatStance;
+use crate::{CaptainMind, CaptainPlan, CaptainView, CompanyPosture, RecruitView};
+use aoe_core::{CombatStance, Formation};
+use std::sync::Arc;
 
 fn army() -> (GameWorld, EntityId, Vec<(EntityId, CombatStance)>) {
     let (mut w, _) = setup();
@@ -45,4 +47,86 @@ fn even_a_badly_hurt_army_stands_and_fights() {
     let (loaded, report) = crate::game_world::tests::snapshot_roundtrip::roundtrip(&w, world());
     assert_eq!(report.units_lost, 0, "{report:?}");
     restored(&loaded, &members);
+}
+
+/// Every company into a box, on the defensive, each second anew.
+#[derive(Debug)]
+struct Boxed;
+
+impl CaptainMind for Boxed {
+    fn command(&self, view: &CaptainView) -> CaptainPlan {
+        let postures = view.companies.iter().map(|c| CompanyPosture {
+            company: c.leader,
+            formation: Some(Formation::Box),
+            stance: Some(CombatStance::Defensive),
+        });
+        CaptainPlan {
+            postures: postures.collect(),
+            ..Default::default()
+        }
+    }
+
+    fn recruit(&self, _: &RecruitView) -> Vec<UnitKind> {
+        Vec::new()
+    }
+}
+
+/// Twelve foot soldiers and their Captain.
+fn company(w: &mut GameWorld) -> (Vec<EntityId>, EntityId) {
+    let men = (0..12)
+        .map(|n| soldier(w, UnitKind::Militia, 100 + n % 6, 100 + n / 6))
+        .collect();
+    (men, soldier(w, UnitKind::Captain, 103, 104))
+}
+
+#[test]
+fn a_mind_gives_a_company_its_formation_and_stance_once() {
+    let (mut w, _) = setup();
+    let (men, _) = company(&mut w);
+    // The player's own choice for one of them stands.
+    w.issue_stance(PlayerId(0), &men[3..4], CombatStance::StandGround)
+        .unwrap();
+    w.set_captain_mind(PlayerId(0), Arc::new(Boxed));
+    advance(&mut w, 11);
+    for (n, &id) in men.iter().enumerate() {
+        assert_eq!(w.formation(id), Some(Formation::Box));
+        let wanted = [CombatStance::Defensive, CombatStance::StandGround][usize::from(n == 3)];
+        assert_eq!(w.unit(id).unwrap().stance, wanted);
+    }
+    for _ in 0..20 {
+        decide(&mut w);
+        assert_eq!(w.captain_work().orders, 0);
+    }
+}
+
+#[test]
+fn nobody_leaves_a_fight_to_line_up() {
+    let (mut w, _) = setup();
+    let (men, _) = company(&mut w);
+    let foe = w
+        .spawn_kind(PlayerId(1), UnitKind::Knight, at(102, 98))
+        .unwrap();
+    w.units[w.lookup[&foe]].state.max_hp = 5_000;
+    w.units[w.lookup[&foe]].state.hp = 5_000;
+    advance(&mut w, 60);
+    let fighters = |w: &GameWorld| -> Vec<_> {
+        let fights = |id: &&EntityId| w.unit(**id).is_some_and(|u| u.attack_target == Some(foe));
+        men.iter().filter(fights).copied().collect()
+    };
+    let before = fighters(&w);
+    assert!(!before.is_empty());
+    let hurt = w.unit(foe).unwrap().hp;
+    w.set_captain_mind(PlayerId(0), Arc::new(Boxed));
+    advance(&mut w, 60);
+    // Some may have fallen.
+    assert!(fighters(&w).len() * 2 > before.len());
+    assert!(w.unit(foe).unwrap().hp < hurt);
+    w.kill_unit(w.lookup[&foe]);
+    advance(&mut w, 100);
+    for &id in men
+        .iter()
+        .filter(|id| w.unit(**id).is_some_and(|u| u.hp > 0))
+    {
+        assert_eq!(w.formation(id), Some(Formation::Box));
+    }
 }

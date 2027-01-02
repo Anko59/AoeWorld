@@ -2,9 +2,9 @@
 use super::*;
 use crate::{
     ArmyDispatch, ArmyMarch, CaptainActor, CaptainMind, CaptainOrder, CaptainPlan, CaptainView,
-    GeneralMind, GeneralPlan, GeneralView, RecruitView,
+    CompanyPosture, GeneralMind, GeneralPlan, GeneralView, RecruitView,
 };
-use aoe_core::GeneralOrder;
+use aoe_core::{CombatStance, Formation, GeneralOrder};
 use std::sync::Arc;
 
 const ME: PlayerId = PlayerId(0);
@@ -49,6 +49,13 @@ impl CaptainMind for Nonsense {
                 engineer: true,
             }),
             split: named.repeat(40),
+            postures: [self.dead, NOBODY, view.captain.id]
+                .map(|company| CompanyPosture {
+                    company,
+                    formation: Some(Formation::Box),
+                    stance: Some(CombatStance::NoAttack),
+                })
+                .repeat(40),
             orders: orders.collect(),
         }
     }
@@ -99,6 +106,10 @@ fn orders_outside_the_map_and_for_nobody_change_nothing() {
     let before = places(&w);
     advance(&mut w, 60);
     assert_eq!(places(&w), before);
+    for id in &men[1..] {
+        assert_eq!(w.unit(*id).unwrap().stance, CombatStance::Aggressive);
+        assert_ne!(w.formation(*id), Some(Formation::Box));
+    }
 
     let general = soldier(&mut w, UnitKind::General, 103, 105);
     w.set_general_mind(ME, mind);

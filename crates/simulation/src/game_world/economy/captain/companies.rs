@@ -21,6 +21,10 @@ pub(crate) struct Company {
     /// The mind's order to this company alone, and whether it is an attack-move.
     /// A recruit joining keeps it; the army's next march ends it.
     pub order: Option<(WorldPosition, bool)>,
+    /// The mind's choice. Not saved: a loaded game asks it again.
+    pub formation: aoe_core::Formation,
+    /// The company has yet to line up that way.
+    pub reform: bool,
 }
 
 impl Company {
@@ -131,6 +135,8 @@ impl GameWorld {
             march: c.march,
             final_leg: c.final_leg,
             order: c.order,
+            formation: c.formation,
+            reform: c.reform,
         };
         army.companies.insert(index + 1, other);
         self.set_sergeant(promoted, true);
@@ -181,6 +187,8 @@ impl Army {
                 march: None,
                 final_leg: false,
                 order: None,
+                formation: Default::default(),
+                reform: false,
             });
             Some((None, id))
         }
@@ -225,6 +233,7 @@ impl GameWorld {
         let player = captain.player;
         let a = &self.economy.captains.armies[&g];
         let attack_move = true;
+        let form = a.common_formation(apart);
         // A contact that has only drifted a few tiles is the objective the army
         // already marches on: its attack-move meets the enemy there. Re-clicking
         // the whole army at every step of a moving enemy would cancel its orders.
@@ -277,6 +286,9 @@ impl GameWorld {
                 company.march = Some((to, goal));
                 company.order = None;
                 company.final_leg = true;
+                if !same {
+                    company.reform = company.arm != ENGINEERS && company.formation != form;
+                }
             }
         }
         // An unreachable contact (walled in, across water) never consumes the
@@ -287,7 +299,7 @@ impl GameWorld {
             Some(destination)
                 if destination != to
                     && !ids.is_empty()
-                    && !self.contact_reachable(player, &ids, goal, attack_move) =>
+                    && !self.contact_reachable(player, &ids, goal, form, attack_move) =>
             {
                 destination
             }
@@ -303,14 +315,8 @@ impl GameWorld {
         let goal = self.config.snap_ground_position(goal);
         if !pending.is_empty() {
             work.orders += 1;
-            let issued = self.issue_formation_move(
-                player,
-                &pending,
-                aoe_core::Formation::Line,
-                goal,
-                false,
-                attack_move,
-            );
+            let issued =
+                self.issue_formation_move(player, &pending, form, goal, false, attack_move);
             if issued.is_ok() {
                 changed.extend(&pending);
             }
@@ -330,9 +336,9 @@ impl GameWorld {
         player: PlayerId,
         ids: &[EntityId],
         at: WorldPosition,
+        form: aoe_core::Formation,
         attack_move: bool,
     ) -> bool {
-        let form = aoe_core::Formation::Line;
         let Ok((_, centre)) = self.formation_members(player, ids) else {
             return false;
         };

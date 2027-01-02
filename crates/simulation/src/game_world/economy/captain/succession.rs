@@ -211,6 +211,8 @@ impl GameWorld {
                 march: None,
                 final_leg: false,
                 order: None,
+                formation: Default::default(),
+                reform: false,
             });
         }
         let leaders: Vec<_> = army.companies.iter().map(|c| c.members[0]).collect();

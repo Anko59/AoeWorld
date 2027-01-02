@@ -129,6 +129,8 @@ impl GameWorld {
                 march: None,
                 final_leg: false,
                 order: None,
+                formation: Default::default(),
+                reform: false,
             };
             if members.len() > usize::from(c.kind().capacity()) {
                 return;

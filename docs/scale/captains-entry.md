@@ -17,12 +17,15 @@ mind the game ships with. A position counts 1,024 to a tile.
 
 | Question | Asked | Answer |
 |---|---|---|
-| `command` | once a second for each Captain | A march of the whole army, orders to companies or to the Captain, companies to divide |
+| `command` | once a second for each Captain | A march of the whole army, orders to companies or to the Captain, companies to divide, their formations and stances |
 | `recruit` | for each idle production building | Units to try, best first |
 | `watches_march` | with the view | Whether the view names enemies during the player's march |
 
 The same view must give the same answer, so a mind keeps nothing between two calls. An
-order to a dead or foreign company is ignored. A mind whose code panics, or whose numbers
+order to a dead or foreign company is ignored. A company's formation is `Line`, `Box`,
+`Staggered` or `Flank`, its stance `Aggressive`, `Defensive`, `StandGround` or `NoAttack`.
+Nobody leaves a fight to take up a formation. Companies that march together use theirs only
+when all have the same, else a line. A mind whose code panics, or whose numbers
 overflow, loses that game with 0 points.
 
 The build reads the syntax of the file and refuses all that is not listed in
