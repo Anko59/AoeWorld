@@ -160,6 +160,8 @@ pub(crate) struct Ratings {
     pub(crate) rows: Vec<Rating>,
     /// The strongest AI of each level of thinking time: `quick`, `light`, `middle`, `heavy`.
     pub(crate) best_of_level: Value,
+    /// The same by the work its play causes on the server: `light`, `middle`, `heavy`.
+    pub(crate) best_of_load: Value,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

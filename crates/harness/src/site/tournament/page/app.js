@@ -102,6 +102,7 @@ async function load() {
       data.status = { ...LISTS, ...data.status };
       data.finals ??= [];
       data.best_of_level ??= [];
+      data.best_of_load ??= [];
       text = next;
       // A film being watched is not torn down by news: the next change of view shows it.
       const watching = [...document.querySelectorAll('video')].some((video) => !video.paused);

@@ -35,6 +35,8 @@ pub(crate) struct Results {
     pub(crate) ais: Vec<Ai>,
     /// `(level, id)` of the best AI of each level that has one, the cheapest level first.
     pub(crate) best_of_level: Vec<(&'static str, String)>,
+    /// The same for the levels of server load.
+    pub(crate) best_of_load: Vec<(&'static str, String)>,
     pub(crate) families: Vec<Family>,
     pub(crate) agents: Vec<Agent>,
     pub(crate) games: Vec<PlayedGame>,
@@ -348,9 +350,9 @@ fn ais(records: &Records) -> Vec<Ai> {
     out
 }
 
-fn best_of_level(records: &Records) -> Vec<(&'static str, String)> {
+fn best_of(levels: &serde_json::Value, records: &Records) -> Vec<(&'static str, String)> {
     let best = |level| {
-        let id = records.ratings.best_of_level.get(level)?.as_str()?;
+        let id = levels.get(level)?.as_str()?;
         let rated = records.ratings.rows.iter().any(|row| row.id == id);
         rated.then(|| (level, id.to_owned()))
     };
@@ -402,7 +404,8 @@ pub(crate) fn summarise(records: &Records, now: &str) -> Results {
         games_played: records.games.len(),
         ranked_games: records.games.iter().filter(|game| game.ranked()).count(),
         ais: ais(records),
-        best_of_level: best_of_level(records),
+        best_of_level: best_of(&records.ratings.best_of_level, records),
+        best_of_load: best_of(&records.ratings.best_of_load, records),
         families: families(records, &settled),
         agents: agents(records, &settled),
         games: games(records, &settled),
