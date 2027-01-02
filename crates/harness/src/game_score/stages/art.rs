@@ -341,7 +341,9 @@ mod tests {
         assert!(text.contains("persist-credentials: false"));
         // Only the results leave the runner. The catalogue lies in local-assets.
         assert_eq!(text.matches("          path: .cache/captains\n").count(), 1);
-        assert!(text.contains("          path: .cache/captains-ledger/captains.json\n"));
+        assert!(
+            text.contains("          path: .cache/captains-ledger/${{ inputs.tournament }}.json\n")
+        );
         assert_eq!(text.matches("upload-artifact").count(), 2);
         // Somebody else's Captain plays without the network and writes only results.
         let make = read("make/profiling.mk");

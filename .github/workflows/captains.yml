@@ -2,26 +2,34 @@ name: Captains trial
 on:
   workflow_dispatch:
     inputs:
+      tournament:
+        description: Who leads
+        type: choice
+        options: [captains, generals]
+        default: captains
       starts:
         description: Distinct cuts per kind (2 to 64)
         type: number
         default: 10
       minds:
-        description: Captains to play, by name, from captains/ of Anko59/AoeWorld-ais. Empty plays today's alone
+        description: Captains to play, by name, from captains/ or generals/ of Anko59/AoeWorld-ais. Empty plays today's alone
         type: string
         default: ''
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: captains-trial
+  group: captains-trial-${{ inputs.tournament }}
   cancel-in-progress: false
 
 jobs:
   contest:
     if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
+    env:
+      TOURNAMENT: ${{ inputs.tournament }}
+      LEAGUE: ${{ inputs.tournament == 'generals' && '--generals' || '' }}
     # The civilisation catalogue is private game data: one step downloads it, no artifact holds it.
     environment: ${{ vars.NIGHT_ART == 'on' && 'night-art' || '' }}
     steps:
@@ -51,12 +59,12 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           mkdir -p .cache/captains-ledger
-          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=captains-ledger&per_page=100" --jq '[.artifacts[] | select(.workflow_run.head_branch == "dev" and .workflow_run.head_repository_id == .workflow_run.repository_id and (.expired | not))] | max_by(.created_at) | .workflow_run.id // empty')
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$TOURNAMENT-ledger&per_page=100" --jq '[.artifacts[] | select(.workflow_run.head_branch == "dev" and .workflow_run.head_repository_id == .workflow_run.repository_id and (.expired | not))] | max_by(.created_at) | .workflow_run.id // empty')
           if [ -n "$last" ]; then
-            gh run download "$last" --name captains-ledger --dir .cache/captains-ledger
+            gh run download "$last" --name "$TOURNAMENT-ledger" --dir .cache/captains-ledger
           else
-            kept=$(gh api "repos/$GITHUB_REPOSITORY/contents/data?ref=site-data" --jq '.[] | select(.name == "captains.json") | .download_url')
-            if [ -n "$kept" ]; then curl --fail --silent --show-error --output .cache/captains-ledger/captains.json "$kept"; fi
+            kept=$(gh api "repos/$GITHUB_REPOSITORY/contents/data?ref=site-data" --jq ".[] | select(.name == \"$TOURNAMENT.json\") | .download_url")
+            if [ -n "$kept" ]; then curl --fail --silent --show-error --output ".cache/captains-ledger/$TOURNAMENT.json" "$kept"; fi
           fi
       # The build refuses a file that names anything but the game's interface (docs/scale/captains-entry.md).
       - name: Take the Captains
@@ -66,28 +74,28 @@ jobs:
           git clone --quiet --depth 1 https://github.com/Anko59/AoeWorld-ais .cache/ais
           for mind in $MINDS; do
             [[ "$mind" =~ ^[a-z0-9_]{1,30}$ ]] || { echo "::error::no name of a Captain: $mind"; exit 1; }
-            cp --no-dereference ".cache/ais/captains/$mind.rs" crates/contest/captains/
+            cp --no-dereference ".cache/ais/$TOURNAMENT/$mind.rs" "crates/contest/$TOURNAMENT/"
           done
       - name: Play
-        run: make captains-bench CAPTAINS_ARGS="--starts ${{ inputs.starts }}"
+        run: make captains-bench CAPTAINS_ARGS="$LEAGUE --starts ${{ inputs.starts }}"
       - name: Count instructions
         continue-on-error: true
-        run: make captains-cost
+        run: make captains-cost CAPTAINS_ARGS="$LEAGUE"
       - name: Add the results
-        run: make captains-bench CAPTAINS_ARGS="--ledger .cache/captains-ledger/captains.json --engine ${{ github.sha }} --date $(date -u +%F)"
+        run: make captains-bench CAPTAINS_ARGS="$LEAGUE --ledger .cache/captains-ledger/$TOURNAMENT.json --engine ${{ github.sha }} --date $(date -u +%F)"
       - if: always()
-        run: cat .cache/captains/results.md .cache/captains/cost.md >> "$GITHUB_STEP_SUMMARY" || true
+        run: cat ".cache/captains${LEAGUE:+/generals}"/{results,cost}.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: captains
+          name: ${{ inputs.tournament }}
           path: .cache/captains
           include-hidden-files: true
           retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: captains-ledger
-          path: .cache/captains-ledger/captains.json
+          name: ${{ inputs.tournament }}-ledger
+          path: .cache/captains-ledger/${{ inputs.tournament }}.json
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 90

@@ -1,4 +1,4 @@
-//! The Captains' tournament: a page of `crates/contest/page`, and the results the trial adds up in
+//! The tournaments of the Captains and the Generals: a page of `crates/contest/page`, and the results the trial adds up in
 //! one public file (docs/scale/captains.md). The newest file of a run on `dev` is taken, so that
 //! nothing has to write to the repository.
 use super::{
@@ -8,12 +8,36 @@ use super::{
 use serde_json::Value;
 use std::{fs, io::Read, path::Path};
 
-const ARTIFACT: &str = "captains-ledger";
 const MOST: u64 = 4 << 20;
 pub(crate) const NAME: &str = "captains.html";
-pub(crate) const RESULTS: &str = "captains/captains.json";
-/// Where the history keeps them, on the `site-data` branch.
-const KEPT: &str = "data/captains.json";
+/// Each tournament's file: in the newest artifact of its runs, kept in the history on the
+/// `site-data` branch, and beside the page.
+const TOURNAMENTS: [Tournament; 2] = [
+    Tournament {
+        artifact: "captains-ledger",
+        file: "captains.json",
+        kept: "data/captains.json",
+        shown: "captains/captains.json",
+    },
+    Tournament {
+        artifact: "generals-ledger",
+        file: "generals.json",
+        kept: "data/generals.json",
+        shown: "captains/generals.json",
+    },
+];
+
+struct Tournament {
+    artifact: &'static str,
+    file: &'static str,
+    kept: &'static str,
+    shown: &'static str,
+}
+
+/// Whether the site may hold this file of results.
+pub(crate) fn is_shown(relative: &str) -> bool {
+    TOURNAMENTS.iter().any(|it| it.shown == relative)
+}
 pub(crate) const FILES: [(&str, &str); 2] = [
     (
         "captains/app.js",
@@ -43,32 +67,42 @@ fn is_results(bytes: &[u8]) -> bool {
 
 /// Puts the newest results into `data`; false when no run has any.
 pub(crate) fn fetch(reader: &Reader, data: &Path) -> Result<bool> {
-    let path = format!(
-        "repos/{}/actions/artifacts?name={ARTIFACT}",
-        reader.repository
-    );
-    let found = reader.pages(&path, "artifacts", 1)?;
-    let newest = found
-        .iter()
-        .filter(|artifact| from_dev(artifact) && artifact["name"] == ARTIFACT)
-        .max_by_key(|artifact| artifact.get("created_at").and_then(Value::as_str));
-    let Some(id) = newest.and_then(|artifact| artifact["id"].as_u64()) else {
-        return Ok(false);
-    };
-    let archive = (reader.bytes)(&format!(
-        "repos/{}/actions/artifacts/{id}/zip",
-        reader.repository
-    ))?;
-    let bytes =
-        unpacked(&archive).ok_or_else(|| format!("artifact {id} holds no captains' results"))?;
-    fs::create_dir_all(data.join("data")).map_err(|e| e.to_string())?;
-    fs::write(data.join(KEPT), bytes).map_err(|e| e.to_string())?;
-    Ok(true)
+    let mut found = false;
+    for tournament in &TOURNAMENTS {
+        found |= tournament.fetch(reader, data)?;
+    }
+    Ok(found)
 }
 
-fn unpacked(archive: &[u8]) -> Option<Vec<u8>> {
+impl Tournament {
+    fn fetch(&self, reader: &Reader, data: &Path) -> Result<bool> {
+        let path = format!(
+            "repos/{}/actions/artifacts?name={}",
+            reader.repository, self.artifact
+        );
+        let found = reader.pages(&path, "artifacts", 1)?;
+        let newest = found
+            .iter()
+            .filter(|artifact| from_dev(artifact) && artifact["name"] == self.artifact)
+            .max_by_key(|artifact| artifact.get("created_at").and_then(Value::as_str));
+        let Some(id) = newest.and_then(|artifact| artifact["id"].as_u64()) else {
+            return Ok(false);
+        };
+        let archive = (reader.bytes)(&format!(
+            "repos/{}/actions/artifacts/{id}/zip",
+            reader.repository
+        ))?;
+        let bytes = unpacked(&archive, self.file)
+            .ok_or_else(|| format!("artifact {id} holds no results"))?;
+        fs::create_dir_all(data.join("data")).map_err(|e| e.to_string())?;
+        fs::write(data.join(self.kept), bytes).map_err(|e| e.to_string())?;
+        Ok(true)
+    }
+}
+
+fn unpacked(archive: &[u8], file: &str) -> Option<Vec<u8>> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(archive)).ok()?;
-    let entry = archive.by_name("captains.json").ok()?;
+    let entry = archive.by_name(file).ok()?;
     let mut bytes = Vec::new();
     entry.take(MOST + 1).read_to_end(&mut bytes).ok()?;
     is_results(&bytes).then_some(bytes)
@@ -81,10 +115,14 @@ pub(crate) fn write(nav: &str, data: &Path, out: &Path) -> std::io::Result<()> {
     for (file, text) in FILES {
         fs::write(out.join(file), text)?;
     }
-    match fs::read(data.join(KEPT)) {
-        Ok(bytes) if is_results(&bytes) => fs::write(out.join(RESULTS), bytes),
-        _ => Ok(()),
+    for it in &TOURNAMENTS {
+        if let Ok(bytes) = fs::read(data.join(it.kept))
+            && is_results(&bytes)
+        {
+            fs::write(out.join(it.shown), bytes)?;
+        }
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -95,7 +133,7 @@ mod tests {
 
     fn zipped(text: &str) -> Vec<u8> {
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-        zip.start_file("captains.json", zip::write::SimpleFileOptions::default())
+        zip.start_file("generals.json", zip::write::SimpleFileOptions::default())
             .unwrap();
         zip.write_all(text.as_bytes()).unwrap();
         zip.finish().unwrap().into_inner()
@@ -103,7 +141,7 @@ mod tests {
 
     fn reader(text: &'static str) -> Reader<'static> {
         let artifact = |id: u64, at: &str, branch: &str| {
-            json!({"id": id, "name": ARTIFACT, "created_at": at, "expired": false,
+            json!({"id": id, "name": "generals-ledger", "created_at": at, "expired": false,
                 "workflow_run": {"head_branch": branch, "repository_id": 1, "head_repository_id": 1}})
         };
         let artifacts = json!([
@@ -126,12 +164,14 @@ mod tests {
     fn the_newest_results_of_dev_stand_beside_the_page() {
         let (data, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         write("<nav></nav>", data.path(), out.path()).unwrap();
-        assert!(out.path().join(NAME).is_file() && !out.path().join(RESULTS).exists());
+        assert!(
+            out.path().join(NAME).is_file() && !out.path().join("captains/generals.json").exists()
+        );
         let results = r#"{"minds":[],"kinds":[],"runs":[]}"#;
         assert!(fetch(&reader(results), data.path()).unwrap());
         write("<nav></nav>", data.path(), out.path()).unwrap();
         assert_eq!(
-            fs::read_to_string(out.path().join(RESULTS)).unwrap(),
+            fs::read_to_string(out.path().join("captains/generals.json")).unwrap(),
             results
         );
     }
@@ -148,6 +188,6 @@ mod tests {
         ] {
             assert!(fetch(&reader(text), data.path()).is_err());
         }
-        assert!(!data.path().join(KEPT).exists());
+        assert!(!data.path().join("data/generals.json").exists());
     }
 }
