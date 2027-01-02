@@ -36,7 +36,8 @@ fn is_results(bytes: &[u8]) -> bool {
                 .iter()
                 .all(|field| value[*field].is_array())
                 && value.get("units").is_none()
-                && std::str::from_utf8(bytes).is_ok_and(|text| super::guard::marker(text).is_none())
+                && std::str::from_utf8(bytes)
+                    .is_ok_and(|text| super::guard::markers(text).next().is_none())
         })
 }
 

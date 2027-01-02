@@ -170,7 +170,7 @@ ai-pool:
 # write nothing but its results.
 CAPTAINS_OUT = $(foreach dir,captains captains-ledger,$(call BIND_MOUNT,$(ROOT)/.cache/$(dir),$(ROOT)/.cache/$(dir)))
 CAPTAINS_MOUNTS = $(call BIND_MOUNT,$(ROOT),$(ROOT),readonly) $(CAPTAINS_OUT)
-CAPTAINS_PLAY = mkdir -p .cache/captains .cache/captains-ledger && $(subst docker run,docker run --network none,$(subst $(ROOT_MOUNTS),$(CAPTAINS_MOUNTS),$(GAME_SCORE_RUN))) .cache/match-bench/target/release/aoe-contest
+CAPTAINS_PLAY = mkdir -p .cache/captains .cache/captains-ledger && $(RESOURCE_RUN) docker run --network none $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(CALLGRIND_ENV) $(CAPTAINS_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) .cache/match-bench/target/release/aoe-contest
 .PHONY: captains-bench captains-bench-admitted
 captains-bench: resource-bootstrap
 	@$(RESOURCE_LONG) captains-bench -- $(MAKE) --no-print-directory captains-bench-admitted
