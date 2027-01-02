@@ -217,7 +217,7 @@ def test_a_weak_ai_goes_and_its_new_style_stays_as_a_parent(root):
     plan = style.measure([minute(m, Barracks=2, Militia=5 + m) for m in range(3, 30)], 0, 10)
     other = style.measure([minute(m, Villager=90, TownCenter=3, Steward=2) for m in range(3, 30)], 0, 10)
     for name in ("weak", "even", "good", *"defg"):
-        judge.cards[name] = card(name, style=plan if name in ("even", "good") else None, style_games=style.SURE)
+        judge.cards[name] = card(name, style=plan if name in ("even", "good") else None, style_games=style.SURE, cost={"server_us_per_tick": 400})
     judge.cards["weak"]["style"] = other
     judge.counts = {n: {"games": 9, "wins": 0} for n in judge.cards}
     told = {"weak": -0.3, "even": 0.1, "good": 0.12, "reference": 0.0, **dict.fromkeys("defg", 0.0)}
@@ -226,17 +226,17 @@ def test_a_weak_ai_goes_and_its_new_style_stays_as_a_parent(root):
         names = list(judge.living())
         judge.estimate = pick.Estimate([], names)
         judge.estimate.mean = [told[n] for n in names]
-        judge.draws = [[told[n] + d for n in names] for d in (-0.02, 0.02)]
+        judge.draws = [[told[n] + (n == "good") * more for n in names] for more in (-0.01, 0.01, -0.05)]  # weaker in one of three truths
         judge.odds = pick.chances(judge.estimate, names, judge.draws)
 
-    judge.told = lambda one, other: False
-    judge.weigh, judge.ahead = weigh, {"good": {"starts": league.KNOWN}}
+    judge.told, judge.weigh, judge.ahead = lambda *_: False, weigh, dict.fromkeys(("good", "even"), {"starts": league.KNOWN})
     judge.select()
     assert judge.cards["weak"]["state"] == "dropped" and judge.cards["weak"]["why"].startswith(league.WEAK)
-    assert judge.cards["good"]["state"] == "duplicate" and "not clearly better" in judge.cards["good"]["why"]
-    judge.cards["good"]["state"], judge.ahead = "active", {"good": {"starts": 20}}
+    assert judge.cards["good"]["state"] == "active", "the newer one stays when its games show it ahead"
+    assert judge.cards["even"]["state"] == "duplicate" and judge.cards["even"]["why"] == "plays like good, which is as strong or stronger"
+    judge.cards["even"]["state"], judge.ahead = "active", {"good": {"starts": 20}}
     judge.select()
-    assert judge.cards["good"]["state"] == "active", "ahead so far, it gets the games that can show it"
+    assert judge.cards["good"]["state"] == judge.cards["even"]["state"] == "active", "ahead so far, it gets the games that can show it"
     assert "weak |" in judge.lessons() and judge.cards["weak"]["why"] in judge.lessons()
 
 

@@ -165,7 +165,7 @@ function ranking(data, rated) {
 }
 
 /** The limits hold for an AI that decides twice a second. */
-const LEVELS = { light: 'Light, up to 0.6 ms', middle: 'Middle, up to 1.2 ms', heavy: 'Heavy, up to 25 ms' };
+const LEVELS = { quick: 'Quick, up to 0.3 ms', light: 'Light, up to 0.6 ms', middle: 'Middle, up to 1.2 ms', heavy: 'Heavy, up to 25 ms' };
 
 function levels(best) {
   return h(

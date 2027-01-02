@@ -233,7 +233,7 @@ minutes old.
 - `final` in `status.json` (`round`, `ais`, `games`, `of_games`) announces a final being played; its result replaces it.
 - The ranking shows the score it sorts on, the lower end of the rating range, so one lucky game never leads.
 - `cost.server_load` and `cost.server_load_per_unit` compare with `reference`, which is 1: the game's old AI, which the league keeps as its yardstick since the game itself plays a league AI; an AI without them shows "not measured yet".
-- `best_of_level` in `ratings.json` names the strongest AI of the levels of thinking time `light`, `middle` and `heavy`; the page then
+- `best_of_level` in `ratings.json` names the strongest AI of the levels of thinking time `quick`, `light`, `middle` and `heavy`; the page then
   shows every living AI's rating, with its range, against its cost. `cost.thread_of_199` is the part of one processor thread
   that 199 realms of an AI think with. Without levels the page marks the AIs that nothing beats in both strength and cost.
 - A figure that no AI has (server load before it is measured, games won outright) is not shown at all.

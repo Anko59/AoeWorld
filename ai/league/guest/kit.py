@@ -132,6 +132,7 @@ def shown(league):
         "settings": league.settings,
         "busy": sorted({pick.region(s["arena"]) for s in league.open_series() if s["order"]}),
         "families": {n: games.ancestors(league.cards, n) for n in living},
+        "pools": league.pools,
         "rated": [{"id": n, "name": league.cards[n]["name"], "written_on": patches.written(league.cards[n]), "rating": round(league.rated(n)[0])} for n in living if league.counts.get(n)],
         "games": [*league.games],
     }
@@ -187,7 +188,8 @@ def automatic(folder, there, living, excluded):
     data = dict(engine=identity[0], revision=identity[1], round=identity[2], pacts=bool(store.control()["pacts"]),
                 catalogue=plan.catalogue(),
                 families={n: there["families"][n] for n in sorted(living)}, busy=there["busy"],
-                settings=there["settings"], scores=scores, rejected=returns.rejected())
+                settings=there["settings"],
+                pools=[own for pool in there["pools"] if (own := [n for n in pool if n in living])], scores=scores, rejected=returns.rejected())
     store.write(folder / "automatic.json", data)
 
 

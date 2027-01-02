@@ -6,7 +6,7 @@ import random
 
 from test_league import card, game, minute, root  # noqa: F401 (a fixture)
 
-from league import games, league, store, style
+from league import games, league, pick, store, style
 
 
 def test_a_copy_is_the_same_style_and_a_different_plan_is_not():
@@ -17,14 +17,44 @@ def test_a_copy_is_the_same_style_and_a_different_plan_is_not():
     assert style.distance(first, second) > 2 * style.NEAR
 
 
-def test_a_new_style_survives_while_weak_and_a_copy_must_clearly_win():
+def test_a_new_style_survives_while_weak_and_of_two_alike_the_better_one_stays():
     rush = style.measure([minute(m, Barracks=2, Militia=5 + m) for m in range(3, 30)], 0, 10)
     boom = style.measure([minute(m, Villager=90, TownCenter=3, Steward=2) for m in range(3, 30)], 0, 10)
     pool = [card("rush", "1", style=rush), card("copy", "2", style=rush), card("boom", "3", style=boom)]
-    kept, dropped = style.keep(pool, {"rush": (1600, 50), "copy": (1640, 50), "boom": (1200, 50)}, 5)
-    assert kept == {"rush", "boom"} and dropped == {"copy": "rush"}
+    ahead = {"rush": (1600, 50), "copy": (1640, 50), "boom": (1200, 50)}
+    assert style.keep(pool, ahead, 5) == ({"copy", "boom"}, {"rush": "copy"}), "being older is no merit"
+    assert style.keep(pool, ahead, 5, known=lambda name: False)[1] == {}, "ahead after a few games only: both play on"
+    kept, dropped = style.keep(pool, {**ahead, "copy": (1500, 50)}, 5, known=lambda name: False)
+    assert kept == {"rush", "boom"} and dropped == {"copy": "rush"}, "clearly weaker already"
+    assert style.keep(pool, ahead, 5, odds=lambda one, other: 0.1)[1] == {"copy": "rush"}, "what the games say of both together counts"
     kept, dropped = style.keep(pool, {"rush": (1600, 50), "copy": (1700, 50), "boom": (1200, 50)}, 5)
     assert kept == {"copy", "boom"} and dropped == {"rush": "copy"}
+    near = [card("a", "1", style=rush, weight="middle"), card("b", "2", style=rush, weight="light"), card("c", "3", style=rush, weight="light")]
+    told = lambda one, other: {one, other} == {"a", "c"}
+    assert style.keep(near, {"a": (120, 50), "b": (110, 50), "c": (200, 50)}, 5, told=told) == ({"a", "c"}, {"b": "c"}), "one that goes itself ends nobody"
+
+
+def test_a_copy_of_the_old_ai_goes_once_its_server_load_is_known(root):
+    judge, play = league.League(), style.measure([minute(m, Barracks=2, Militia=5 + m) for m in range(3, 30)], 0, 10)
+    judge.cards["copy"] = card("copy", style=play, style_games=style.SURE)
+    judge.cards["reference"].update(style=play, style_games=style.SURE, cost={"server_us_per_tick": 150})
+    judge.counts, judge.ahead = {"copy": {"games": 9, "wins": 0}}, {"copy": {"starts": league.KNOWN}}
+    judge.weigh = lambda: setattr(judge, "odds", {"copy": (1, 1)})
+    judge.estimate, judge.draws = pick.Estimate([], ["copy", "reference"]), [[0.0, 0.1], [0.0, 0.1], [0.1, 0.0]]
+    judge.strength, judge.told = lambda name: (float(name == "reference"), 0.1), lambda *_: False
+    judge.select()
+    assert judge.cards["copy"]["state"] == "active", "it may be much lighter on the server"
+    judge.cards["copy"]["cost"] = {"server_us_per_tick": 150}
+    judge.select()
+    assert judge.cards["copy"]["state"] == "duplicate", "the old AI is not in its own comparison, and known all the same"
+
+
+def test_a_verdict_of_the_old_copy_rule_is_looked_at_once_more(root):
+    judge = league.League()
+    for name, why in (("newer", "plays like older and is not clearly better"), ("same", "the same source as older"), ("new", "plays like older, which thinks less")):
+        judge.cards[name] = card(name, state="duplicate", why=why)
+    judge.select()
+    assert [judge.cards[name]["state"] for name in ("newer", "same", "new")] == ["active", "duplicate", "duplicate"]
 
 
 def test_play_that_looks_alike_is_no_copy_when_single_starts_tell_it_apart(root):

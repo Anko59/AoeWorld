@@ -441,6 +441,7 @@ def summary(spec, line, wall, began):
         **({} if spec.get("pacts", True) else {"no_pacts": True}),
         "wall_seconds": wall,
         **cost.sample(spec, line),
+        "load": cost.load(spec, line),
         "began_at": began,
         "failed": failed,
         "score": [round(row["closeness"], 3) for row in last],
@@ -455,7 +456,8 @@ def summary(spec, line, wall, began):
 
 
 def measured(row):
-    return style.measured(row, store.GAMES / f"{row['id']}.json.gz", TICK_HZ)
+    path = store.GAMES / f"{row['id']}.json.gz"
+    return cost.measured(style.measured(row, path, TICK_HZ), path)
 
 
 def stored(name):

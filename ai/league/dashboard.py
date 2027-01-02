@@ -27,7 +27,7 @@ def shown(card, champion):
                 "cached_tokens": spent.get("cached", 0), "minutes": author.get("minutes"), "plays": author.get("plays"),
                 "output_tokens": spent.get("output", 0), "seconds": author.get("seconds"), "usd": author.get("usd", 0),
             }
-    for key in ("cost", "weight", "originality", "commit"):
+    for key in ("cost", "weight", "load", "originality", "commit"):
         if card.get(key) is not None:
             row[key] = card[key]
     return row
@@ -76,7 +76,7 @@ def limits(league):
         f"Learned from games so far: {', '.join(known)}." if known else "How well small games predict the biggest is still a guess: too few of the biggest were played."))
     said.insert(0, "The first eight ranked games give priority to entries from the current roster and those tested in games. "
                 "Other seats go to AIs for which it is still open whether they are among the best five, or the best "
-                f"of all. An AI whose chance for that falls under {pick.UNLIKELY:.0%} gets no more games. It is judged against those that think no longer than it does, so there is a best light, middle and heavy AI. Who is really stronger than the old AI is proven in a final.")
+                f"of all. An AI whose chance for that falls under {pick.UNLIKELY:.0%} gets no more games. It is judged against those that think no longer than it does, and against those whose play takes no more of the game server; the better chance counts. So the league keeps the strongest AI, the strongest that thinks little and the strongest that is light to play against. Who is really stronger than the old AI is proven in a final.")
     said.insert(1, "A new AI plays one duel as a check that its program works, unless a practice game that counts has shown it. Duels count only a little "
                 f"for the ranking: in the same computing time one tells about {pick.worth('duel') / pick.worth('ffa20-90'):.0%} of what a game of 20 realms does, and that number is itself uncertain.")
     said.append("Practice games of an author count too, for all who play in them, when the league chose the map and the opponents: for the author's own AI "
@@ -204,7 +204,7 @@ class Report:
              "starts": league.starts.get(name), "by_kind": kinds.get(name, {})}
             for name, (points, error) in league.ratings.items()
         ]
-        store.write(store.RESULTS / "ratings.json", {"updated": at, "round": store.control()["round"], "best_of_level": rating.best(league), "rows": rows})
+        store.write(store.RESULTS / "ratings.json", {"updated": at, "round": store.control()["round"], "best_of_level": rating.best(league), "best_of_load": rating.best(league, "load"), "rows": rows})
         if len(self.games) >= self.rated_games + 10 or not self.rated_games:
             self.rated_games = len(self.games)
             for row in rows:

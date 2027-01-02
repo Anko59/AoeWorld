@@ -39,9 +39,10 @@ GUIDE = """# AoeWorld league
 
 The league seeks the strongest AI for free-for-all games with very many realms
 on large maps of real terrain, with any civilisation and from any start,
-good or terrible. Authors cooperate. Your code and notes are available to
-others, and theirs to you. About a hundred AIs already play. A near copy or
-a small change can be dropped as a duplicate.
+good or terrible. It also seeks the strongest AI that thinks little, and the
+strongest whose play is light on the game server. Authors cooperate. Your code
+and notes are available to others, and theirs to you. About a hundred AIs already
+play. Of two that play alike only the stronger or the lighter one stays.
 
 Make the strongest deterministic Rust Player you can in the time available.
 Test it in games. Passing the first check establishes that it runs.
@@ -77,10 +78,14 @@ The league draws ranked games. Rating and selection rules are in {code}/rating.p
 {code}/pick.py and {code}/league.py.
 Identical source after spacing and comment removal counts as a duplicate. Build errors and failed probes prevent admission. A check flags a program that issues no orders.
 A panic or an answer over 30 seconds forfeits the game. The thinking classes at
-two decisions per second are light through 0.6 ms, middle through 1.2 ms and heavy above,
+two decisions per second are quick through 0.3 ms, light through 0.6 ms, middle through 1.2 ms and heavy above,
 adjusted for frequency. The trial ceiling is 25 ms per decision.
+An order costs the server about 1.1 ms, each unit but a Villager 4.3 µs a tick, each
+building 1.1 µs. Over the first hour a realm is light up to 250 µs a tick, middle up to
+500 and heavy above.
 Two program failures end a trial. In large games the league removes entries with
-less than a 1% chance of placing among the first five in their class or lighter.
+less than a 1% chance of placing among the first five in their class or lighter, by
+thinking and by server load.
 The play-similarity filter compares results and computation cost within a style.
 PATCHNOTES.md lists rule changes by engine.
 The notebook and candidate notes are written by authors and may reflect earlier assignments.
