@@ -1,19 +1,24 @@
 //! One leg: the clock, the player's orders, and what the army achieved.
 use super::{
-    BoxError, Player, Who, controls, deploy,
+    BoxError, Player, Who, campaign, controls, deploy,
+    goals::{look, over, points, raze},
     ground::{self, Field},
-    scene::{Goal, Opponent, Scene, Side},
+    scene::{Opponent, Scene},
 };
 use crate::draw::Mix;
 use aoe_core::{
-    DiplomaticStance, EntityId, Formation, PlayerId, Seed, TileCoord, TileRect, WorldPosition,
+    DiplomaticStance, EntityId, Formation, GeneralOrder, PlayerId, Seed, TileCoord, TileRect,
+    WorldPosition,
 };
 use aoe_map::MapChunkGenerator;
 use aoe_server::civilisations::Civilisations;
 use aoe_simulation::{GameWorld, HumanView, UnitKind};
 use gungraun::client_requests::callgrind;
 use serde::Serialize;
-use std::{collections::BTreeMap, time::Instant};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Instant,
+};
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub(super) struct Job {
@@ -37,7 +42,17 @@ pub(super) struct Army {
     pub orders: Vec<(u64, TileCoord)>,
     /// Where the player sends the one borrowed soldier.
     pub aside: TileCoord,
-    pub town: Option<EntityId>,
+    pub towns: Vec<(EntityId, TileRect)>,
+    /// Towns of others that fell with its men beside them.
+    pub razed: BTreeSet<EntityId>,
+    /// What one of its armies started with.
+    pub roster: Vec<UnitKind>,
+    /// Boats of a landing, each with its beach.
+    pub boats: Vec<(EntityId, TileCoord)>,
+    /// The order the General has, and the second it was due.
+    pub sent: Option<(u64, GeneralOrder)>,
+    /// The General is new and has no Captains yet.
+    pub successor: bool,
     pub funds: u32,
     /// Soldiers at the start.
     pub started: usize,
@@ -116,7 +131,7 @@ impl Army {
             })
     }
 
-    fn unharmed(&self, w: &GameWorld) -> bool {
+    pub(super) fn unharmed(&self, w: &GameWorld) -> bool {
         self.losses(w).1 == 0.
             && self
                 .lost_buildings
@@ -124,79 +139,18 @@ impl Army {
                 .all(|&(id, hp)| w.building(id).is_some_and(|b| b.hp >= hp))
     }
 
-    /// Health left in a town that is still its realm's, 0 to 1.
-    fn town_stands(&self, w: &GameWorld) -> f64 {
-        let town = self.town.and_then(|id| w.building(id));
-        town.filter(|b| b.player == self.player)
-            .map_or(0., |b| f64::from(b.hp) / f64::from(b.max_hp.max(1)))
+    /// Health left in each of its first towns while `held` says so of the owner, 0 to 1.
+    pub(super) fn stand<'a>(
+        &'a self,
+        w: &'a GameWorld,
+        held: impl Fn(PlayerId) -> bool + 'a,
+    ) -> impl Iterator<Item = f64> + 'a {
+        self.towns.iter().map(move |&(id, _)| {
+            w.building(id)
+                .filter(|b| held(b.player))
+                .map_or(0., |b| f64::from(b.hp) / f64::from(b.max_hp.max(1)))
+        })
     }
-}
-
-/// How near `goal` the army is, and whether it is reached.
-fn look(w: &GameWorld, goal: Goal, armies: &[Army], role: usize) -> (f64, bool) {
-    let army = &armies[role];
-    let men = army.soldiers().count().max(1);
-    let reach = ((men as f64).sqrt().ceil() as i32 + 1).max(5);
-    let near = |tile: TileCoord| {
-        (tile.x - army.goal.x).pow(2) + (tile.y - army.goal.y).pow(2) <= reach * reach
-    };
-    // The player's order takes the Captain there even when his mind does nothing. Only men count.
-    let (mut there, mut foes) = (0, 0);
-    for u in w
-        .units()
-        .filter(|u| u.hp > 0 && near(u.position.tile_floor()))
-    {
-        if u.player == army.player {
-            there += usize::from(Some(u.id) != army.leader);
-        } else if w.diplomatic_stance(army.player, u.player) == DiplomaticStance::Enemy {
-            foes += 1;
-        }
-    }
-    let share = (there as f64 / army.started.max(1) as f64).min(1.);
-    match goal {
-        Goal::Hold => (share, foes == 0 && there > 0),
-        Goal::Arrive => {
-            let peace = armies.iter().all(|other| {
-                w.diplomatic_stance(army.player, other.player) != DiplomaticStance::Neutral
-                    || other.unharmed(w)
-            });
-            (share, share >= 0.9 && foes == 0 && peace)
-        }
-        Goal::Take => {
-            let towns = armies
-                .iter()
-                .filter(|a| a.player != army.player && a.town.is_some());
-            let stands = towns.map(|a| a.town_stands(w)).fold(0., f64::max);
-            let alive = army
-                .soldiers()
-                .any(|id| w.unit(id).is_some_and(|u| u.hp > 0));
-            (1. - stands, stands == 0. && alive)
-        }
-        Goal::Keep => {
-            let stands = army.town_stands(w);
-            (stands, stands > 0.)
-        }
-    }
-}
-
-pub(super) fn points(goal: Goal, g: &Grade, ticks: u64) -> f64 {
-    // To fight well is to lose the smaller share. On a march, to arrive whole.
-    let fight = if goal == Goal::Arrive {
-        if g.progress >= 0.5 { 1. - g.lost } else { 0. }
-    } else if g.destroyed > 0. {
-        g.destroyed / (g.destroyed + g.lost)
-    } else {
-        0.
-    };
-    let won = match (g.goal, g.held) {
-        // Time is no merit in keeping what one has.
-        (true, Some(at)) if goal != Goal::Keep => {
-            50. + 5. * (1. - at as f64 / ticks as f64) + 5. * (1. - g.spent)
-        }
-        (true, _) => 50. + 10. * (1. - g.spent),
-        _ => 0.,
-    };
-    won + 20. * g.progress + 20. * fight
 }
 
 pub(super) fn run(
@@ -221,8 +175,6 @@ pub(super) fn play(
 ) -> Result<Row, BoxError> {
     let mut armies = deploy::armies(&mut w, field, scene, job, civilisations)?;
     let views = [view(&w)];
-    let towns = armies.iter().filter(|army| army.town.is_some());
-    let rivals: Vec<_> = towns.map(|army| army.player).collect();
     let hz = u64::from(w.config().tick_hz);
     let mut random = Mix::new(job.seed);
     let borrowed = 3 + random.draw() % 6;
@@ -249,8 +201,15 @@ pub(super) fn play(
         if sample {
             callgrind::start_instrumentation();
         }
+        let rivals: Vec<_> = (armies.iter().filter(|army| !army.towns.is_empty()))
+            .map(|army| {
+                let held = |owner| owner == army.player;
+                (army.player, army.stand(&w, held).any(|health| health > 0.))
+            })
+            .collect();
         for (army, side) in armies.iter_mut().zip(&scene.sides) {
             army.join(&w);
+            let led = side.captains > 0 && army.mind.is_some();
             let man = army.soldiers().nth(chosen).filter(|_| side.borrowed);
             if side.captains == 0
                 && let (Some(leader), Some(Who::Idle | Who::Candidate(_))) =
@@ -286,16 +245,19 @@ pub(super) fn play(
                 .copied();
             if let Some((at, to)) = order
                 && at == second
+                && !led
             {
-                if side.captains > 0 && army.mind.is_some() {
-                    controls::campaign(&mut w, army, side.goal, to, &rivals)?;
-                } else {
-                    controls::send(&mut w, army, to)?;
-                }
+                controls::send(&mut w, army, to)?;
             }
             // A neutral realm minds its own land.
             if army.mind.is_none() && !side.neutral {
                 controls::plain(&mut w, army, order.map(|order| order.1))?;
+                if side.train && second % 5 == 0 {
+                    controls::recruit(&mut w, army, second);
+                }
+            }
+            if led {
+                campaign::lead(&mut w, army, side, second, &rivals)?;
             }
         }
         for tick in 1..=hz {
@@ -310,6 +272,9 @@ pub(super) fn play(
             if count || tick % (hz / 2).max(1) != 0 {
                 continue;
             }
+            if armies.len() > 2 {
+                raze(&w, &mut armies);
+            }
             for (role, side) in scene.sides.iter().enumerate().take(2) {
                 let (progress, goal) = look(&w, side.goal, &armies, role);
                 let grade = &mut row.grades[role];
@@ -321,11 +286,7 @@ pub(super) fn play(
             callgrind::stop_instrumentation();
         }
         row.milliseconds += began.elapsed().as_secs_f64() * 1000.;
-        // A General who has every rival's town has ended the campaign.
-        let won = |(side, grade): (&Side, &Grade)| {
-            side.captains > 0 && side.goal == Goal::Take && grade.goal
-        };
-        if scene.sides.iter().zip(&row.grades).any(won) {
+        if over(&w, scene, &armies, &row.grades) {
             break;
         }
     }

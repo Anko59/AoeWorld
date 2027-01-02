@@ -1,4 +1,14 @@
 [
-  {"kind": "generals", "group": "In the field", "title": "General against General", "ground": "front", "seconds": 600, "cost": true, "both_sides": true,
-   "sides": [{"worth": 1500, "captains": 4, "rams": 1, "orders": [[0, "far"]], "goal": "take", "stock": [20000, 0, 0, 0], "buildings": ["TownCenter", "House", "House", "Barracks"]}]}
+  {"kind": "generals", "group": "Against a General", "title": "General against General", "ground": "front", "seconds": 600, "cost": true, "both_sides": true,
+   "sides": [{"worth": 1500, "captains": 4, "rams": 1, "orders": [[0, "far"]], "goal": "take", "stock": [20000, 0, 0, 0], "buildings": ["TownCenter", "House", "House", "Barracks"]}]},
+  {"kind": "computer", "group": "Against a computer's armies", "title": "Armies without leaders", "ground": "front", "seconds": 600, "cost": true, "opponent": "orders",
+   "sides": [{"worth": 1500, "captains": 4, "rams": 1, "orders": [[0, "far"]], "goal": "take", "stock": [20000, 0, 0, 0], "buildings": ["TownCenter", "House", "House", "Barracks"]},
+             {"worth": 1500, "captains": 4, "orders": [[0, "far"]], "stock": [20000, 0, 0, 0], "buildings": ["TownCenter", "House", "House", "Barracks"]}]},
+  {"kind": "captain-falls", "group": "Leaders fall", "title": "A Captain falls", "ground": "front", "seconds": 720, "opponent": "orders",
+   "sides": [{"worth": 1500, "captains": 4, "rams": 1, "captain_falls": 60, "orders": [[0, "far"]], "goal": "take", "stock": [20000, 2000, 5000, 1000], "buildings": ["TownCenter", "Castle", "House", "House"]},
+             {"worth": 1000, "captains": 4, "orders": [[0, "home"]], "stock": [20000, 0, 0, 0], "buildings": ["TownCenter", "House", "House", "Barracks"]}]},
+  {"kind": "two-attacks", "group": "Several towns", "title": "Two towns attacked at once", "ground": "front", "seconds": 720, "opponent": "orders", "united": true,
+   "sides": [{"worth": 1500, "captains": 4, "towns": ["flank"], "orders": [[60, "flank"], [300, "home"]], "goal": "keep", "stock": [20000, 0, 0, 0], "buildings": ["TownCenter", "House"]},
+             {"worth": 2000, "captains": 2, "rams": 1, "orders": [[60, "far"]], "stock": [20000, 0, 0, 0]},
+             {"at": "far-corner", "worth": 2000, "captains": 2, "rams": 1, "orders": [[60, "flank"]], "stock": [20000, 0, 0, 0]}]}
 ]

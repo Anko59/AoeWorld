@@ -3,7 +3,7 @@ mod generals;
 mod ledger;
 
 use super::{
-    League, Player, Who, controls, ground,
+    League, Player, Who, controls, goals, ground,
     instructions::own_costs,
     report::{chance, result},
     scene::{self, Goal, Ground, Opponent},
@@ -71,14 +71,14 @@ fn grade(goal: bool, progress: f64) -> Grade {
 #[test]
 fn standing_still_earns_nothing_and_thrift_only_counts_with_the_goal() {
     for goal in [Goal::Hold, Goal::Arrive, Goal::Take] {
-        assert_eq!(trial::points(goal, &grade(false, 0.), 600), 0.);
+        assert_eq!(goals::points(goal, &grade(false, 0.), 600), 0.);
     }
-    let whole = trial::points(Goal::Arrive, &grade(true, 1.), 600);
+    let whole = goals::points(Goal::Arrive, &grade(true, 1.), 600);
     assert!(whole > 98. && whole <= 100.);
     let mut beaten = grade(false, 0.5);
     beaten.destroyed = 0.5;
     beaten.lost = 0.5;
-    assert_eq!(trial::points(Goal::Hold, &beaten, 600), 20.);
+    assert_eq!(goals::points(Goal::Hold, &beaten, 600), 20.);
 }
 
 fn row(field: usize, minds: [Who; 2], points: [f64; 2]) -> Row {

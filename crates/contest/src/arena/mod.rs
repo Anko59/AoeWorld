@@ -1,14 +1,18 @@
 //! An unranked, paired contest for Captains and Generals. See docs/scale/captains.md.
+mod campaign;
 mod controls;
 mod deploy;
+mod goals;
 mod ground;
 mod instructions;
 mod ledger;
 mod minds;
 mod report;
 mod scene;
+mod site;
 #[cfg(test)]
 mod tests;
+mod town;
 mod trial;
 
 use crate::BoxError;
@@ -120,6 +124,9 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
             out,
         );
     }
+    let players = rayon::ThreadPoolBuilder::new()
+        .num_threads(options.threads.into())
+        .build()?;
     let began = Instant::now();
     let grounds: BTreeSet<_> = all.iter().filter(|s| chosen(s)).map(|s| s.ground).collect();
     let fields = ground::draw(
@@ -128,14 +135,17 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
         civilisations.as_ref(),
         &grounds,
         options.starts as usize,
+        |cut, ground, field, index| {
+            players.install(|| {
+                let known = civilisations.as_ref();
+                site::holds(source, cut, &all, ground, field, index, known)
+            })
+        },
     )?;
     fs::write(stored, serde_json::to_vec(&fields)?)?;
     // A count of an earlier run does not belong to this one.
     let _ = fs::remove_file(out.join("cost.json"));
     eprintln!("land drawn at {:.1}s", began.elapsed().as_secs_f64());
-    let players = rayon::ThreadPoolBuilder::new()
-        .num_threads(options.threads.into())
-        .build()?;
     let mut rows = Vec::new();
     for (i, scene) in all.iter().enumerate().filter(|(_, s)| chosen(s)) {
         let fields = &fields[&scene.ground];

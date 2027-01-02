@@ -1,8 +1,6 @@
 //! Who leads an army: a mind, or a computer player's plain orders without any Captain.
-use super::{BoxError, scene::Goal, trial::Army};
-use aoe_core::{
-    DiplomaticStance, EntityId, Formation, GeneralOrder, PlayerId, TileCoord, WorldPosition,
-};
+use super::{BoxError, trial::Army};
+use aoe_core::{EntityId, Formation, TileCoord, WorldPosition};
 use aoe_simulation::{
     CaptainMind, CaptainPlan, CaptainView, EconomyError, GameWorld, GeneralMind, GeneralPlan,
     GeneralView, RecruitView, UnitKind,
@@ -30,32 +28,6 @@ impl CaptainMind for Idle {
     fn watches_march(&self) -> bool {
         false
     }
-}
-
-/// The player sends his General against the first rival who still stands, or to a place.
-pub(super) fn campaign(
-    world: &mut GameWorld,
-    army: &Army,
-    goal: Goal,
-    to: TileCoord,
-    rivals: &[PlayerId],
-) -> Result<(), BoxError> {
-    let Some(general) = army
-        .leader
-        .filter(|&id| world.unit(id).is_some_and(|u| u.hp > 0))
-    else {
-        return Ok(());
-    };
-    let rival = rivals.iter().copied().find(|&rival| {
-        world.diplomatic_stance(army.player, rival) == DiplomaticStance::Enemy
-            && rival != army.player
-            && !world.defeated(rival)
-    });
-    let order = match rival {
-        Some(rival) if goal == Goal::Take => GeneralOrder::Defeat(rival),
-        _ => GeneralOrder::Move(WorldPosition::from_tile_center(to)?),
-    };
-    Ok(world.issue_general_order(army.player, general, order)?)
 }
 
 /// The player sends the army somewhere: one order to the Captain, or one to all men.
@@ -135,6 +107,25 @@ pub(super) fn plain(
         }
     }
     Ok(())
+}
+
+/// A realm without leaders buys one soldier at every idle building that can train one.
+pub(super) fn recruit(world: &mut GameWorld, army: &Army, second: u64) {
+    let idle: Vec<_> = world
+        .buildings()
+        .filter(|b| b.player == army.player && b.is_complete() && b.production_queue.is_empty())
+        .map(|b| b.id)
+        .collect();
+    for site in idle {
+        let turn = second as usize % army.roster.len().max(1);
+        let _ = army
+            .roster
+            .iter()
+            .cycle()
+            .skip(turn)
+            .take(army.roster.len())
+            .any(|&kind| world.issue_train(army.player, site, kind).is_ok());
+    }
 }
 
 /// Siege goes for the buildings, whoever stands beside it.

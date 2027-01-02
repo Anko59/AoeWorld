@@ -7,12 +7,16 @@ mod fingerprint;
 use std::{error::Error, fmt::Write, fs, path::Path};
 
 /// What decides a fight: when one of these changes, earlier results no longer add up.
-const RULES: [&str; 7] = [
+const RULES: [&str; 11] = [
     "../simulation/src/game_world/economy/captain",
+    "src/arena/campaign.rs",
+    "src/arena/goals.rs",
     "src/arena/scene.rs",
+    "src/arena/site.rs",
     "src/arena/ground.rs",
     "src/arena/deploy.rs",
     "src/arena/controls.rs",
+    "src/arena/town.rs",
     "src/arena/trial.rs",
     "src/draw.rs",
 ];
