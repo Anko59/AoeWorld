@@ -2,23 +2,23 @@
 use super::{
     BoxError, Player, Who,
     ground::Fields,
-    minds,
     report::Cost,
     scene::Scene,
     trial::{self, Job},
 };
 use aoe_map::MapChunkGenerator;
 use aoe_server::civilisations::Civilisations;
+use aoe_simulation::{CaptainMind, CaptainPlan, CaptainView, RecruitView, UnitKind};
 use gungraun::client_requests::callgrind;
-use std::{collections::BTreeMap, ffi::CString, fs, path::Path, process::Command};
+use std::{collections::BTreeMap, ffi::CString, fs, path::Path, process::Command, sync::Arc};
 
 /// Each counted scene with each mind against today's or the scene's own opponent: its legs.
-fn windows(scenes: &[Scene]) -> Vec<(usize, Who, Vec<Job>)> {
+fn windows(scenes: &[Scene], minds: &[Who]) -> Vec<(usize, Who, Vec<Job>)> {
     let counted = scenes.iter().enumerate().filter(|(_, s)| s.cost);
     counted
         .flat_map(|(i, scene)| {
-            minds().into_iter().map(move |who| {
-                let jobs = trial::jobs(i, scene, 0, 0, &minds());
+            minds.iter().map(move |&who| {
+                let jobs = trial::jobs(i, scene, 0, 0, minds);
                 let meets = |job: &Job| {
                     let (it, today) = (Player::Mind(who), Player::Mind(Who::Today));
                     if scene.duel() {
@@ -39,10 +39,11 @@ pub(super) fn sample(
     scenes: &[Scene],
     fields: &Fields,
     civilisations: Option<&Civilisations>,
+    minds: &[Who],
     out: &Path,
 ) -> Result<(), BoxError> {
     let mut ticks = Vec::new();
-    for (i, _, jobs) in windows(scenes) {
+    for (i, _, jobs) in windows(scenes, minds) {
         let tag = CString::new(format!("contest-{}!", ticks.len()))?;
         let scene = &scenes[i];
         let lived = pool.install(|| {
@@ -67,7 +68,7 @@ pub(super) fn sample(
     Ok(())
 }
 
-pub(super) fn measure(out: &Path, scenes: &[Scene]) -> Result<Vec<Cost>, BoxError> {
+pub(super) fn measure(out: &Path, scenes: &[Scene], minds: &[Who]) -> Result<Vec<Cost>, BoxError> {
     let scratch = out.join("callgrind");
     let _ = fs::remove_dir_all(&scratch);
     fs::create_dir_all(&scratch)?;
@@ -80,6 +81,7 @@ pub(super) fn measure(out: &Path, scenes: &[Scene]) -> Result<Vec<Cost>, BoxErro
         .arg(format!("--callgrind-out-file={}/cost", scratch.display()))
         .arg(std::env::current_exe()?)
         .arg("--profile")
+        .args(minds.iter().flat_map(|who| ["--mind", who.name()]))
         .status()?;
     if !status.success() {
         return Err(format!("Callgrind exited with {status}").into());
@@ -107,17 +109,17 @@ pub(super) fn measure(out: &Path, scenes: &[Scene]) -> Result<Vec<Cost>, BoxErro
         }
     }
     fs::remove_dir_all(&scratch)?;
-    windows(scenes)
+    windows(scenes, minds)
         .into_iter()
         .zip(ticks.iter().zip(costs))
         .map(|((i, who, _), (&lived, (all, own)))| {
-            // Without line tables no cost has a source file.
+            // Each window holds a second in which every living Captain is asked.
             if lived == 0 || own == 0 {
                 return Err(format!("no count for {} with {}", scenes[i].kind, who.name()).into());
             }
             Ok(Cost {
                 kind: scenes[i].kind.clone(),
-                mind: who.name(),
+                mind: who.name().to_owned(),
                 game: all as f64 / lived as f64,
                 captains: own as f64 / lived as f64,
             })
@@ -125,47 +127,75 @@ pub(super) fn measure(out: &Path, scenes: &[Scene]) -> Result<Vec<Cost>, BoxErro
         .collect()
 }
 
-/// All instructions of one Callgrind file, and those of the lines that are a Captain's: the
-/// game's Captain code and this crate. The line after `calls=` repeats the cost of the callee.
+/// The start of the names of the functions through which the game asks a mind.
+const ASKED: &str = "aoe_contest::captains::instructions::captain_thinks_";
+
+/// Hands the game's questions to a mind, each through a function that Callgrind can name.
+#[derive(Debug)]
+pub(super) struct Counted(pub Arc<dyn CaptainMind>);
+
+#[inline(never)]
+fn captain_thinks_command(mind: &dyn CaptainMind, view: &CaptainView) -> CaptainPlan {
+    mind.command(view)
+}
+
+#[inline(never)]
+fn captain_thinks_recruit(mind: &dyn CaptainMind, view: &RecruitView) -> Vec<UnitKind> {
+    mind.recruit(view)
+}
+
+#[inline(never)]
+fn captain_thinks_watches(mind: &dyn CaptainMind) -> bool {
+    mind.watches_march()
+}
+
+impl CaptainMind for Counted {
+    fn command(&self, view: &CaptainView) -> CaptainPlan {
+        captain_thinks_command(&*self.0, view)
+    }
+
+    fn recruit(&self, view: &RecruitView) -> Vec<UnitKind> {
+        captain_thinks_recruit(&*self.0, view)
+    }
+
+    fn watches_march(&self) -> bool {
+        captain_thinks_watches(&*self.0)
+    }
+}
+
+/// All instructions of one Callgrind file, and those spent in calls that ask a mind. The line
+/// after `calls=` holds all that the callee cost, which its own lines hold as well.
 pub(super) fn own_costs(text: &str) -> (u64, u64) {
     let columns = text
         .lines()
         .find_map(|line| line.strip_prefix("positions:"))
         .map_or(1, |rest| rest.split_whitespace().count().max(1));
-    let mut files: BTreeMap<&str, bool> = BTreeMap::new();
-    let (mut start, mut here, mut called) = (false, false, false);
+    let mut names: BTreeMap<&str, bool> = BTreeMap::new();
+    let (mut asked, mut called) = (false, false);
     let (mut all, mut own) = (0, 0);
     for line in text.lines() {
-        let named = ["fl=", "fi=", "fe=", "cfi=", "cfl="]
-            .iter()
-            .find_map(|prefix| Some((*prefix, line.strip_prefix(prefix)?.trim())));
-        if let Some((prefix, rest)) = named {
-            // `(id) path` names a file for the first time, `(id)` again.
-            let (id, path) = rest.split_once(' ').unwrap_or((rest, ""));
-            if !path.is_empty() {
-                files.insert(
-                    id,
-                    path.contains("/economy/captain/") || path.contains("/contest/src/"),
-                );
+        let callee = line.strip_prefix("cfn=");
+        if let Some(rest) = callee.or_else(|| line.strip_prefix("fn=")) {
+            // `(id) name` names a function for the first time, `(id)` again.
+            let (id, name) = rest.trim().split_once(' ').unwrap_or((rest.trim(), ""));
+            if !name.is_empty() {
+                names.insert(id, name.starts_with(ASKED));
             }
-            let captain = files.get(id).copied().unwrap_or(false);
-            match prefix {
-                "fl=" => (start, here) = (captain, captain),
-                "fi=" | "fe=" => here = captain,
-                _ => {}
+            if callee.is_some() {
+                asked = names.get(id).copied().unwrap_or(false);
             }
-        } else if line.starts_with("fn=") {
-            here = start;
         } else if line.starts_with("calls=") {
             called = true;
         } else if line.starts_with(|c: char| c.is_ascii_digit() || "+-*".contains(c)) {
             let cost = line
                 .split_whitespace()
                 .nth(columns)
-                .and_then(|n| n.parse::<u64>().ok());
-            if let Some(cost) = cost.filter(|_| !called) {
+                .and_then(|n| n.parse::<u64>().ok())
+                .unwrap_or(0);
+            if !called {
                 all += cost;
-                own += if here { cost } else { 0 };
+            } else if asked {
+                own += cost;
             }
             called = false;
         }

@@ -23,6 +23,10 @@ pub(crate) fn allowed(relative: &str) -> bool {
         || super::tournament::FILES
             .iter()
             .any(|(file, _)| *file == relative)
+        || super::contest::FILES
+            .iter()
+            .any(|(file, _)| *file == relative)
+        || relative == super::contest::RESULTS
         || super::changes::FILES
             .iter()
             .any(|(file, _)| *file == relative)
@@ -51,6 +55,14 @@ const FORBIDDEN: [&str; 5] = [
     "\"package_hash\"",
     "\"pages/",
 ];
+
+/// The markers of a map package or a stage list in `text`.
+pub(super) fn markers(text: &str) -> impl Iterator<Item = &'static str> {
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    FORBIDDEN
+        .into_iter()
+        .filter(move |marker| compact.contains(marker))
+}
 
 /// Every problem with the output directory: files outside the allow-list,
 /// and allowed files with forbidden content. Empty means it may be published.
@@ -94,13 +106,10 @@ pub(crate) fn check(out: &Path) -> Vec<String> {
                 } else {
                     text
                 };
-                let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-                for marker in FORBIDDEN {
-                    if compact.contains(marker) {
-                        problems.push(format!(
-                            "{relative}: holds {marker}, the shape of a map package or a stage list"
-                        ));
-                    }
+                for marker in markers(&text) {
+                    problems.push(format!(
+                        "{relative}: holds {marker}, the shape of a map package or a stage list"
+                    ));
                 }
             }
         }

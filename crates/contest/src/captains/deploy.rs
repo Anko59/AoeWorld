@@ -347,9 +347,7 @@ fn army(
         if army.soldiers().any(uncommanded) {
             return Err("uncommanded soldier at start".into());
         }
-        if let Some(mind) = mind.build() {
-            world.set_captain_mind(player, mind);
-        }
+        world.set_captain_mind(player, mind.build());
         if side.train {
             world.issue_captain_training(player, leader, true)?;
         }

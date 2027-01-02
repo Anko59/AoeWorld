@@ -12,9 +12,10 @@ entry there, played by the same clock and judged by the same rules as all others
 
 ## What plays
 
-Today is the shipped Captain, `TodaysCaptain`. Another `CaptainMind` competes once it
-is listed in `CANDIDATES` in `crates/contest/src/captains/mod.rs`. Idle is the mind
-that gives no order and buys nobody. Its men still strike who comes near.
+Today is the shipped Captain, `TodaysCaptain`. Every file in `crates/contest/captains/`
+is another mind ([how to enter one](captains-entry.md)). Idle is the mind that gives no
+order and buys nobody. Its men still strike who comes near. `--mind <name>` plays only
+today's mind and that one.
 
 In the game today's march takes over after a mind has strayed from the player's march
 for 60 turns. In the contest it never does for Idle and candidates: a mind that does
@@ -70,14 +71,47 @@ of land the mind did better or worse. `types` shows how each type of Captain doe
 today's mind leads both sides. `version` rises when a field changes its meaning.
 
 One piece of land is one observation, however often chance was drawn on it: each is
-played with three draws. `chance` is a two-sided sign test over them. With 22 kinds a
-single comparison needs about 0.002, so ten pieces of land that all agree. All land of one run comes
-from one game. Repeat on other nights before choosing a mind.
+played with three draws. `chance` is a two-sided sign test over them. A difference counts
+below 0.05 shared among all kinds, 0.0023 with 22. That takes 10 pieces of land if all
+agree, 14 if one in ten goes the other way and 27 if one in five does. All land of one run
+comes from one game, so repeat on other nights before choosing a mind.
 
+One mind against today's on 10 pieces of land is about 2,300 fights. On the development
+laptop, one core, 2 pieces took 720 fights and 174 seconds with Idle beside it, so 10 for
+one mind alone take about 9 minutes after the build. GitHub's time is not measured yet.
+
+## The public file
+
+`CAPTAINS_ARGS="--ledger <file> --engine <revision> --date <day>"` plays nothing and adds
+the last run, with its cost if counted, to the file the page reads. It refuses a run
+without the civilisations.
+
+Nights add up for each mind. The land of one night counts once, however often it is played.
+A mind whose file changed starts again. When today's Captain, the scenes, the land or the
+points change, all start again and the file keeps who led until then under `seasons`. The
+build takes fingerprints of those sources, so a changed comment counts too. Other changes
+to the game do not start a new count.
+
+`leader` is the mind that is better in at least one kind and worse in none, with the land
+it needs in every kind, and the largest lead in its weakest kind. Without one, today's mind leads.
+
+## The page
+
+`crates/contest/page/` holds the page, which the site shows as `captains.html`. It reads
+`captains.json`, the file the runs on GitHub add to: each run of **Captains trial** takes
+the file of the last one, plays, and uploads it again as the artifact `captains-ledger`.
+The site takes the newest one of dev and keeps it with its history, where a later run finds
+it once GitHub has dropped the artifact. The trial writes nothing to the repository.
+
+The run's input `minds` names files in `captains/` of
+[Anko59/AoeWorld-ais](https://github.com/Anko59/AoeWorld-ais). They are checked and built,
+then play in a container without the network that can write nothing but the results.
 ## Computing cost
 
 `make captains-cost` after a run writes `cost.json` and a second table, never mixed
 into the points. Scenes marked `cost` are played again on
-the first land under Callgrind, in second 16 and the seconds of an order. It gives all
-instructions per living soldier and tick, and those in the Captains' own code and in
-this crate. Both sides count together. Compare only against the same opponent.
+the first land under Callgrind, in seconds 8 and 16 and the seconds of later orders. The
+first order is left out, since the game then reads its land. It uses the build that played. It gives all instructions of the game per living soldier and tick, and
+of these what the minds spent on their answers. The game's own work for a Captain, such as
+looking around and carrying out his orders, is in the first number only. Both sides count
+together. Compare only against the same opponent.

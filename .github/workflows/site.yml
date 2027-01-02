@@ -10,7 +10,7 @@ on:
   push:
     branches: [dev]
   workflow_run:
-    workflows: [AoeWorld validation, AoeWorld nightly validation, AoeWorld nightly benchmark game]
+    workflows: [AoeWorld validation, AoeWorld nightly validation, AoeWorld nightly benchmark game, Captains trial]
     types: [completed]
   schedule:
     - cron: '17 5 * * *'

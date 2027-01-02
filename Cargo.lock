@@ -145,9 +145,11 @@ dependencies = [
  "aoe-simulation",
  "clap",
  "gungraun",
+ "proc-macro2",
  "rayon",
  "serde",
  "serde_json",
+ "syn 2.0.119",
  "tokio",
 ]
 

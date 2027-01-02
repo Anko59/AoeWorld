@@ -11,7 +11,7 @@ use std::{collections::BTreeMap, fmt::Write};
 pub(crate) const UNSEEN: &str = "unseen.html";
 
 /// Page file, navigation label.
-pub(crate) const NAV: [(&str, &str); 12] = [
+pub(crate) const NAV: [(&str, &str); 13] = [
     ("index.html", "Today"),
     (super::super::changes::NAME, "What changed"),
     ("stage-early.html", "Early"),
@@ -23,7 +23,8 @@ pub(crate) const NAV: [(&str, &str); 12] = [
     ("ci.html", "CI health"),
     ("delivery.html", "Delivery"),
     ("contributors.html", "Contributors"),
-    (super::super::tournament::NAME, "Tournament"),
+    (super::super::tournament::NAME, "Computer players"),
+    (super::super::contest::NAME, "Captains"),
 ];
 
 /// The groups of the navigation: label and how many pages of [`NAV`] each holds.
@@ -32,7 +33,7 @@ const GROUPS: [(&str, usize); 5] = [
     ("Changes", 1),
     ("Game", 6),
     ("Work", 3),
-    ("Tournament", 1),
+    ("Tournament", 2),
 ];
 
 fn link(href: &str, label: &str, current: bool) -> String {
