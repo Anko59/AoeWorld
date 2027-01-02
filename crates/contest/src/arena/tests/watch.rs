@@ -4,7 +4,7 @@ use crate::{
     arena::{Game, League, Player, Who, scene, trial},
     crash::named,
     watch, workers,
-    workers::Workers,
+    workers::{AHEAD, Workers},
 };
 use aoe_core::{Seed, WorldConfig};
 use aoe_simulation::{
@@ -12,7 +12,7 @@ use aoe_simulation::{
     GeneralView, RecruitView, Stockpile, UnitKind,
 };
 use serde::{Deserialize, Serialize};
-use std::{hint::black_box, process::Command, time::Duration};
+use std::{hint::black_box, process::Command, sync::atomic::Ordering, time::Duration};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) enum Deadly {
@@ -100,8 +100,8 @@ fn child() {
     }
 }
 
-fn workers() -> Workers<impl Fn() -> Result<Command, crate::BoxError> + Sync> {
-    Workers::new(|| {
+fn workers(threads: usize) -> Workers<impl Fn() -> Result<Command, crate::BoxError> + Sync> {
+    Workers::new(threads, || {
         let mut command = Command::new(std::env::current_exe()?);
         command
             .args(["--exact", "arena::tests::watch::child", "--nocapture"])
@@ -134,9 +134,9 @@ fn a_mind_that_never_ends_loses_its_games_and_nobody_else_any() {
     let fatal = [Deadly::Endless, Deadly::Deep, Deadly::Greedy].map(Who::Deadly);
     let minds = [&[Who::Today, Who::Broken], &fatal[..]].concat();
     let games = games(League::Captains, "open", Who::Today, &minds);
-    let workers = workers();
+    let mut workers = workers(4);
     let rows: Vec<trial::Row> = workers.kind(&games).unwrap();
-    assert_eq!(workers.out(), fatal.into());
+    assert_eq!(*workers.out(), fatal.into());
     assert_eq!(rows.len(), games.len());
     for (game, row) in games.iter().zip(rows) {
         let lost = game
@@ -160,12 +160,40 @@ fn a_mind_that_never_ends_loses_its_games_and_nobody_else_any() {
 fn a_captain_who_never_ends_falls_silent_under_every_general() {
     let captain = Who::Deadly(Deadly::Deep);
     let games = games(League::Generals, "generals", captain, &[Who::Today]);
-    let workers = workers();
+    let mut workers = workers(4);
     let rows: Vec<trial::Row> = workers.kind(&games).unwrap();
-    assert_eq!(workers.out(), [captain].into());
+    assert_eq!(*workers.out(), [captain].into());
     for row in &rows {
         assert_eq!(row.crashed, [false; 2]);
     }
+}
+
+/// Every game has two minds that end its process, a serving Captain among them, and there are
+/// far more games than may be lost to them. The count is the same with any number of workers, and so is every row.
+#[test]
+fn two_deadly_minds_in_every_game_end_only_a_few() {
+    let captain = Who::Deadly(Deadly::Deep);
+    let general = Who::Deadly(Deadly::Greedy);
+    let minds = [Who::Today, general];
+    let one = games(League::Generals, "generals", captain, &minds);
+    let games: Vec<_> = (0..6)
+        .flat_map(|seed| {
+            one.iter().cloned().map(move |mut game| {
+                game.job.seed = seed;
+                game
+            })
+        })
+        .collect();
+    let run = |threads| {
+        let mut workers = workers(threads);
+        let rows: Vec<trial::Row> = workers.kind(&games).unwrap();
+        assert_eq!(*workers.out(), [captain, general].into());
+        let ended = workers.ended.load(Ordering::Relaxed);
+        (ended, rows.into_iter().map(plain).collect::<Vec<_>>())
+    };
+    let (ended, rows) = run(4);
+    assert!(games.len() > 2 * AHEAD && ended <= 2 * AHEAD, "{ended}");
+    assert!((ended, rows) == run(1));
 }
 
 #[test]

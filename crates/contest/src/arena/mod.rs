@@ -102,7 +102,17 @@ impl workers::Game for Game {
     }
 
     fn name(&self) -> String {
-        format!("{} {:?}", self.kind, self.job)
+        let sides = self.job.minds.map(|player| match player {
+            Player::Mind(who) => who.name(),
+            Player::Orders => "a computer's army",
+            Player::Nobody => "nobody",
+        });
+        let [one, other] = sides;
+        let (field, seed) = (self.job.field, self.job.seed);
+        format!(
+            "{}, land {field}, seed {seed}, {one} against {other}",
+            self.kind
+        )
     }
 }
 
@@ -163,7 +173,7 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
         // Who ended a process would do so again, and nothing would stop it here.
         let stopped: Vec<Who> = match fs::read(&marked) {
             Ok(bytes) => serde_json::from_slice(&bytes)?,
-            Err(_) => Vec::new(),
+            Err(_) => return Err("the last run did not end: play it again before counting".into()),
         };
         minds.retain(|who| !stopped.contains(who));
         if all.iter().any(|scene| stopped.contains(&scene.captain)) {
@@ -199,6 +209,12 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
         .num_threads(options.threads.into())
         .build()?;
     let began = Instant::now();
+    // This process makes no entered mind, which could keep it for ever. Who serves changes no
+    // place on the land.
+    let mut served = all.clone();
+    served
+        .iter_mut()
+        .for_each(|scene| scene.captain = Who::Today);
     let grounds: BTreeSet<_> = all.iter().filter(|s| chosen(s)).map(|s| s.ground).collect();
     let fields = ground::draw(
         &stage,
@@ -209,20 +225,21 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
         |cut, ground, field, index| {
             players.install(|| {
                 let known = civilisations.as_ref();
-                site::holds(source, cut, &all, ground, field, index, known)
+                site::holds(source, cut, &served, ground, field, index, known)
             })
         },
     )?;
     fs::write(stored, serde_json::to_vec(&fields)?)?;
-    // A count of an earlier run does not belong to this one.
+    // What an earlier run counted, and whom it stopped, does not belong to this one.
     let _ = fs::remove_file(out.join("cost.json"));
+    let _ = fs::remove_file(&marked);
     eprintln!("land drawn at {:.1}s", began.elapsed().as_secs_f64());
     let command = || {
         let mut command = Command::new(std::env::current_exe()?);
         command.arg("--play").args(&flags);
         Ok(command)
     };
-    let workers = Workers::new(command);
+    let mut workers = Workers::new(options.threads.into(), command);
     let mut stopped = Vec::new();
     let mut rows = Vec::new();
     for (i, scene) in all.iter().enumerate().filter(|(_, s)| chosen(s)) {
@@ -237,8 +254,8 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
                 captain: scene.captain,
             })
             .collect();
-        let before = workers.out();
-        rows.extend(players.install(|| workers.kind::<_, trial::Row>(&games))?);
+        let before = workers.out().clone();
+        rows.extend(workers.kind::<_, trial::Row>(&games)?);
         for who in workers.out().difference(&before) {
             stopped.push((*who, scene.title.clone()));
         }
