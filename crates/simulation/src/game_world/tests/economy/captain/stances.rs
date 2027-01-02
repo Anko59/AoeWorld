@@ -229,7 +229,22 @@ fn nobody_leaves_a_fight_to_line_up() {
     assert!(fighters(&w).len() * 2 > before.len());
     assert!(w.unit(foe).unwrap().hp < hurt);
     w.kill_unit(w.lookup[&foe]);
-    advance(&mut w, 100);
+    // Everybody walks back to where he was called away from. At the first decision after the
+    // last one has arrived, all of them line up: a mind is asked every ten ticks.
+    let back = |w: &GameWorld| {
+        let busy = |u: crate::GameUnit| {
+            u.moving || u.attack_target.is_some() || w.combat.resuming.contains_key(&u.id)
+        };
+        !men.iter().filter_map(|&id| w.unit(id)).any(busy)
+    };
+    for tick in 0.. {
+        assert!(tick < 1_000, "somebody never came back");
+        if back(&w) {
+            break;
+        }
+        w.advance();
+    }
+    advance(&mut w, 10);
     for &id in men
         .iter()
         .filter(|id| w.unit(**id).is_some_and(|u| u.hp > 0))
