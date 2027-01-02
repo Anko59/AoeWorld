@@ -53,10 +53,11 @@ const DERIVES: [&str; 9] = [
 ];
 /// Ways out of the file, memory between two calls, and maps whose order changes with each run.
 /// The last rows are methods of the standard library that ask the disk or the network.
-const REFUSED: [&str; 30] = [
+const REFUSED: [&str; 31] = [
     "unsafe",
     "extern",
     "static",
+    "Drop",
     "macro_rules",
     "mod",
     "super",

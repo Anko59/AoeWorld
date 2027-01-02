@@ -31,7 +31,12 @@ impl CaptainMind for Idle {
 }
 
 /// The player sends the army somewhere: one order to the Captain, or one to all men.
-pub(super) fn send(world: &mut GameWorld, army: &Army, to: TileCoord) -> Result<(), BoxError> {
+pub(super) fn send(
+    world: &mut GameWorld,
+    army: &Army,
+    to: TileCoord,
+    second: u64,
+) -> Result<(), BoxError> {
     let to = WorldPosition::from_tile_center(to)?;
     let alive = |id: &EntityId| world.unit(*id).is_some_and(|u| u.hp > 0);
     let ids: Vec<_> = if let Some(leader) = army.leader.filter(alive) {
@@ -46,6 +51,8 @@ pub(super) fn send(world: &mut GameWorld, army: &Army, to: TileCoord) -> Result<
         Ok(()) => Ok(()),
         // Ships have no way to a place on land. They shoot at what comes near.
         Err(_) if army.mind.is_none() => Ok(()),
+        // Nor may a mind end the contest by leading his army where no order reaches it.
+        Err(_) if second > 0 => Ok(()),
         Err(error) => Err(error.into()),
     }
 }

@@ -1,6 +1,7 @@
 //! Plays Captain and General minds against each other in staged scenes (docs/scale/captains.md).
 mod arena;
 mod captain;
+mod crash;
 mod draw;
 #[cfg(test)]
 mod entry;

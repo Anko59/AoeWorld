@@ -5,7 +5,7 @@ use super::{
     ground::{self, Field},
     scene::{Opponent, Scene},
 };
-use crate::draw::Mix;
+use crate::{crash::Crash, draw::Mix};
 use aoe_core::{
     DiplomaticStance, EntityId, Formation, GeneralOrder, PlayerId, Seed, TileCoord, TileRect,
     WorldPosition,
@@ -34,6 +34,7 @@ pub(super) struct Army {
     pub player: PlayerId,
     /// None for a side without a Captain.
     pub mind: Option<Who>,
+    pub crash: Crash,
     pub leader: Option<EntityId>,
     /// Everybody who ever belonged to it: full health and price.
     pub men: BTreeMap<EntityId, (u16, u32)>,
@@ -82,6 +83,8 @@ pub(super) struct Grade {
 pub(super) struct Row {
     pub job: Job,
     pub grades: [Grade; 2],
+    /// Whose mind panicked, which ended the game.
+    pub crashed: [bool; 2],
     pub leaders: [Option<u16>; 2],
     pub soldier_ticks: u64,
     pub milliseconds: f64,
@@ -108,8 +111,9 @@ impl Army {
     pub(super) fn join(&mut self, w: &GameWorld) {
         let rules = w.civilisation_rules(self.player);
         let own = w.units().filter(|u| u.player == self.player);
-        // A boat that has landed its men is no part of the army.
-        for u in own.filter(|u| u.kind != UnitKind::TransportShip) {
+        // A boat that has landed its men is no part of the army, nor is who repairs a town.
+        let fights = |kind| !matches!(kind, UnitKind::TransportShip | UnitKind::Villager);
+        for u in own.filter(|u| fights(u.kind)) {
             self.men
                 .entry(u.id)
                 .or_insert_with(|| (u.max_hp, ground::price(rules, u.kind).unwrap_or(100)));
@@ -198,11 +202,14 @@ pub(super) fn play(
     let mut row = Row {
         job,
         grades: Default::default(),
+        crashed: [false; 2],
         leaders,
         soldier_ticks: 0,
         milliseconds: 0.,
     };
+    let mut last = 0;
     for second in 0..scene.seconds {
+        last = second;
         let event = scene.sides.iter().any(|side| {
             side.orders.iter().any(|order| order.0 == second)
                 || side.borrowed && (second == borrowed || second == borrowed + 4)
@@ -238,14 +245,15 @@ pub(super) fn play(
                 && w.unit(man).is_some_and(|u| u.hp > 0)
             {
                 let to = WorldPosition::from_tile_center(army.aside)?;
-                w.issue_player_formation_move(
+                // Where the mind has led him by now, he may find no way. Then he stays.
+                let _ = w.issue_player_formation_move(
                     army.player,
                     &[man],
                     Formation::Line,
                     to,
                     false,
                     false,
-                )?;
+                );
             }
             let order = army
                 .orders
@@ -257,7 +265,7 @@ pub(super) fn play(
                 && at == second
                 && !led
             {
-                controls::send(&mut w, army, to)?;
+                controls::send(&mut w, army, to, second)?;
             }
             // A neutral realm minds its own land.
             if army.mind.is_none() && !side.neutral {
@@ -267,7 +275,13 @@ pub(super) fn play(
                 }
             }
             if led {
-                campaign::lead(&mut w, army, side, second, &rivals)?;
+                match campaign::lead(&mut w, army, side, second, &rivals) {
+                    // The land is at fault, not the mind.
+                    Err(error) if second <= campaign::LANDING => return Err(error),
+                    // An order may not reach a General where his mind has led him. The player
+                    // repeats it each second.
+                    _ => {}
+                }
             }
         }
         for tick in 1..=hz {
@@ -279,7 +293,9 @@ pub(super) fn play(
             }
             w.set_human_views(&views);
             w.advance();
-            if count || tick % (hz / 2).max(1) != 0 {
+            row.crashed = [0, 1].map(|i| armies.get(i).is_some_and(|a| a.crash.happened()));
+            let crashed = row.crashed.contains(&true);
+            if !crashed && (count || tick % (hz / 2).max(1) != 0) {
                 continue;
             }
             if armies.len() > 2 {
@@ -291,12 +307,15 @@ pub(super) fn play(
                 (grade.progress, grade.goal) = (progress, goal);
                 grade.held = goal.then(|| grade.held.unwrap_or(second * hz + tick));
             }
+            if crashed {
+                break;
+            }
         }
         if sample {
             callgrind::stop_instrumentation();
         }
         row.milliseconds += began.elapsed().as_secs_f64() * 1000.;
-        if over(&w, scene, &armies, &row.grades) {
+        if row.crashed.contains(&true) || over(&w, scene, &armies, &row.grades) {
             break;
         }
     }
@@ -319,7 +338,15 @@ pub(super) fn play(
         grade.leader = army
             .leader
             .is_some_and(|id| w.unit(id).is_some_and(|u| u.hp > 0));
+        // Who is left alone in a duel has won it, also when nobody had met yet.
+        if scene.duel() && row.crashed[1 - role] {
+            let end = last * hz;
+            (grade.goal, grade.held) = (true, grade.held.or(Some(end)));
+        }
         grade.points = points(side.goal, grade, scene.seconds * hz);
+        if row.crashed[role] {
+            (grade.goal, grade.held, grade.points) = (false, None, 0.);
+        }
     }
     watched(&w)?;
     Ok(row)
