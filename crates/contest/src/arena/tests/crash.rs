@@ -73,6 +73,11 @@ fn a_mind_that_panics_loses_its_game_and_the_run_goes_on() {
             for (grade, _) in row.grades.iter().zip(broken).filter(|(_, b)| *b) {
                 assert!(!grade.goal && grade.held.is_none() && grade.points == 0.);
             }
+            // Nobody had met yet. Who is left alone has won all the same.
+            if kind != "march" {
+                let left = row.grades.iter().zip(broken).find(|(_, b)| !b).unwrap().0;
+                assert!(left.goal && left.points >= 50., "{kind}: {left:?}");
+            }
             // The game ended there.
             assert!(
                 row.soldier_ticks > 0 && row.soldier_ticks < 60_000,
