@@ -106,7 +106,9 @@ build takes fingerprints of those sources, so a changed comment counts too. Othe
 to the game do not start a new count.
 
 Each tournament has a file of its own in the same format, `captains.json` and
-`generals.json`. `league` in it says whose it is, and a run of the other one is refused.
+`generals.json`. No kind of scene is in both, so a run of the other one is refused. On
+GitHub the Captain who leads serves under every General. When he changes, the Generals start
+again.
 
 `leader` is the mind that is better in at least one kind and worse in none, with the land
 it needs in every kind, and the largest lead in its weakest kind. Without one, today's mind leads.

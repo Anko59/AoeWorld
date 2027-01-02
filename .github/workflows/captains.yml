@@ -59,28 +59,40 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           mkdir -p .cache/captains-ledger
-          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$TOURNAMENT-ledger&per_page=100" --jq '[.artifacts[] | select(.workflow_run.head_branch == "dev" and .workflow_run.head_repository_id == .workflow_run.repository_id and (.expired | not))] | max_by(.created_at) | .workflow_run.id // empty')
-          if [ -n "$last" ]; then
-            gh run download "$last" --name "$TOURNAMENT-ledger" --dir .cache/captains-ledger
-          else
-            kept=$(gh api "repos/$GITHUB_REPOSITORY/contents/data?ref=site-data" --jq ".[] | select(.name == \"$TOURNAMENT.json\") | .download_url")
-            if [ -n "$kept" ]; then curl --fail --silent --show-error --output ".cache/captains-ledger/$TOURNAMENT.json" "$kept"; fi
-          fi
+          for name in $(printf '%s\n' "$TOURNAMENT" captains | sort -u); do
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name-ledger&per_page=100" --jq '[.artifacts[] | select(.workflow_run.head_branch == "dev" and .workflow_run.head_repository_id == .workflow_run.repository_id and (.expired | not))] | max_by(.created_at) | .workflow_run.id // empty')
+            if [ -n "$last" ]; then
+              gh run download "$last" --name "$name-ledger" --dir .cache/captains-ledger
+            else
+              kept=$(gh api "repos/$GITHUB_REPOSITORY/contents/data?ref=site-data" --jq ".[] | select(.name == \"$name.json\") | .download_url")
+              if [ -n "$kept" ]; then curl --fail --silent --show-error --output ".cache/captains-ledger/$name.json" "$kept"; fi
+            fi
+          done
       # The build refuses a file that names anything but the game's interface (docs/scale/captains-entry.md).
-      - name: Take the Captains
-        if: inputs.minds != ''
+      # The Captain who leads his own tournament serves under every General.
+      - name: Take the minds
         env: { MINDS: "${{ inputs.minds }}" }
         run: |
+          captain=""
+          if [ "$TOURNAMENT" = generals ] && [ -f .cache/captains-ledger/captains.json ]; then
+            captain=$(jq -r '.leader | select(. != "Today" and . != "Idle")' .cache/captains-ledger/captains.json)
+          fi
+          [ -n "$MINDS$captain" ] || exit 0
           git clone --quiet --depth 1 https://github.com/Anko59/AoeWorld-ais .cache/ais
           for mind in $MINDS; do
-            [[ "$mind" =~ ^[a-z0-9_]{1,30}$ ]] || { echo "::error::no name of a Captain: $mind"; exit 1; }
+            [[ "$mind" =~ ^[a-z0-9_]{1,30}$ ]] || { echo "::error::no name of a mind: $mind"; exit 1; }
             cp --no-dereference ".cache/ais/$TOURNAMENT/$mind.rs" "crates/contest/$TOURNAMENT/"
           done
+          if [ -n "$captain" ]; then
+            [[ "$captain" =~ ^[a-z0-9_]{1,30}$ ]] || { echo "::error::no name of a Captain: $captain"; exit 1; }
+            cp --no-dereference ".cache/ais/captains/$captain.rs" crates/contest/captains/
+            echo "CAPTAIN=--captain $captain" >> "$GITHUB_ENV"
+          fi
       - name: Play
-        run: make captains-bench CAPTAINS_ARGS="$LEAGUE --starts ${{ inputs.starts }}"
+        run: make captains-bench CAPTAINS_ARGS="$LEAGUE $CAPTAIN --starts ${{ inputs.starts }}"
       - name: Count instructions
         continue-on-error: true
-        run: make captains-cost CAPTAINS_ARGS="$LEAGUE"
+        run: make captains-cost CAPTAINS_ARGS="$LEAGUE $CAPTAIN"
       - name: Add the results
         run: make captains-bench CAPTAINS_ARGS="$LEAGUE --ledger .cache/captains-ledger/$TOURNAMENT.json --engine ${{ github.sha }} --date $(date -u +%F)"
       - if: always()
