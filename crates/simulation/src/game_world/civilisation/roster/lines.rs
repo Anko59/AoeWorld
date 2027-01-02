@@ -219,6 +219,7 @@ impl CivilisationRules {
             card.upgrades.clear();
         }
         self.triggered_upgrades.clear();
+        self.steps = Default::default();
         for step in steps {
             if let Some(tech) =
                 crate::Tech::from_code(step.requirement.technologies.trailing_zeros() as u8)

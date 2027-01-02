@@ -139,7 +139,8 @@ impl<'a> Catalogue<'a> {
         let mut required = required;
         if let (Some(rules), Some(first), None) = (self.0, required, counted) {
             let technologies = rules
-                .replacements()
+                .steps()
+                .iter()
                 .filter(|step| step.upgrade.to == kind && step.requirement.required == 1)
                 .fold(0, |mask, step| mask | step.requirement.technologies);
             if technologies & first.bit() != 0 && technologies.count_ones() > 1 {

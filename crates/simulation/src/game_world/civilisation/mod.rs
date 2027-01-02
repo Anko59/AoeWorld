@@ -98,6 +98,8 @@ pub struct CivilisationRules {
     creation_effects: BTreeMap<CreationTarget, Vec<(Option<Tech>, u32)>>,
     unit_traits: BTreeMap<UnitKind, traits::NativeTraits>,
     team_unit_stats: team_stats::TeamStats,
+    #[serde(skip)]
+    steps: imported::Steps,
 }
 
 impl CivilisationRules {
@@ -137,6 +139,7 @@ impl CivilisationRules {
             creation_effects: BTreeMap::new(),
             unit_traits: BTreeMap::new(),
             team_unit_stats: BTreeMap::new(),
+            steps: imported::Steps::default(),
         }
     }
 
@@ -201,6 +204,7 @@ impl CivilisationRules {
 
     pub fn add_imported_research(&mut self, tech: Tech, research: ImportedResearch) {
         self.imported_research.insert(tech, research);
+        self.steps = Default::default();
     }
 
     pub fn imported_unit(&self, kind: UnitKind) -> Option<&ImportedUnit> {
@@ -242,6 +246,7 @@ impl CivilisationRules {
     pub fn add_triggered_upgrade(&mut self, upgrade: TriggeredUpgrade) {
         if !self.triggered_upgrades.contains(&upgrade) {
             self.triggered_upgrades.push(upgrade);
+            self.steps = Default::default();
         }
     }
 
@@ -249,6 +254,7 @@ impl CivilisationRules {
         let word = &mut self.available_units[kind as usize / 64];
         let bit = 1_u64 << (kind as usize % 64);
         *word = (*word & !bit) | (u64::from(available) * bit);
+        self.steps = Default::default();
     }
 
     pub fn set_building_available(&mut self, kind: BuildingKind, available: bool) {
@@ -273,11 +279,6 @@ impl CivilisationRules {
         self.unavailable_techs & tech.bit() == 0
             && (self.techs.get(tech as usize).is_some()
                 || self.imported_research.contains_key(&tech))
-    }
-
-    /// Resolve the identity that an order for this kind will actually queue.
-    pub fn upgrade_unit(&self, kind: UnitKind, researched: u128) -> UnitKind {
-        imported::resolve(kind, researched, self.replacements())
     }
 
     pub fn replacements(&self) -> impl Iterator<Item = TriggeredUpgrade> + Clone + '_ {
