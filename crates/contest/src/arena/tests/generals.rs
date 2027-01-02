@@ -1,7 +1,7 @@
 use super::entry::general;
 use crate::{
     arena::{
-        League, Player, Who, ground, scene, site,
+        League, Player, Who, campaign, deploy, goals, ground, scene, site,
         trial::{self, Row},
     },
     entry::check,
@@ -43,11 +43,16 @@ fn level(scene: &scene::Scene) -> ground::Field {
 
 /// One fight on level land with plain soldiers.
 fn play(kind: &str, minds: [Who; 2]) -> Row {
-    let scenes = scene::all(League::Generals).unwrap();
+    let (world, field, scene, job) = set_up(kind, minds);
+    trial::play(world, &field, &scene, job, None, false).unwrap()
+}
+
+fn set_up(kind: &str, minds: [Who; 2]) -> (GameWorld, ground::Field, scene::Scene, trial::Job) {
+    let mut scenes = scene::all(League::Generals).unwrap();
     let i = scenes.iter().position(|s| s.kind == kind).unwrap();
-    let scene = &scenes[i];
-    let field = level(scene);
-    let job = trial::jobs(i, scene, 0, 0, &[Who::Today, Who::Idle])
+    let scene = scenes.swap_remove(i);
+    let field = level(&scene);
+    let job = trial::jobs(i, &scene, 0, 0, &[Who::Today, Who::Idle])
         .into_iter()
         .find(|job| {
             job.minds[0] == Player::Mind(minds[0])
@@ -56,7 +61,34 @@ fn play(kind: &str, minds: [Who; 2]) -> Row {
         .unwrap();
     let size = scene.ground.frame().size;
     let world = GameWorld::new(WorldConfig::new(size.x, size.y, Seed(job.seed)).unwrap());
-    trial::play(world.unwrap(), &field, scene, job, None, false).unwrap()
+    (world.unwrap(), field, scene, job)
+}
+
+#[test]
+fn a_freed_town_that_burned_down_is_not_won() {
+    let (mut world, field, scene, job) = set_up("lost-towns", [Who::Today; 2]);
+    let mut armies = deploy::armies(&mut world, &field, &scene, job, None).unwrap();
+    let towns: Vec<_> = (armies[1..].iter())
+        .flat_map(|army| army.towns.iter().map(|town| (army.player, town.0)))
+        .collect();
+    assert_eq!(towns.len(), 3);
+    for (owner, town) in towns {
+        armies[0].taken.insert(town);
+        world.issue_delete(owner, &[town]).unwrap();
+    }
+    let (share, won) = goals::look(&world, scene.sides[0].goal, &armies, 0);
+    assert!(share == 0. && !won);
+}
+
+#[test]
+fn a_realm_left_with_a_taken_town_is_still_marched_on() {
+    let (mut world, field, scene, job) = set_up("three-realms", [Who::Today; 2]);
+    let mut armies = deploy::armies(&mut world, &field, &scene, job, None).unwrap();
+    // As if each of the two had lost its town and taken the other's.
+    let (head, tail) = armies.split_at_mut(2);
+    std::mem::swap(&mut head[1].towns, &mut tail[0].towns);
+    let rivals = campaign::rivals(&world, &armies);
+    assert!(rivals.iter().all(|rival| rival.town.is_some()));
 }
 
 /// A cut whose first army would stand in a closed clearing, or whose ends no way joins. Walls of
@@ -66,7 +98,7 @@ fn land_with_woods_where_an_army_gathers_is_refused() {
     let scenes = scene::all(League::Generals).unwrap();
     let i = scenes.iter().position(|s| s.kind == "generals").unwrap();
     let scene = &scenes[i];
-    let job = trial::jobs(i, scene, 0, 0, &[Who::Today])[0];
+    let job = trial::jobs(i, &scene, 0, 0, &[Who::Today])[0];
     let anchor = scene.ground.frame().at(scene::Place::Home, 0);
     let fate = |wood: &dyn Fn(i32, i32) -> bool| {
         let size = scene.ground.frame().size;

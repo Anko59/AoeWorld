@@ -40,9 +40,13 @@ pub(super) fn look(w: &GameWorld, goal: Goal, armies: &[Army], role: usize) -> (
             let foreign = || armies.iter().filter(|a| a.player != army.player);
             let alive = army.fights_on(w);
             // Of several realms, only the one that took a town gains by its fall. A town to be
-            // freed must be taken, not razed.
-            let gained =
-                |id| army.taken.contains(id) || goal == Goal::Take && army.razed.contains(id);
+            // freed must stand, and be his.
+            let gained = |id: &_| match goal {
+                Goal::Retake => w
+                    .building(*id)
+                    .is_some_and(|b| b.hp > 0 && b.player == army.player),
+                _ => army.taken.contains(id) || army.razed.contains(id),
+            };
             let own: Vec<_> = foreign()
                 .flat_map(|a| &a.towns)
                 .map(|(id, _)| f64::from(u8::from(gained(id))))

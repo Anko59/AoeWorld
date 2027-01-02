@@ -216,17 +216,7 @@ pub(super) fn play(
         if sample {
             callgrind::start_instrumentation();
         }
-        let rivals: Vec<_> = (armies.iter())
-            .map(|army| campaign::Rival {
-                player: army.player,
-                town: (army.towns.iter())
-                    .find(|(id, _)| {
-                        let town = w.building(*id).filter(|b| b.hp > 0);
-                        town.is_some_and(|b| b.player == army.player)
-                    })
-                    .map(|town| town.1),
-            })
-            .collect();
+        let rivals = campaign::rivals(&w, &armies);
         for (army, side) in armies.iter_mut().zip(&scene.sides) {
             army.join(&w);
             let led = side.captains > 0 && army.mind.is_some();

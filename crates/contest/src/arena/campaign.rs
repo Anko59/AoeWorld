@@ -95,6 +95,24 @@ pub(super) struct Rival {
     pub town: Option<TileRect>,
 }
 
+/// Every realm with a town it holds: one of its first towns, else one it has taken.
+pub(super) fn rivals(w: &GameWorld, armies: &[Army]) -> Vec<Rival> {
+    (armies.iter())
+        .map(|army| {
+            let taken = armies.iter().filter(|other| other.player != army.player);
+            let towns = army.towns.iter().chain(taken.flat_map(|a| &a.towns));
+            let held = |id| w.building(id).filter(|b| b.hp > 0).map(|b| b.player);
+            Rival {
+                player: army.player,
+                town: towns
+                    .copied()
+                    .find(|&(id, _)| held(id) == Some(army.player))
+                    .map(|(_, town)| town),
+            }
+        })
+        .collect()
+}
+
 /// One second of the player.
 pub(super) fn lead(
     world: &mut GameWorld,

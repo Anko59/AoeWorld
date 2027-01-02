@@ -16,9 +16,6 @@ const DOUBT: f64 = 0.05;
 #[derive(Serialize, Deserialize)]
 pub(super) struct Ledger {
     version: u32,
-    /// Whose tournament it is. Each keeps a file of its own.
-    #[serde(default)]
-    league: League,
     updated: String,
     engine: String,
     pub leader: String,
@@ -173,7 +170,7 @@ pub(super) fn add(
     let mut ledger = if path.exists() {
         serde_json::from_slice(&fs::read(path)?)?
     } else {
-        Ledger::new(league)?
+        Ledger::new()?
     };
     ledger.play(played, cost, engine, date, league)?;
     fs::write(path, serde_json::to_vec(&ledger)?)?;
@@ -182,10 +179,9 @@ pub(super) fn add(
 }
 
 impl Ledger {
-    pub fn new(league: League) -> Result<Self, BoxError> {
+    pub fn new() -> Result<Self, BoxError> {
         Ok(Self {
             version: VERSION,
-            league,
             updated: String::new(),
             engine: String::new(),
             leader: "Today".into(),
@@ -208,7 +204,11 @@ impl Ledger {
         if self.version != VERSION {
             return Err(format!("the file has version {}, not {VERSION}", self.version).into());
         }
-        if self.league != league {
+        let scenes = scene::all(league)?;
+        // No kind of scene is in both tournaments.
+        if !self.kinds.is_empty()
+            && !(self.kinds.iter()).any(|k| scenes.iter().any(|s| s.kind == k.kind))
+        {
             return Err("the file belongs to the other tournament".into());
         }
         if !played.civilisations {
@@ -227,7 +227,7 @@ impl Ledger {
             });
             self.runs.clear();
         }
-        self.kinds = scene::all(league)?
+        self.kinds = scenes
             .into_iter()
             .map(|s| Kind {
                 kind: s.kind,
