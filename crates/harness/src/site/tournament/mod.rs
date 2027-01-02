@@ -2,6 +2,7 @@
 //! deployed with the other pages) read `results.json` from the `ai-results`
 //! branch, which `make ai-dashboard` refreshes from the machine that plays
 //! the games (docs/site.md).
+mod families;
 pub(crate) mod finals;
 mod groups;
 pub(crate) mod live;
