@@ -137,7 +137,7 @@ pub(super) fn measure(
 }
 
 /// The start of the names of the functions through which the game asks a mind.
-const ASKED: &str = "mind_thinks";
+const ASKED: &str = "aoe_contest::arena::instructions::mind_thinks_";
 
 /// Hands the game's questions to a mind, each through a function that Callgrind can name.
 #[derive(Debug)]
@@ -199,7 +199,7 @@ pub(super) fn own_costs(text: &str) -> (u64, u64) {
             // `(id) name` names a function for the first time, `(id)` again.
             let (id, name) = rest.trim().split_once(' ').unwrap_or((rest.trim(), ""));
             if !name.is_empty() {
-                names.insert(id, name.contains(ASKED));
+                names.insert(id, name.starts_with(ASKED));
             }
             if callee.is_some() {
                 asked = names.get(id).copied().unwrap_or(false);
