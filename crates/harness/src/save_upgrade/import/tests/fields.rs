@@ -214,3 +214,18 @@ pub(super) fn with_guards_since_114(world: &WorldSnapshot) -> Vec<u8> {
     }
     bytes
 }
+
+/// It fails as soon as a built-in unit is added and `source_units` does not know it.
+#[test]
+fn a_current_save_keeps_every_unit_kind() {
+    use crate::save_upgrade::import::older::{Changes, Older};
+    use aoe_simulation::{UnitKind, WORLD_SNAPSHOT_VERSION};
+    use serde::Deserialize;
+    let kinds = UnitKind::CODES.to_vec();
+    let bytes = postcard::to_allocvec(&kinds).unwrap();
+    let changes = Changes::since(WORLD_SNAPSHOT_VERSION);
+    let mut reader = postcard::Deserializer::from_bytes(&bytes);
+    let read = Vec::<UnitKind>::deserialize(Older::new(&mut reader, &changes)).unwrap();
+    assert_eq!(read, kinds);
+    assert_eq!(changes.added(), 0);
+}
