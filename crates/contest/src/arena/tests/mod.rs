@@ -211,11 +211,19 @@ fn a_borrowed_soldier_is_sent_where_he_can_walk() {
     for job in trial::jobs(i, scene, 0, 0, &[Who::Today, Who::Idle]) {
         let frame = scene.ground.frame();
         let config = WorldConfig::new(frame.size.x, frame.size.y, Seed(job.seed)).unwrap();
-        let mut world = GameWorld::new(config).unwrap();
         let corners = [0, 1].map(|end| frame.at(Place::Corner, end));
-        generals::plant(&mut world, |tile| corners.contains(&tile));
-        assert!(!world.tile_passable(corners[0]));
-        let row = trial::play(world, &generals::level(scene), scene, job, None, false);
+        let land = || {
+            let mut world = GameWorld::new(config).unwrap();
+            generals::plant(&mut world, |tile| corners.contains(&tile));
+            assert!(!world.tile_passable(corners[0]));
+            world
+        };
+        let field = generals::level(scene);
+        let mut world = land();
+        for army in deploy::armies(&mut world, &field, scene, job, None).unwrap() {
+            assert!(world.tile_passable(army.aside), "{:?}", army.aside);
+        }
+        let row = trial::play(land(), &field, scene, job, None, false);
         assert!(row.is_ok(), "{:?}", row.err());
     }
 }

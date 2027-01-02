@@ -207,7 +207,9 @@ pub(super) fn play(
         soldier_ticks: 0,
         milliseconds: 0.,
     };
+    let mut last = 0;
     for second in 0..scene.seconds {
+        last = second;
         let event = scene.sides.iter().any(|side| {
             side.orders.iter().any(|order| order.0 == second)
                 || side.borrowed && (second == borrowed || second == borrowed + 4)
@@ -336,6 +338,11 @@ pub(super) fn play(
         grade.leader = army
             .leader
             .is_some_and(|id| w.unit(id).is_some_and(|u| u.hp > 0));
+        // Who is left alone in a duel has won it, also when nobody had met yet.
+        if scene.duel() && row.crashed[1 - role] {
+            let end = last * hz;
+            (grade.goal, grade.held) = (true, grade.held.or(Some(end)));
+        }
         grade.points = points(side.goal, grade, scene.seconds * hz);
         if row.crashed[role] {
             (grade.goal, grade.held, grade.points) = (false, None, 0.);
