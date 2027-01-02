@@ -121,6 +121,12 @@ fn ten_fields_of_one_mind_are_no_chance_and_eight_to_two_may_be() {
     assert!(chance(10, 0) < 0.05 / 18.);
     assert!(chance(8, 2) > 0.05);
     assert_eq!(chance(0, 0), 1.);
+    assert!((chance(10, 0) - 2. / 1024.).abs() < 1e-12);
+    assert!((chance(8, 2) - 112. / 1024.).abs() < 1e-12);
+    assert_eq!(chance(540, 540), 1.);
+    // The normal approximation with its correction says 0.1221.
+    assert!((chance(2_000, 2_100) - 0.1221).abs() < 2e-4);
+    assert!(chance(1_500, 2_600) < 1e-9);
 }
 
 #[test]

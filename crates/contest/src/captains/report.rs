@@ -94,13 +94,16 @@ fn mean(values: impl Iterator<Item = f64>) -> f64 {
 /// A field is one observation, however often chance was drawn on it.
 pub(super) fn chance(wins: usize, losses: usize) -> f64 {
     let n = wins + losses;
-    let mut term = 0.5_f64.powi(n as i32);
-    let mut tail = term;
-    for i in 1..=wins.min(losses) {
-        term *= (n + 1 - i) as f64 / i as f64;
-        tail += term;
+    // The likeliest count of the tail in logarithms, since 0.5 to the power n leaves the range
+    // of numbers, and the others as shares of it.
+    let (mut most, mut share, mut shares) = (n as f64 * 0.5_f64.ln(), 1., 1.);
+    for i in (1..=wins.min(losses)).rev() {
+        let step = i as f64 / (n + 1 - i) as f64;
+        most -= step.ln();
+        share *= step;
+        shares += share;
     }
-    (2. * tail).min(1.)
+    (2. * most.exp() * shares).min(1.)
 }
 
 /// `mind` and today's mind in the same circumstances, by field.

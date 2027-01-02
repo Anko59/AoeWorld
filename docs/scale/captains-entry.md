@@ -24,10 +24,12 @@ mind the game ships with. A position counts 1,024 to a tile.
 The same view must give the same answer, so a mind keeps nothing between two calls. An
 order to a dead or foreign company is ignored.
 
-The build refuses a file that names another crate or module, a part of `std` other than
-plain values and ordered collections, `unsafe`, `static`, `HashMap`, its own macros or
-modules, raw texts or raw pointers. The message says which word. The rules are in
-[`entry.rs`](../../crates/contest/src/entry.rs). Write one `use` for each module.
+The build reads the syntax of the file and refuses all that is not listed in
+[`entry.rs`](../../crates/contest/src/entry.rs). Allowed are `crate::captain`, the parts of
+`std` with plain values and ordered collections, the usual derives and the macros `vec`,
+`matches`, `format`, `write`, `assert` and `unreachable`. Refused are paths that start with
+`::`, `unsafe`, `static`, `HashMap`, own macros or modules, raw names and raw pointers.
+The message says what it met.
 
 ## Play it here
 
