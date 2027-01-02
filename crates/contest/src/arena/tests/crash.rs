@@ -77,6 +77,8 @@ fn a_mind_that_panics_loses_its_game_and_the_run_goes_on() {
             if kind != "march" {
                 let left = row.grades.iter().zip(broken).find(|(_, b)| !b).unwrap().0;
                 assert!(left.goal && left.points >= 50., "{kind}: {left:?}");
+                // At the tick of the crash: a mind is asked before its game has run a second.
+                assert!(left.held.is_some_and(|tick| tick > 0), "{kind}: {left:?}");
             }
             // The game ended there.
             assert!(
