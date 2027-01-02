@@ -157,3 +157,27 @@ async fn the_merged_winner_plays_its_seat_and_todays_ai_the_other() {
 }
 
 mod optional;
+
+/// A confined program cannot read its own clock, so the game reads it from outside.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_time_of_another_program_is_read_from_outside() {
+    use super::program::thread_micros;
+    let mut busy = std::process::Command::new("sh")
+        .args(["-c", "while :; do :; done"])
+        .spawn()
+        .expect("a shell");
+    let end = std::time::Instant::now() + Duration::from_secs(20);
+    while thread_micros(busy.id()) < 1_000 && std::time::Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let spent = thread_micros(busy.id());
+    busy.kill().expect("it still runs");
+    busy.wait().expect("it ends");
+    assert!(spent >= 1_000, "{spent} microseconds");
+    assert_eq!(
+        thread_micros(busy.id()),
+        0,
+        "nothing is known of one that is gone"
+    );
+}
