@@ -112,7 +112,7 @@ pub(crate) struct Wildlife {
     /// Marks wild animals that changed, for the map-only journal.
     revision: u64,
     /// Living animals and retained carcasses, for local food replacement.
-    cells: BTreeMap<(i32, i32), IdList>,
+    cells: aoe_map::FastMap<(i32, i32), IdList>,
     /// Chasing/fleeing animals get a cleanup step if nearby units disappear.
     engaged: IdTree,
     /// Unit buckets are queried by key, never in hash order.

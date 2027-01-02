@@ -161,3 +161,49 @@ fn predator_placement_checks_the_final_tile_across_a_range_boundary() {
         assert!(world.far_from_villages(animal.position.tile_floor(), wolf));
     }
 }
+
+#[test]
+fn dispersal_tracks_the_last_pair_through_moves_losses_and_restore() {
+    let kind = AnimalKind::Deer;
+    let far = (40, 1);
+    let mut r = Ranges::default();
+    herd(&mut r, HOME, kind, 4, 0);
+    herd(&mut r, EAST, kind, 4, 1);
+    herd(&mut r, far, kind, 2, 2);
+    let progress = |r: &Ranges| r.stock(HOME, kind).unwrap().fraction;
+    r.step_ids(&[HOME]);
+    let first = progress(&r);
+    assert_eq!(first, rate(kind).div_ceil(13));
+    // The pair is no longer together.
+    r.shift(far, kind, 0, 1);
+    r.shift(EAST, kind, 1, 0);
+    r.step_ids(&[HOME]);
+    assert_eq!(progress(&r), first, "exactly half does not disperse");
+    r.set_land(EAST, 500);
+    r.step_ids(&[HOME]);
+    assert_eq!(progress(&r), first + rate(kind));
+    r.take_back(far, EAST, kind, 1);
+    let mut restored = Ranges::restore(&r.records());
+    for r in [&mut r, &mut restored] {
+        r.step_ids(&[HOME]);
+        assert_eq!(progress(r), 2 * first + rate(kind));
+        assert!(r.take(far, kind));
+        r.step_ids(&[HOME]);
+        assert_eq!(progress(r), 2 * first + rate(kind));
+    }
+}
+
+#[test]
+fn a_new_pair_can_supply_a_depleted_range_on_the_same_turn() {
+    let kind = AnimalKind::Deer;
+    let mut r = Ranges::default();
+    herd(&mut r, HOME, kind, 2, 0);
+    herd(&mut r, EAST, kind, 2, 1);
+    herd(&mut r, (5, 1), kind, 2, 2);
+    for _ in 0..40 {
+        r.step_ids(&[EAST]);
+    }
+    r.step_ids(&[EAST, HOME]);
+    assert_eq!(alive(&r, EAST, kind), 2);
+    assert_eq!(r.stock(HOME, kind).unwrap().fraction, rate(kind));
+}

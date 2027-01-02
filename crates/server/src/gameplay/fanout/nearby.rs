@@ -1,8 +1,9 @@
 //! Sparse entities bucketed by area once per tick so sessions can visit their region.
 use super::super::relics;
 use aoe_core::{PlayerId, TileCoord, TileRect};
+use aoe_map::FastMap;
 use aoe_simulation::{GameAnimal, GameWorld, Projectile};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 /// Tiles on a side of one bucket.
 const CELL: i32 = 32;
@@ -14,12 +15,12 @@ fn cell(tile: TileCoord) -> (i32, i32) {
 /// Entries in id order, and each bucket's entries as ascending indices.
 struct Buckets<T> {
     items: Vec<T>,
-    cells: HashMap<(i32, i32), Vec<u32>>,
+    cells: FastMap<(i32, i32), Vec<u32>>,
 }
 
 impl<T> Buckets<T> {
     fn new(items: Vec<T>, tile: impl Fn(&T) -> TileCoord) -> Self {
-        let mut cells = HashMap::<_, Vec<u32>>::new();
+        let mut cells = FastMap::<_, Vec<u32>>::default();
         for (at, item) in items.iter().enumerate() {
             cells.entry(cell(tile(item))).or_default().push(at as u32);
         }
