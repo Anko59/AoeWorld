@@ -37,12 +37,30 @@ pub(crate) fn within_autonomous_pursuit(
 }
 
 impl GameWorld {
+    /// The player's own choice: the Captain of these soldiers leaves it.
     pub fn issue_stance(
         &mut self,
         player: PlayerId,
         ids: &[EntityId],
         stance: CombatStance,
     ) -> Result<(), EconomyError> {
+        let living = self.change_stance(player, ids, stance)?;
+        for id in &living {
+            // Everybody in the list had a record when his stance changed.
+            if let Some(&index) = self.lookup.get(id) {
+                self.units[index].state.stance_ordered = true;
+            }
+        }
+        Ok(())
+    }
+
+    /// Everybody whose stance it is now.
+    pub(in crate::game_world) fn change_stance(
+        &mut self,
+        player: PlayerId,
+        ids: &[EntityId],
+        stance: CombatStance,
+    ) -> Result<Vec<EntityId>, EconomyError> {
         if ids.is_empty() || ids.len() > aoe_core::MAX_FORMATION_MEMBERS {
             return Err(EconomyError::OrderTooLarge);
         }
@@ -71,7 +89,7 @@ impl GameWorld {
         if living.is_empty() {
             return Err(EconomyError::UnknownEntity);
         }
-        for id in living {
+        for &id in &living {
             self.combat.quiet.wake(id);
             self.vassal_player_override(id);
             if self
@@ -84,7 +102,7 @@ impl GameWorld {
             }
             self.units[self.lookup[&id]].state.stance = stance;
         }
-        Ok(())
+        Ok(living)
     }
 
     pub(super) fn advance_acquisition(&mut self, changed: &mut Vec<EntityId>) {

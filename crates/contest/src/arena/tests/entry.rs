@@ -4,7 +4,7 @@ use crate::{
 };
 
 #[path = "../../captains/example.rs"]
-mod example;
+pub(super) mod example;
 #[path = "../../generals/example.rs"]
 pub(super) mod general;
 
@@ -14,7 +14,7 @@ const EXAMPLE: &str = include_str!("../../captains/example.rs");
 fn the_example_of_the_guide_is_a_mind() {
     assert_eq!(
         check("example", EXAMPLE, "captain").unwrap(),
-        "Asks today's Captain and changes nothing."
+        "Asks today's Captain, and lets the archers stand staggered and hold their ground."
     );
     assert_eq!(example::Mind.watches_march(), TodaysCaptain.watches_march());
     for name in ["", "Mind", "today", "idle", "a-b", "../x", "1st"] {
@@ -95,10 +95,15 @@ fn no_name_or_sentence_stops_the_site() {
         "\"units\" : [ {",
         "\"buildings\": [",
     ] {
-        let source = EXAMPLE.replacen("Asks today's Captain and changes nothing.", idea, 1);
+        let source = EXAMPLE.replacen(
+            "Asks today's Captain, and lets the archers stand staggered and hold their ground.",
+            idea,
+            1,
+        );
         assert!(check("a", &source, "captain").is_err(), "{idea}");
     }
-    let source = EXAMPLE.replacen("nothing.", "no footprint, units or pages.", 1);
+    let source = EXAMPLE.replacen("hold their ground.", "no footprint, units or pages.", 1);
+    assert_ne!(source, EXAMPLE);
     check("a", &source, "captain").unwrap();
 }
 

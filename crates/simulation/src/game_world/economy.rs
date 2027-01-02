@@ -85,7 +85,7 @@ pub use abbot::{AbbotGoal, AbbotOrder, AbbotStatus};
 pub use captain::{
     ArmyMarch, CaptainActor, CaptainCompany, CaptainMind, CaptainOrder, CaptainPlan,
     CaptainSighting, CaptainSite, CaptainSoldier, CaptainState, CaptainStatus, CaptainView,
-    CaptainWork, CompanyKind, CompanyStatus, RecruitView, TodaysCaptain,
+    CaptainWork, CompanyKind, CompanyPosture, CompanyStatus, RecruitView, TodaysCaptain,
 };
 pub use ranger::{RangerGoal, RangerOrder, RangerStatus};
 

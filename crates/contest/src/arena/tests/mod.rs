@@ -227,3 +227,30 @@ fn a_borrowed_soldier_is_sent_where_he_can_walk() {
         assert!(row.is_ok(), "{:?}", row.err());
     }
 }
+
+/// Through the example of the guide, as an entered file would.
+#[test]
+fn a_mind_sets_the_formation_and_stance_of_its_archers() {
+    use aoe_core::{CombatStance, Formation, PlayerId};
+    let scenes = scene::all(League::Captains).unwrap();
+    let i = scenes.iter().position(|s| s.kind == "march").unwrap();
+    let scene = &scenes[i];
+    let job = trial::jobs(i, scene, 0, 0, &[Who::Today])[0];
+    let mut field = generals::level(scene);
+    field.realms[0].pool = vec![UnitKind::Archer; 80];
+    let size = scene.ground.frame().size;
+    let config = WorldConfig::new(size.x, size.y, Seed(job.seed)).unwrap();
+    let mut world = GameWorld::new(config).unwrap();
+    deploy::armies(&mut world, &field, scene, job, None).unwrap();
+    world.set_captain_mind(PlayerId(0), std::sync::Arc::new(entry::example::Mind));
+    for _ in 0..2 * world.config().tick_hz {
+        world.advance();
+    }
+    let mut archers = 0;
+    for u in world.units().filter(|u| u.kind != UnitKind::Captain) {
+        assert_eq!(u.stance, CombatStance::StandGround);
+        assert_eq!(world.formation(u.id), Some(Formation::Staggered));
+        archers += 1;
+    }
+    assert!(archers > 5);
+}

@@ -12,13 +12,14 @@ mod mind;
 mod office;
 mod orders;
 mod owner_orders;
+mod posture;
 mod reinforcement;
 mod status;
 mod succession;
 mod today;
 pub use mind::{
     ArmyMarch, CaptainActor, CaptainCompany, CaptainMind, CaptainOrder, CaptainPlan,
-    CaptainSighting, CaptainSite, CaptainSoldier, CaptainView, RecruitView,
+    CaptainSighting, CaptainSite, CaptainSoldier, CaptainView, CompanyPosture, RecruitView,
 };
 pub use status::{CaptainStatus, CompanyKind, CompanyStatus};
 pub(crate) use succession::WaitingArmy;

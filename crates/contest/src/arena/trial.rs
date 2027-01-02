@@ -209,7 +209,6 @@ pub(super) fn play(
     };
     let mut last = 0;
     for second in 0..scene.seconds {
-        last = second;
         let event = scene.sides.iter().any(|side| {
             side.orders.iter().any(|order| order.0 == second)
                 || side.borrowed && (second == borrowed || second == borrowed + 4)
@@ -293,6 +292,7 @@ pub(super) fn play(
             }
             w.set_human_views(&views);
             w.advance();
+            last = second * hz + tick;
             row.crashed = [0, 1].map(|i| armies.get(i).is_some_and(|a| a.crash.happened()));
             let crashed = row.crashed.contains(&true);
             if !crashed && (count || tick % (hz / 2).max(1) != 0) {
@@ -340,8 +340,7 @@ pub(super) fn play(
             .is_some_and(|id| w.unit(id).is_some_and(|u| u.hp > 0));
         // Who is left alone in a duel has won it, also when nobody had met yet.
         if scene.duel() && row.crashed[1 - role] {
-            let end = last * hz;
-            (grade.goal, grade.held) = (true, grade.held.or(Some(end)));
+            (grade.goal, grade.held) = (true, grade.held.or(Some(last)));
         }
         grade.points = points(side.goal, grade, scene.seconds * hz);
         if row.crashed[role] {

@@ -121,6 +121,10 @@ impl Economy {
                     h.update(&to.y.to_le_bytes());
                     h.update(&[u8::from(attack_move)]);
                 }
+                if company.formation != Default::default() || company.reform {
+                    h.update(b"posture");
+                    h.update(&[company.formation as u8, u8::from(company.reform)]);
+                }
                 for member in &company.members {
                     h.update(&member.0.to_le_bytes());
                 }

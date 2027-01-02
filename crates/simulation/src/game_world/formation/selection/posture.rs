@@ -49,6 +49,13 @@ pub struct GroupProbe {
 }
 
 impl GameWorld {
+    /// Everybody in the formation of `id`.
+    pub(crate) fn formation_group(&self, id: EntityId) -> Option<Vec<EntityId>> {
+        let leader = self.units[*self.lookup.get(&id)?].formation?;
+        let members = &self.formations.get(&leader)?.members;
+        Some(members.iter().map(|m| m.id).collect())
+    }
+
     pub(crate) fn group_size(&self, leader: EntityId) -> Option<usize> {
         self.formations
             .get(&leader)

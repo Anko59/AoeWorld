@@ -77,16 +77,17 @@ pub use economy::{
     BASE_FISH_TRAP_FOOD, BUILDING_RULES, BUILDINGS_PER_PLAYER, BehaviourScene, BuildingKind,
     BuildingRules, CaptainActor, CaptainCompany, CaptainMind, CaptainOrder, CaptainPlan,
     CaptainSighting, CaptainSite, CaptainSoldier, CaptainState, CaptainStatus, CaptainView,
-    CaptainWork, CarriedResource, CompanyKind, CompanyStatus, ConstructionState, ConstructionWork,
-    EconomyError, GameBuilding, GarrisonedUnit, GatherWork, GeneralMind, GeneralPlan, GeneralView,
-    HoldingSpan, LandControl, LateGameSeat, LateGameSeeded, MARKET_RULES, MAX_BUILD_GROUP,
-    MarketPrices, MarketRules, PlayerEconomy, ProductionEntry, ProductionKind, RallyPoint,
-    RallyTarget, RangerGoal, RangerOrder, RangerStatus, RecruitView, STEWARD_RULES, STEWARD_SPANS,
-    STEWARD_STALL_SECONDS, ScoutWork, SeatMark, StewardRules, StewardSettings, StewardStatus,
-    StewardWait, StewardWork, Stockpile, TickPhase, TodaysCaptain, TodaysGeneral, UnitKind,
-    UnitTask, VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob, VassalJobs,
-    VassalSettings, VassalSquad, VassalStatus, VassalWait, VillageRules, WOOD_UPKEEP_FREE_MINUTES,
-    WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES, WorldLimits, trainable_units,
+    CaptainWork, CarriedResource, CompanyKind, CompanyPosture, CompanyStatus, ConstructionState,
+    ConstructionWork, EconomyError, GameBuilding, GarrisonedUnit, GatherWork, GeneralMind,
+    GeneralPlan, GeneralView, HoldingSpan, LandControl, LateGameSeat, LateGameSeeded, MARKET_RULES,
+    MAX_BUILD_GROUP, MarketPrices, MarketRules, PlayerEconomy, ProductionEntry, ProductionKind,
+    RallyPoint, RallyTarget, RangerGoal, RangerOrder, RangerStatus, RecruitView, STEWARD_RULES,
+    STEWARD_SPANS, STEWARD_STALL_SECONDS, ScoutWork, SeatMark, StewardRules, StewardSettings,
+    StewardStatus, StewardWait, StewardWork, Stockpile, TickPhase, TodaysCaptain, TodaysGeneral,
+    UnitKind, UnitTask, VASSAL_LIMIT, VASSAL_RADIUS, VILLAGE_RULES, VassalEffects, VassalJob,
+    VassalJobs, VassalSettings, VassalSquad, VassalStatus, VassalWait, VillageRules,
+    WOOD_UPKEEP_FREE_MINUTES, WOOD_UPKEEP_LEAVES, WOOD_UPKEEP_PRICE_MINUTES, WorldLimits,
+    trainable_units,
 };
 pub use facing::{Facing, facing_for};
 pub use formation::{FormationMoveRequest, GroupProbe, PreparedFormationMove};
@@ -126,6 +127,10 @@ pub struct GameUnit {
     /// Promoted company officer; retained on the corpse for its native hero poses.
     pub sergeant: bool,
     pub stance: aoe_core::CombatStance,
+    /// The player chose the stance, so a Captain's mind leaves it. Goes where the stance goes,
+    /// also through a building. Like the minds, neither saved nor hashed.
+    #[serde(skip)]
+    pub stance_ordered: bool,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct MovementOrder {

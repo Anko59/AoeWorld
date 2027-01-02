@@ -202,6 +202,7 @@ impl GameWorld {
             } else {
                 Default::default()
             },
+            stance_ordered: false,
         };
         if kind == UnitKind::King {
             if self.king(player).is_none() {
