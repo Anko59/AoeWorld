@@ -42,6 +42,12 @@ make captains-cost
 [`scenes.json`](../../crates/contest/src/captains/scenes.json). The results are in
 `.cache/captains/results.md`, every fight in `games.json`.
 
+## Play it on GitHub
+
+The file goes to `captains/` of [Anko59/AoeWorld-ais](https://github.com/Anko59/AoeWorld-ais).
+A run of **Captains trial** with its name adds the results to the
+[page](https://anko59.github.io/AoeWorld/captains.html).
+
 ## How it is judged
 
 [Captains' trial](captains.md) lists the scenes and the points. Every kind of scene is

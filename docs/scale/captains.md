@@ -97,11 +97,14 @@ it needs in every kind, and the largest lead in its weakest kind. Without one, t
 
 ## The page
 
-`crates/contest/page/` holds the page: `captains.html` with `{{NAV}}` for the site's
-navigation, `app.js` and `style.css` for `captains/`. It uses `site.css` and `ai/dom.js`
-of the site. On this machine it reads `captains.json` beside it, on the site the one of
-the `ai-results` branch.
+`crates/contest/page/` holds the page, which the site shows as `captains.html`. It reads
+`captains.json`, the file the runs on GitHub add to: each run of **Captains trial** takes
+the file of the last one, plays, and uploads it again as the artifact `captains-ledger`.
+The site takes the newest one of dev. Nothing writes to the repository.
 
+The run's input `minds` names files in `captains/` of
+[Anko59/AoeWorld-ais](https://github.com/Anko59/AoeWorld-ais). They are checked and built,
+then play in a container without the network.
 ## Computing cost
 
 `make captains-cost` after a run writes `cost.json` and a second table, never mixed

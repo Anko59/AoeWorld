@@ -5,6 +5,7 @@
 //! ([`guard`]).
 mod changes;
 mod collect;
+pub(crate) mod contest;
 pub(crate) mod game;
 mod guard;
 mod look;
@@ -97,6 +98,10 @@ pub(crate) fn run(root: &Path, command: Command) -> Result<()> {
             if checkout {
                 collect::branch::checkout(root, &data, false)?;
                 // Without the film the pages are still worth publishing.
+                match collect::reader(root).and_then(|reader| contest::fetch(&reader, &data)) {
+                    Ok(found) => println!("site: results of the Captains' tournament: {found}"),
+                    Err(error) => eprintln!("site: the Captains' tournament: {error}"),
+                }
                 match collect::reader(root).and_then(|reader| night::fetch(&reader, &data)) {
                     Ok(found) => println!("site: a film of the nightly game: {found}"),
                     Err(error) => eprintln!("site: the film of the nightly game: {error}"),
@@ -188,6 +193,7 @@ pub(crate) fn write(site: &Site, data: &Path, out: &Path) -> Result<()> {
     if site.night.is_some() {
         night::write(data, out)?;
     }
+    contest::write(&pages::layout::nav(contest::NAME, site), data, out)?;
     fs::create_dir_all(out.join("ai"))?;
     fs::write(
         out.join(tournament::NAME),

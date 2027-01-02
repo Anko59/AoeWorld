@@ -23,6 +23,10 @@ pub(crate) fn allowed(relative: &str) -> bool {
         || super::tournament::FILES
             .iter()
             .any(|(file, _)| *file == relative)
+        || super::contest::FILES
+            .iter()
+            .any(|(file, _)| *file == relative)
+        || relative == super::contest::RESULTS
         || super::changes::FILES
             .iter()
             .any(|(file, _)| *file == relative)

@@ -2,10 +2,7 @@
 // Names and ideas are written by coding agents: they only ever become text.
 import { compact, h, number, plural, signed } from '../ai/dom.js';
 
-const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
-const SOURCE = LOCAL
-  ? 'captains.json'
-  : 'https://raw.githubusercontent.com/Anko59/AoeWorld/ai-results/captains.json';
+const SOURCE = 'captains/captains.json';
 const VERSION = 1;
 const BUILT_IN = { Today: 'Today’s Captain', Idle: 'Does nothing' };
 const named = (name) => (Object.hasOwn(BUILT_IN, name) ? BUILT_IN[name] : name.replaceAll('_', ' '));
@@ -26,7 +23,7 @@ const bar = (share, mark) =>
 function first(data) {
   const leader = data.minds.find((mind) => mind.name === data.leader);
   const guests = data.minds.filter((mind) => !Object.hasOwn(BUILT_IN, mind.name));
-  const text = guests.length === 0 ? 'No new mind has played yet.' : leader?.idea;
+  const text = guests.length === 0 ? 'No new Captain has played yet.' : leader?.idea;
   const fights = [...data.runs, ...data.seasons].reduce((sum, run) => sum + run.fights, 0);
   return h(
     'section',
@@ -35,7 +32,7 @@ function first(data) {
     h(
       'dl',
       { class: 'numbers' },
-      tile('New minds', number(guests.length)),
+      tile('New Captains', number(guests.length)),
       tile('Kinds of scene', number(data.kinds.length)),
       tile('Fights', number(fights)),
       tile('Nights', number(new Set(data.runs.map((run) => run.night)).size + data.seasons.reduce((sum, season) => sum + season.nights, 0))),
@@ -81,7 +78,7 @@ function scenes(data, mind, choose) {
     'Scene by scene',
     h(
       'div',
-      { class: 'choose', role: 'group', 'aria-label': 'Mind' },
+      { class: 'choose', role: 'group', 'aria-label': 'Captain' },
       rivals.map((other) =>
         h('button', { type: 'button', 'aria-pressed': String(other === mind), onclick: () => choose(other.name) }, named(other.name)),
       ),
@@ -125,15 +122,15 @@ function everyone(data) {
     );
   };
   return section(
-    'All minds',
-    h('p', { class: 'note' }, 'To lead, a mind must be better in at least one kind of scene and worse in none.'),
+    'All Captains',
+    h('p', { class: 'note' }, 'To lead, a Captain must be better in at least one kind of scene and worse in none.'),
     h(
       'div',
       { class: 'scroll' },
       h(
         'table',
         {},
-        h('thead', {}, h('tr', {}, h('th', {}, 'Mind'), h('th', { class: 'n' }, 'Better in'), h('th', { class: 'n' }, 'Worse in'), h('th', {}, 'Weakest scene'), h('th', { class: 'n' }, 'Nights'))),
+        h('thead', {}, h('tr', {}, h('th', {}, 'Captain'), h('th', { class: 'n' }, 'Better in'), h('th', { class: 'n' }, 'Worse in'), h('th', {}, 'Weakest scene'), h('th', { class: 'n' }, 'Nights'))),
         h('tbody', {}, data.minds.map(row)),
       ),
     ),

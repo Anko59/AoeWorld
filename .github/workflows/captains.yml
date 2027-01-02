@@ -5,7 +5,11 @@ on:
       starts:
         description: Distinct cuts per kind (2 to 64)
         type: number
-        default: 6
+        default: 10
+      minds:
+        description: Captains to play, by name, from captains/ of Anko59/AoeWorld-ais. Empty plays today's alone
+        type: string
+        default: ''
 permissions:
   contents: read
   actions: read
@@ -17,7 +21,7 @@ jobs:
   contest:
     if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     # The civilisation catalogue is private game data: one step downloads it, no artifact holds it.
     environment: ${{ vars.NIGHT_ART == 'on' && 'night-art' || '' }}
     steps:
@@ -41,11 +45,31 @@ jobs:
           key: benchmark-stages-
           restore-keys: benchmark-stages-
           fail-on-cache-miss: true
+      # The results add up from run to run. A lost file must not start them again in silence.
+      - name: Take the results so far
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=captains-ledger&per_page=100" --jq '[.artifacts[] | select(.workflow_run.head_branch == "dev" and (.expired | not))] | max_by(.created_at) | .workflow_run.id // empty')
+          if [ -n "$last" ]; then gh run download "$last" --name captains-ledger --dir .cache/captains-ledger; fi
+      # The build refuses a file that names anything but the game's interface (docs/scale/captains-entry.md).
+      - name: Take the Captains
+        if: inputs.minds != ''
+        env: { MINDS: "${{ inputs.minds }}" }
+        run: |
+          git clone --quiet --depth 1 https://github.com/Anko59/AoeWorld-ais .cache/ais
+          for mind in $MINDS; do
+            [[ "$mind" =~ ^[a-z0-9_]{1,30}$ ]] || { echo "::error::no name of a Captain: $mind"; exit 1; }
+            cp --no-dereference ".cache/ais/captains/$mind.rs" crates/contest/captains/
+          done
       - name: Play
         run: make captains-bench CAPTAINS_ARGS="--starts ${{ inputs.starts }}"
       - name: Count instructions
         continue-on-error: true
         run: make captains-cost
+      - name: Add the results
+        run: |
+          mkdir -p .cache/captains-ledger
+          make captains-bench CAPTAINS_ARGS="--ledger .cache/captains-ledger/captains.json --engine ${{ github.sha }} --date $(date -u +%F)"
       - if: always()
         run: cat .cache/captains/results.md .cache/captains/cost.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -55,3 +79,10 @@ jobs:
           path: .cache/captains
           include-hidden-files: true
           retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: captains-ledger
+          path: .cache/captains-ledger/captains.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90
