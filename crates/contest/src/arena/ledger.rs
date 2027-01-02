@@ -193,6 +193,15 @@ impl Ledger {
         })
     }
 
+    /// Whether `name` leads, with the file of this fingerprint.
+    pub fn leads(&self, name: &str, source: &str) -> bool {
+        let mut entries = self.runs.iter().rev().flat_map(|run| &run.minds);
+        self.leader == name
+            && entries
+                .find(|entry| entry.name == name)
+                .is_some_and(|entry| entry.source == source)
+    }
+
     pub fn play(
         &mut self,
         played: Played,

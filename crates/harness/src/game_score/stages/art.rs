@@ -340,7 +340,7 @@ mod tests {
         assert!(text.contains("    if: github.ref == 'refs/heads/dev'\n"));
         assert!(text.contains("persist-credentials: false"));
         // The best Captain serves under every General.
-        assert!(text.contains("echo \"CAPTAIN=--captain $captain\""));
+        assert!(text.contains("echo \"CAPTAIN=--captain $captain --leads-in "));
         assert!(text.contains("$LEAGUE $CAPTAIN --starts"));
         // Only the results leave the runner. The catalogue lies in local-assets.
         assert_eq!(text.matches("          path: .cache/captains\n").count(), 1);

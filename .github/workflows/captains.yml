@@ -86,7 +86,7 @@ jobs:
           if [ -n "$captain" ]; then
             [[ "$captain" =~ ^[a-z0-9_]{1,30}$ ]] || { echo "::error::no name of a Captain: $captain"; exit 1; }
             cp --no-dereference ".cache/ais/captains/$captain.rs" crates/contest/captains/
-            echo "CAPTAIN=--captain $captain" >> "$GITHUB_ENV"
+            echo "CAPTAIN=--captain $captain --leads-in .cache/captains-ledger/captains.json" >> "$GITHUB_ENV"
           fi
       - name: Play
         run: make captains-bench CAPTAINS_ARGS="$LEAGUE $CAPTAIN --starts ${{ inputs.starts }}"

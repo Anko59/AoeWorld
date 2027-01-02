@@ -67,6 +67,8 @@ fn nights_add_up_until_a_difference_counts() {
         (Verdict::Better, ledger.minds[0].kinds.len())
     );
     assert_eq!(ledger.leader, "new");
+    assert!(ledger.leads("new", "s") && !ledger.leads("new", "changed"));
+    assert!(!ledger.leads("Today", ""));
     // The file as it is stored goes on where it ended.
     let text = serde_json::to_vec(&ledger).unwrap();
     let mut ledger: Ledger = serde_json::from_slice(&text).unwrap();

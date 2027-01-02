@@ -40,6 +40,9 @@ pub(crate) struct Options {
     /// The Captain who serves under every General, instead of today's.
     #[arg(long, requires = "generals")]
     captain: Option<String>,
+    /// The Captains' results. Refuse the Captain unless this very file of his leads there.
+    #[arg(long, requires = "captain")]
+    leads_in: Option<PathBuf>,
     /// Fights at the same time. The results are the same with any number.
     #[arg(long, default_value_t = 4, value_parser = clap::value_parser!(u8).range(1..=64))]
     threads: u8,
@@ -88,6 +91,16 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
     if let Some(name) = &options.captain {
         let found = minds::chosen(League::Captains, std::slice::from_ref(name))?;
         let captain = found.last().copied().unwrap_or_default();
+        if let Some(path) = &options.leads_in {
+            let results: ledger::Ledger = serde_json::from_slice(&fs::read(path)?)?;
+            let [_, source] = captain.about(League::Captains);
+            if !results.leads(name, source) {
+                return Err(format!(
+                    "{name} does not lead with the file he has now: play the Captains again first"
+                )
+                .into());
+            }
+        }
         all.iter_mut().for_each(|scene| scene.captain = captain);
         flags.extend(["--captain", name]);
     }

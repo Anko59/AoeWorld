@@ -107,7 +107,7 @@ to the game do not start a new count.
 
 Each tournament has a file of its own in the same format, `captains.json` and
 `generals.json`. No kind of scene is in both, so a run of the other one is refused. On
-GitHub the Captain who leads serves under every General. When he changes, the Generals start
+GitHub the Captain who leads serves under every General, with the very file he won with. When he changes, the Generals start
 again.
 
 `leader` is the mind that is better in at least one kind and worse in none, with the land
