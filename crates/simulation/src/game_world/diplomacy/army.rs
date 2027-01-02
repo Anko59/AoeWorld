@@ -96,6 +96,7 @@ impl GameWorld {
             let index = self.lookup[&id];
             let stored = &mut self.units[index];
             reset_conquered_unit(&mut stored.state, to);
+            stored.stance_ordered = false;
             stored.next_hit_tick = 0;
             stored.last_movement_error = None;
             stored.unreachable_memo = None;

@@ -22,15 +22,6 @@ impl Army {
 }
 
 impl GameWorld {
-    /// The player chose the stance of these soldiers.
-    pub(in crate::game_world) fn keep_player_stances(&mut self, ids: &[EntityId]) {
-        for &id in ids {
-            if self.captain_of(id).is_some() {
-                self.economy.captains.stances.insert(id);
-            }
-        }
-    }
-
     pub(super) fn set_postures(&mut self, captain: GameUnit, postures: &[CompanyPosture]) {
         let mut named = BTreeSet::new();
         for posture in postures {
@@ -56,7 +47,7 @@ impl GameWorld {
             };
             let members = company.members.clone();
             let men: Vec<_> = (members.into_iter())
-                .filter(|id| !self.economy.captains.stances.contains(id))
+                .filter(|id| !self.units[self.lookup[id]].stance_ordered)
                 .filter_map(|id| self.army_soldier(id))
                 .filter(|u| u.stance != stance && self.autonomous_kind(u.player, u.kind))
                 .map(|u| u.id)
@@ -68,7 +59,8 @@ impl GameWorld {
     }
 
     /// Companies with a new formation line up in it, unless the orders just given already saw to
-    /// it. While one of them fights, or walks among others with another formation, it waits.
+    /// it. While one of them fights it waits. A march keeps the formation it began with until all
+    /// its companies want the same other one; a company alone in its wish waits for the arrival.
     pub(super) fn reform_companies(
         &mut self,
         captain: GameUnit,

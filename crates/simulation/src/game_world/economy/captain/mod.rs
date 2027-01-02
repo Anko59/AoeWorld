@@ -103,8 +103,6 @@ pub(crate) struct Manager {
     /// Soldiers the player ordered directly, with the tick of that order.
     /// Assigned soldiers keep their places until they can serve again.
     pub manual: IdMap<u64>,
-    /// Army soldiers whose stance the player chose. A mind leaves it. Not saved, as its orders.
-    pub stances: IdTree,
     pub work: CaptainWork,
     /// Direct orders completed by company members (cumulative); the benchmark counter.
     pub returns: u64,
@@ -230,7 +228,6 @@ impl GameWorld {
         }
         self.leave_waiting_army(id);
         self.economy.captains.manual.remove(&id);
-        self.economy.captains.stances.remove(&id);
         if let Some(army) = self.economy.captains.armies.remove(&id) {
             self.vacate_army_office(id);
             for member in army.members {
@@ -395,7 +392,6 @@ impl Manager {
             + self.controlled.storage_bytes()
             + self.recruits.storage_bytes()
             + self.manual.storage_bytes()
-            + self.stances.storage_bytes()
             + self.appearance_changes.storage_bytes()
     }
 }

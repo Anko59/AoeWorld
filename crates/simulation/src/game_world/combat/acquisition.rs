@@ -45,7 +45,9 @@ impl GameWorld {
         stance: CombatStance,
     ) -> Result<(), EconomyError> {
         let living = self.change_stance(player, ids, stance)?;
-        self.keep_player_stances(&living);
+        for id in &living {
+            self.units[self.lookup[id]].stance_ordered = true;
+        }
         Ok(())
     }
 

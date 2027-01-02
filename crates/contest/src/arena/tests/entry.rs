@@ -102,7 +102,8 @@ fn no_name_or_sentence_stops_the_site() {
         );
         assert!(check("a", &source, "captain").is_err(), "{idea}");
     }
-    let source = EXAMPLE.replacen("nothing.", "no footprint, units or pages.", 1);
+    let source = EXAMPLE.replacen("hold their ground.", "no footprint, units or pages.", 1);
+    assert_ne!(source, EXAMPLE);
     check("a", &source, "captain").unwrap();
 }
 
