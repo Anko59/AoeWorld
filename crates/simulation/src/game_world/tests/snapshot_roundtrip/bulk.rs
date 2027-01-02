@@ -48,3 +48,28 @@ fn the_running_housing_total_equals_the_full_recount() {
     place(&mut world, owner, 9, true);
     assert_eq!(space(&world, owner), 5);
 }
+
+#[test]
+fn a_refused_queue_names_its_building_entry_and_rule() {
+    use crate::{ProductionKind, UnitKind, game_world::snapshot::SnapshotError};
+    let (mut saved, start) = flat();
+    saved.initialize_village(PlayerId(0), start).unwrap();
+    let center = saved.player_buildings(PlayerId(0)).next().unwrap().id;
+    saved
+        .issue_train(PlayerId(0), center, UnitKind::Villager)
+        .unwrap();
+    let mut snapshot = saved.snapshot([0; 32]).unwrap();
+    let site = snapshot.buildings.iter_mut().find(|b| b.id == center);
+    site.unwrap().production_queue[0].kind = ProductionKind::Unit(UnitKind::General);
+    let (mut fresh, _) = flat();
+    let error = fresh.restore_snapshot(&snapshot, [0; 32], &|| false);
+    let Err(SnapshotError::Production(fault)) = error else {
+        panic!("{error:?}")
+    };
+    assert!(fault.starts_with(&format!("TownCenter {} of player 0, entry 1", center.0)));
+    assert!(fault.contains("General"), "{fault}");
+    assert!(
+        fault.ends_with("this building does not offer it"),
+        "{fault}"
+    );
+}

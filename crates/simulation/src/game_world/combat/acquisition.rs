@@ -46,7 +46,10 @@ impl GameWorld {
     ) -> Result<(), EconomyError> {
         let living = self.change_stance(player, ids, stance)?;
         for id in &living {
-            self.units[self.lookup[id]].stance_ordered = true;
+            // Everybody in the list had a record when his stance changed.
+            if let Some(&index) = self.lookup.get(id) {
+                self.units[index].state.stance_ordered = true;
+            }
         }
         Ok(())
     }

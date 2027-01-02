@@ -1,6 +1,6 @@
 use super::{BuildingRecord, GameWorld, WorldSnapshot};
 use crate::game_world::parallel::par_map_each;
-use crate::{BuildingKind, ConstructionState, ProductionKind, VILLAGE_RULES};
+use crate::{BuildingKind, ConstructionState, ProductionEntry, ProductionKind, VILLAGE_RULES};
 use aoe_core::REFERENCE_HZ;
 use std::collections::BTreeMap;
 
@@ -36,64 +36,81 @@ impl WorldSnapshot {
             })
     }
 
-    pub(super) fn production_is_valid(&self) -> bool {
+    /// The first queue a game could not have left behind: its building, entry and broken rule.
+    pub(super) fn production_fault(&self) -> Option<String> {
         let mut technologies = BTreeMap::new();
-        self.buildings.iter().all(|building| {
-            self.valid_queue(building)
-                && building.production_queue.iter().all(|entry| {
-                    entry.kind.technology().is_none_or(|tech| {
-                        let owner = building.player;
-                        let queued = technologies.entry(owner).or_insert(0_u128);
-                        let valid = *queued & tech.bit() == 0;
-                        *queued |= tech.bit();
-                        valid
-                    })
+        let standing = self.buildings.iter().find_map(|building| {
+            self.queue_fault(building).or_else(|| {
+                let queued = technologies.entry(building.player).or_insert(0_u128);
+                building.production_queue.iter().find_map(|entry| {
+                    let tech = entry.kind.technology()?;
+                    let twice = *queued & tech.bit() != 0;
+                    *queued |= tech.bit();
+                    twice.then(|| fault(building, Some(entry), "the realm researches it twice"))
                 })
-        }) && self
-            .building_memory
-            .iter()
-            .flat_map(|memory| &memory.buildings)
-            .all(|building| self.valid_queue(building))
+            })
+        });
+        standing.or_else(|| {
+            self.building_memory
+                .iter()
+                .flat_map(|memory| &memory.buildings)
+                .find_map(|building| self.queue_fault(building))
+                .map(|fault| format!("remembered {fault}"))
+        })
     }
 
-    fn valid_queue(&self, building: &BuildingRecord) -> bool {
+    fn queue_fault(&self, building: &BuildingRecord) -> Option<String> {
         let profile = self
             .civilisations
             .iter()
             .find_map(|(player, rules)| (*player == building.player).then_some(rules));
         let queue = &building.production_queue;
         if queue.is_empty() {
-            return true;
+            return None;
         }
-        if building.state != ConstructionState::Complete
-            || queue.len() > VILLAGE_RULES.production_queue_limit
-        {
-            return false;
+        if building.state != ConstructionState::Complete {
+            return Some(fault(building, None, "the building is not complete"));
         }
+        if queue.len() > VILLAGE_RULES.production_queue_limit {
+            return Some(fault(building, None, "the queue is too long"));
+        }
+        let catalogue = crate::civilisation::Catalogue(profile);
         let mut previous = 0;
-        let mut technologies = 0;
-        queue.iter().enumerate().all(|(index, entry)| {
-            let valid_kind = match entry.kind {
-                ProductionKind::Unit(kind) => crate::civilisation::Catalogue(profile)
+        queue.iter().enumerate().find_map(|(index, entry)| {
+            let made_here = match entry.kind {
+                ProductionKind::Unit(kind) => catalogue
                     .unit(kind)
                     .and_then(|row| row.site(building.kind))
                     .is_some(),
-                ProductionKind::Technology(tech) => {
-                    let unique = technologies & tech.bit() == 0;
-                    technologies |= tech.bit();
-                    unique
-                        && crate::civilisation::Catalogue(profile)
-                            .technology(tech)
-                            .is_some_and(|row| row.building == building.kind)
-                }
+                ProductionKind::Technology(tech) => catalogue
+                    .technology(tech)
+                    .is_some_and(|row| row.building == building.kind),
             };
             let ordered = entry.id > previous && entry.id <= building.last_production_id;
             previous = entry.id;
-            valid_kind
-                && ordered
-                && entry.total_ticks > 0
-                && entry.progress_ticks <= entry.total_ticks
-                && (index == 0 || entry.progress_ticks == 0)
+            let rule = if !made_here {
+                "this building does not offer it"
+            } else if !ordered {
+                "its number is out of order"
+            } else if entry.total_ticks == 0 {
+                "it takes no time"
+            } else if entry.progress_ticks > entry.total_ticks {
+                "it is past its end"
+            } else if index > 0 && entry.progress_ticks > 0 {
+                "it began before its turn"
+            } else {
+                return None;
+            };
+            Some(fault(building, Some(entry), rule))
         })
     }
+}
+
+fn fault(building: &BuildingRecord, entry: Option<&ProductionEntry>, rule: &str) -> String {
+    let (kind, id, player) = (building.kind, building.id.0, building.player.0);
+    let entry = entry.map_or_else(String::new, |entry| {
+        let (done, total) = (entry.progress_ticks, entry.total_ticks);
+        format!(", entry {} {:?} at {done} of {total}", entry.id, entry.kind)
+    });
+    format!("{kind:?} {id} of player {player}{entry}: {rule}")
 }

@@ -169,6 +169,7 @@ pub(crate) fn reset_conquered_unit(unit: &mut GameUnit, to: PlayerId) {
     unit.planning = false;
     unit.auto_scout = false;
     unit.sergeant = false;
+    unit.stance_ordered = false;
     unit.attack_target = None;
     unit.last_hit = None;
     unit.task = if unit.carried.is_some() {

@@ -47,9 +47,12 @@ impl GameWorld {
             };
             let members = company.members.clone();
             let men: Vec<_> = (members.into_iter())
-                .filter(|id| !self.units[self.lookup[id]].stance_ordered)
                 .filter_map(|id| self.army_soldier(id))
-                .filter(|u| u.stance != stance && self.autonomous_kind(u.player, u.kind))
+                .filter(|u| {
+                    !u.stance_ordered
+                        && u.stance != stance
+                        && self.autonomous_kind(u.player, u.kind)
+                })
                 .map(|u| u.id)
                 .collect();
             if !men.is_empty() {
