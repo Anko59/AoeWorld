@@ -140,10 +140,10 @@ function everyone(data) {
 function cost(data) {
   const counted = data.minds.filter((mind) => mind.cost);
   if (counted.length === 0) return section('Computing cost', h('p', { class: 'quiet' }, 'Not counted yet.'));
-  const most = Math.max(...counted.flatMap((mind) => [mind.cost.captains, mind.cost.today_captains]));
+  const most = Math.max(...counted.flatMap((mind) => [mind.cost.game, mind.cost.today_game]));
   return section(
     'Computing cost',
-    h('p', { class: 'note' }, 'Processor instructions of the Captains for each soldier, ten times a second. Not part of the points.'),
+    h('p', { class: 'note' }, 'Processor instructions for each soldier, ten times a second, in fights led by each Captain. The mark is today’s. Not part of the points.'),
     h(
       'ul',
       { class: 'scores-list cost' },
@@ -151,8 +151,8 @@ function cost(data) {
         h(
           'li',
           {},
-          h('div', { class: 'words' }, h('span', {}, named(mind.name)), h('b', {}, compact(mind.cost.captains), ' ', h('small', {}, `whole game ${compact(mind.cost.game)}`))),
-          bar(mind.cost.captains / most, mind.cost.today_captains / most),
+          h('div', { class: 'words' }, h('span', {}, named(mind.name)), h('b', {}, compact(mind.cost.game), ' ', h('small', {}, `thinking ${mind.cost.captains.toFixed(1)}`))),
+          bar(mind.cost.game / most, mind.cost.today_game / most),
         ),
       ),
     ),

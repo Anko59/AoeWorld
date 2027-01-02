@@ -27,10 +27,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
-      - name: Reserve room for ordinary jobs using the league allowance
+      - name: Refuse while fewer than two machines are free
         working-directory: ai
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: python3 -c 'from league.guest.lending.capacity import allowance; raise SystemExit(0 if allowance() else "No spare runner capacity")'
+        run: python3 -c 'from league.guest.lending.capacity import ranked_allowance; raise SystemExit(0 if ranked_allowance() else "No spare runner capacity")'
       - uses: ./.github/actions/docker-setup
       - if: vars.NIGHT_ART == 'on'
         run: make night-art-build
