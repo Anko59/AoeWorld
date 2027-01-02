@@ -25,6 +25,8 @@ opponent, from both ends. The rules are in [captains.md](captains.md).
 - The General falls after a minute: the player stops the Captains, trains a new General at the
   Castle, walks him to them and repeats the order.
 - General and Captain fall after a minute: the same, and the new General replaces the Captain.
+- Take back three towns: a town taken at a low health burns down once the army has left. The
+  player trains three villagers in each, who repair it.
 
 With more than two realms, a town counts for the realm that took it or stood at it when it fell.
 

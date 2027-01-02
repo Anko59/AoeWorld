@@ -171,3 +171,10 @@ fn doing_nothing_loses_every_kind_that_level_land_can_hold() {
         );
     });
 }
+
+/// The player repairs what was taken. Else a town burns down once the army has left.
+#[test]
+fn towns_taken_back_stand_until_the_last_is_free() {
+    let row = play("lost-towns", [Who::Today; 2]);
+    assert!(row.grades[0].goal, "{:?}", row.grades[0]);
+}

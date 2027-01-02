@@ -108,8 +108,9 @@ impl Army {
     pub(super) fn join(&mut self, w: &GameWorld) {
         let rules = w.civilisation_rules(self.player);
         let own = w.units().filter(|u| u.player == self.player);
-        // A boat that has landed its men is no part of the army.
-        for u in own.filter(|u| u.kind != UnitKind::TransportShip) {
+        // A boat that has landed its men is no part of the army, nor is who repairs a town.
+        let fights = |kind| !matches!(kind, UnitKind::TransportShip | UnitKind::Villager);
+        for u in own.filter(|u| fights(u.kind)) {
             self.men
                 .entry(u.id)
                 .or_insert_with(|| (u.max_hp, ground::price(rules, u.kind).unwrap_or(100)));

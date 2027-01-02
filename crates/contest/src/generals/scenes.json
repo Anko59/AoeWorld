@@ -36,7 +36,7 @@
              {"worth": 1000, "captains": 4, "orders": [[0, "home"]], "stock": [20000, 0, 0, 0], "buildings": ["TownCenter", "House", "House", "Barracks"]}]},
 
   {"kind": "lost-towns", "group": "Several towns", "title": "Take back three towns", "ground": "square", "seconds": 900, "opponent": "orders", "united": true,
-   "sides": [{"worth": 700, "captains": 10, "orders": [[0, "far"]], "goal": "retake", "stock": [30000, 0, 0, 0], "buildings": ["TownCenter", "House"]},
+   "sides": [{"worth": 700, "captains": 10, "orders": [[0, "far"]], "goal": "retake", "stock": [30000, 1000, 0, 1000], "room": 12, "buildings": ["TownCenter", "House"]},
              {"worth": 1000, "orders": [[0, "home"]], "stock": [10000, 0, 0, 0], "buildings": ["TownCenter", "House"]},
              {"at": "corner", "worth": 1000, "orders": [[0, "corner"]], "stock": [10000, 0, 0, 0], "buildings": ["TownCenter", "House"]},
              {"at": "corner", "worth": 1000, "orders": [[0, "corner"]], "stock": [10000, 0, 0, 0], "buildings": ["TownCenter", "House"]}]},

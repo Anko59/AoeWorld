@@ -18,6 +18,8 @@ use std::collections::BTreeSet;
 const LANDING: u64 = 5;
 /// Tiles at which a new General takes over the Captains he has walked to.
 const REACH: i64 = 12;
+/// Villagers who repair a town that was taken back.
+const CREW: usize = 3;
 
 /// Where the armies of a General gather: up to five beside each other, more behind them.
 pub(super) fn camps(anchor: TileCoord, end: usize, captains: usize) -> Vec<TileCoord> {
@@ -140,6 +142,9 @@ pub(super) fn lead(
         }
         succeed(world, army);
     }
+    if side.goal == Goal::Retake {
+        rebuild(world, army);
+    }
     let Some(general) = army.leader.filter(|&id| serves(world, army, id)) else {
         return Ok(());
     };
@@ -190,6 +195,34 @@ fn captains<'a>(world: &'a GameWorld, army: &'a Army) -> impl Iterator<Item = En
             .unit(id)
             .is_some_and(|u| u.hp > 0 && u.player == army.player && u.kind == UnitKind::Captain)
     })
+}
+
+/// A taken town below a quarter of its health burns down once the army has left. The player
+/// trains a few villagers in each, who repair it.
+fn rebuild(world: &mut GameWorld, army: &Army) {
+    let damaged = |id: &EntityId| {
+        let town = world.building(*id)?;
+        let hurt = town.player == army.player && town.hp > 0 && town.hp < town.max_hp;
+        hurt.then(|| (*id, town.footprint, town.production_queue.is_empty()))
+    };
+    let towns: Vec<_> = army.taken.iter().filter_map(damaged).collect();
+    for (town, place, idle) in towns {
+        let Ok(at) = WorldPosition::from_tile_center(place.min) else {
+            continue;
+        };
+        let crew: Vec<_> = (world.units())
+            .filter(|u| u.player == army.player && u.hp > 0 && u.kind == UnitKind::Villager)
+            .filter(|u| distance(u.position, at) < (REACH * 1024).pow(2))
+            .map(|u| u.id)
+            .collect();
+        // Refused while the realm is full or the men already work there.
+        if idle && crew.len() < CREW {
+            let _ = world.issue_train(army.player, town, UnitKind::Villager);
+        }
+        if !crew.is_empty() {
+            let _ = world.issue_construct(army.player, &crew, town);
+        }
+    }
 }
 
 /// Name the number of Captains, so that a Castle replaces a lost one.
