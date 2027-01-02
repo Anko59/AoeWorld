@@ -127,6 +127,10 @@ pub struct GameUnit {
     /// Promoted company officer; retained on the corpse for its native hero poses.
     pub sergeant: bool,
     pub stance: aoe_core::CombatStance,
+    /// The player chose the stance, so a Captain's mind leaves it. Goes where the stance goes,
+    /// also through a building. Like the minds, neither saved nor hashed.
+    #[serde(skip)]
+    pub stance_ordered: bool,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct MovementOrder {
@@ -166,9 +170,6 @@ pub enum GameWorldError {
 pub(crate) struct StoredUnit {
     pub(crate) formation: Option<EntityId>,
     pub(crate) state: GameUnit,
-    /// The player chose the stance, so a Captain's mind leaves it. Like the minds, neither saved
-    /// nor hashed.
-    pub(crate) stance_ordered: bool,
     pub(crate) order: Option<MovementOrder>,
     pub(crate) obstruction: Option<movement_step::Obstruction>,
     pub(crate) bucket: ChunkCoord,

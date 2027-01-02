@@ -49,16 +49,16 @@ fn even_a_badly_hurt_army_stands_and_fights() {
     restored(&loaded, &members);
 }
 
-/// Every company into a box, on the defensive, each second anew.
+/// Every company into a box and this stance, each second anew.
 #[derive(Debug)]
-struct Boxed;
+struct Boxed(CombatStance);
 
 impl CaptainMind for Boxed {
     fn command(&self, view: &CaptainView) -> CaptainPlan {
         let postures = view.companies.iter().map(|c| CompanyPosture {
             company: c.leader,
             formation: Some(Formation::Box),
-            stance: Some(CombatStance::Defensive),
+            stance: Some(self.0),
         });
         CaptainPlan {
             postures: postures.collect(),
@@ -86,7 +86,7 @@ fn a_mind_gives_a_company_its_formation_and_stance_once() {
     // The player's own choice for one of them stands.
     w.issue_stance(PlayerId(0), &men[3..4], CombatStance::StandGround)
         .unwrap();
-    w.set_captain_mind(PlayerId(0), Arc::new(Boxed));
+    w.set_captain_mind(PlayerId(0), Arc::new(Boxed(CombatStance::Defensive)));
     advance(&mut w, 11);
     for (n, &id) in men.iter().enumerate() {
         assert_eq!(w.formation(id), Some(Formation::Box));
@@ -102,7 +102,7 @@ fn a_mind_gives_a_company_its_formation_and_stance_once() {
 #[test]
 fn a_stance_chosen_before_the_captain_came_stands() {
     let (mut w, _) = setup();
-    w.set_captain_mind(PlayerId(0), Arc::new(Boxed));
+    w.set_captain_mind(PlayerId(0), Arc::new(Boxed(CombatStance::Defensive)));
     let men: Vec<_> = (0..4)
         .map(|n| soldier(&mut w, UnitKind::Militia, 100 + n, 100))
         .collect();
@@ -117,6 +117,35 @@ fn a_stance_chosen_before_the_captain_came_stands() {
     let (stand, attack) = (CombatStance::StandGround, CombatStance::Aggressive);
     let defend = CombatStance::Defensive;
     assert_eq!(stances, [stand, attack, defend, defend]);
+}
+
+#[test]
+fn a_sheltered_soldier_keeps_the_stance_the_player_chose() {
+    let (mut w, castle) = setup();
+    let (men, _) = company(&mut w);
+    w.issue_stance(PlayerId(0), &men[3..4], CombatStance::StandGround)
+        .unwrap();
+    w.set_captain_mind(PlayerId(0), Arc::new(Boxed(CombatStance::Defensive)));
+    advance(&mut w, 11);
+    for &id in &men[3..5] {
+        w.issue_garrison(PlayerId(0), id, castle).unwrap();
+    }
+    for _ in 0..2_000 {
+        w.advance();
+        if men[3..5].iter().all(|&id| w.unit(id).is_none()) {
+            break;
+        }
+    }
+    // The mind speaks to a company of which two are not on the map.
+    advance(&mut w, 30);
+    for &id in &men[3..5] {
+        assert!(w.unit(id).is_none() && w.captain_of(id).is_some());
+    }
+    w.issue_ungarrison(PlayerId(0), castle, None).unwrap();
+    w.set_captain_mind(PlayerId(0), Arc::new(Boxed(CombatStance::NoAttack)));
+    advance(&mut w, 1_500);
+    let stances = [3, 4].map(|n| w.unit(men[n]).unwrap().stance);
+    assert_eq!(stances, [CombatStance::StandGround, CombatStance::NoAttack]);
 }
 
 /// Marches everybody in a box, and wants the archers staggered once they are on their way.
@@ -194,7 +223,7 @@ fn nobody_leaves_a_fight_to_line_up() {
     let before = fighters(&w);
     assert!(!before.is_empty());
     let hurt = w.unit(foe).unwrap().hp;
-    w.set_captain_mind(PlayerId(0), Arc::new(Boxed));
+    w.set_captain_mind(PlayerId(0), Arc::new(Boxed(CombatStance::Defensive)));
     advance(&mut w, 60);
     // Some may have fallen.
     assert!(fighters(&w).len() * 2 > before.len());

@@ -202,6 +202,7 @@ impl GameWorld {
             } else {
                 Default::default()
             },
+            stance_ordered: false,
         };
         if kind == UnitKind::King {
             if self.king(player).is_none() {
@@ -270,7 +271,6 @@ impl GameWorld {
         self.units.push(StoredUnit {
             formation: None,
             state,
-            stance_ordered: false,
             order: None,
             obstruction: None,
             bucket,
