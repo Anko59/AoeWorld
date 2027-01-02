@@ -4,7 +4,7 @@
 use super::AnimalKind;
 use aoe_core::{AnimalRole, TileCoord};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 mod land;
 mod seed;
@@ -107,9 +107,23 @@ impl Default for Range {
 #[derive(Debug, Default)]
 pub(super) struct Ranges {
     ranges: BTreeMap<RangeId, Range>,
+    /// Derived from the living counts. Capacity can change with land use and
+    /// prey, so eligibility is still checked when an animal disperses.
+    pairs: BTreeMap<AnimalKind, BTreeSet<RangeId>>,
 }
 
 impl Ranges {
+    fn update_pair(&mut self, id: RangeId, kind: AnimalKind, before: u32, after: u32) {
+        if before < REMNANT && after >= REMNANT {
+            self.pairs.entry(kind).or_default().insert(id);
+        } else if before >= REMNANT
+            && after < REMNANT
+            && let Some(sites) = self.pairs.get_mut(&kind)
+        {
+            sites.remove(&id);
+        }
+    }
+
     /// Animals of the first tick: they raise the number never passed.
     pub fn settle(&mut self, kind: AnimalKind, number: u32, anchor: TileCoord) {
         let id = range_of(anchor);
@@ -125,8 +139,10 @@ impl Ranges {
                 fraction: 0,
                 anchor,
             });
+        let before = stock.alive;
         stock.alive += number;
         stock.first += number;
+        self.update_pair(id, kind, before, before + number);
     }
 
     pub fn get(&self, id: RangeId) -> Option<&Range> {
@@ -190,15 +206,27 @@ impl Ranges {
     }
 
     pub fn restore(records: &[(RangeId, Range)]) -> Self {
-        Self {
+        let mut result = Self {
             ranges: records.iter().cloned().collect(),
+            ..Self::default()
+        };
+        for (&id, range) in &result.ranges {
+            for (&kind, stock) in &range.stocks {
+                if stock.alive >= REMNANT {
+                    result.pairs.entry(kind).or_default().insert(id);
+                }
+            }
         }
+        result
     }
 
     pub fn storage_bytes(&self) -> usize {
+        use crate::game_world::changes::memory::{set, tree};
         let stocks: usize = self.ranges.values().map(|range| range.stocks.len()).sum();
         self.ranges.len() * std::mem::size_of::<(RangeId, Range)>()
             + stocks * std::mem::size_of::<(AnimalKind, Stock)>()
+            + tree(&self.pairs)
+            + self.pairs.values().map(set).sum::<usize>()
     }
 
     pub fn stock(&self, id: RangeId, kind: AnimalKind) -> Option<&Stock> {
@@ -215,7 +243,9 @@ impl Ranges {
         else {
             return false;
         };
+        let before = stock.alive;
         stock.alive -= 1;
+        self.update_pair(id, kind, before, before - 1);
         true
     }
 
@@ -323,7 +353,10 @@ impl Ranges {
             .get_mut(&id)
             .and_then(|range| range.stocks.get_mut(&kind))
         {
-            stock.alive = (stock.alive + arrived).saturating_sub(left);
+            let before = stock.alive;
+            let after = (before + arrived).saturating_sub(left);
+            stock.alive = after;
+            self.update_pair(id, kind, before, after);
         }
     }
 
@@ -361,6 +394,9 @@ impl Ranges {
     /// takes more time, including across gaps without that species. Only
     /// the destination's original habitat gains animals, never the gap.
     fn draw_in(&mut self, id: RangeId, kind: AnimalKind, changes: &mut Vec<Change>) {
+        let Some(pairs) = self.pairs.get(&kind).filter(|p| !p.is_empty()) else {
+            return;
+        };
         let source = |at| {
             at != id
                 && self
@@ -369,14 +405,13 @@ impl Ranges {
         };
         // Most herds have a neighbour. Only isolated losses need a wider search.
         let reach = STRIDE as i32;
-        let nearby =
-            (-reach..=reach).any(|y| (-reach..=reach).any(|x| source((id.0 + x, id.1 + y))));
+        let nearby = pairs.len() > (2 * STRIDE as usize + 1).pow(2)
+            && (-reach..=reach).any(|y| (-reach..=reach).any(|x| source((id.0 + x, id.1 + y))));
         let intervals = if nearby {
             1
         } else {
-            let Some(distance) = self
-                .ranges
-                .keys()
+            let Some(distance) = pairs
+                .iter()
                 .copied()
                 .filter(|&at| source(at))
                 .map(|at| id.0.abs_diff(at.0).max(id.1.abs_diff(at.1)))
@@ -396,7 +431,9 @@ impl Ranges {
         stock.fraction += rate(kind).div_ceil(u64::from(intervals));
         if stock.fraction >= WHOLE {
             stock.fraction -= WHOLE;
+            let before = stock.alive;
             stock.alive += 1;
+            self.update_pair(id, kind, before, before + 1);
         }
         changes.push(Change::StockChanged);
     }

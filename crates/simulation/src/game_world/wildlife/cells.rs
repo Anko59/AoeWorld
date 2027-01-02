@@ -261,7 +261,7 @@ impl Wildlife {
                 .values()
                 .map(IdList::storage_bytes)
                 .sum::<usize>()
-            + tree(&self.cells)
+            + hash(&self.cells)
             + self
                 .cells
                 .values()
