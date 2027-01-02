@@ -8,6 +8,15 @@ use crate::{EconomyError, GameWorldError, MovementWaypoint};
 const STRAY_TURNS: u8 = 60;
 
 impl GameWorld {
+    /// In a contest no march of today helps a mind that never carries out its own: called every
+    /// second, this gives back the turns a mind may stray.
+    #[cfg(feature = "bench-fixtures")]
+    pub fn stage_unaided_march(&mut self, captain: EntityId) {
+        if let Some(army) = self.economy.captains.armies.get_mut(&captain) {
+            army.strayed = 0;
+        }
+    }
+
     pub(in crate::game_world::economy) fn issue_owner_captain_move(
         &mut self,
         id: EntityId,

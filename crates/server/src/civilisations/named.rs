@@ -44,6 +44,21 @@ impl Civilisations {
         self.0.hash.iter().map(|b| format!("{b:02x}")).collect()
     }
 
+    /// Every civilisation here, by id, with its name.
+    pub fn names(&self) -> impl Iterator<Item = (u16, &str)> {
+        let civs = self.0.civs.iter();
+        civs.filter_map(|(&id, (_, rules))| Some((id, rules.name()?)))
+    }
+
+    /// Gives seats of an empty world their civilisation, for a scene that is staged.
+    pub fn seat(&self, world: &mut GameWorld, seats: Vec<(PlayerId, u16)>) -> Result<(), String> {
+        let refs = CivilisationRefs {
+            catalogue: self.hex(),
+            seats,
+        };
+        install(world, Some(&refs), Some(self))
+    }
+
     pub(crate) fn catalog(&self) -> &Catalog {
         &self.0
     }

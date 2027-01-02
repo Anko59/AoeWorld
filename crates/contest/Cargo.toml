@@ -1,0 +1,18 @@
+[package]
+name = "aoe-contest"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+aoe-core.workspace = true
+aoe-map.workspace = true
+aoe-server = { path = "../server" }
+aoe-simulation = { workspace = true, features = ["bench-fixtures"] }
+clap = { version = "4.5", features = ["derive"] }
+gungraun = { version = "=0.19.4", features = ["client_requests"] }
+rayon = "1.12"
+serde.workspace = true
+serde_json = "1.0"
+tokio = { version = "1.47", features = ["rt-multi-thread"] }

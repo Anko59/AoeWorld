@@ -136,6 +136,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "aoe-contest"
+version = "0.1.0"
+dependencies = [
+ "aoe-core",
+ "aoe-map",
+ "aoe-server",
+ "aoe-simulation",
+ "clap",
+ "gungraun",
+ "rayon",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "aoe-core"
 version = "0.1.0"
 dependencies = [

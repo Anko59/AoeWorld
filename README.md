@@ -259,6 +259,7 @@ AIs get the same units through the [AI SDK](docs/ai-sdk.md), so a bot can delega
 | `crates/core` | Typed identifiers and coordinates |
 | `crates/simulation` | Deterministic game state, spatial queries, economy, combat, navy |
 | `crates/scenario` | Seeded workload definitions |
+| `crates/contest` | Staged contests between Captain and General minds |
 | `crates/protocol` | Wire messages and versioned protocols |
 | `crates/server` | Configuration, HTTP, WebSocket lifecycle, clocks |
 | `crates/client` | Browser client compiled to WASM |

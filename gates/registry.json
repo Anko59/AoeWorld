@@ -4,7 +4,7 @@
     {"id":"everything","paths":["AGENTS.md","**/AGENTS.md","CLAUDE.md",".claude/**",".agents/**",".codex/**",".dsh/**",".pi/**","make/**","docs/agent-engineering.md","docs/agent-runtimes.md","skills/**","crates/harness/**","gates/**",".github/**"],"implies":["static","docs","native","gameplay","browser","assets","performance","release","map","ai"],"review":true},
     {"id":"static","paths":[],"implies":[],"review":false},
     {"id":"docs","paths":["docs/**","README.md","LICENSE","THIRD_PARTY.md"],"implies":["static"],"review":false},
-    {"id":"native","paths":[],"implies":["performance"],"review":true},
+    {"id":"native","paths":["crates/contest/**"],"implies":["performance"],"review":true},
     {"id":"gameplay","paths":["crates/server/**","crates/core/**","crates/scenario/**","crates/simulation/**","crates/protocol/**"],"implies":["native","browser","performance"],"review":true},
     {"id":"browser","paths":["browser/**","web/**","crates/client/**","crates/rendering/**"],"implies":["native","performance"],"review":true},
     {"id":"assets","paths":["crates/assets/**"],"implies":["native","browser","performance"],"review":true},

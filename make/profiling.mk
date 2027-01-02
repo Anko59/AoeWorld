@@ -172,4 +172,13 @@ captains-bench: resource-bootstrap
 
 captains-bench-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory analysis-tools
-	@$(GAME_SCORE_RUN) env CARGO_PROFILE_RELEASE_DEBUG=line-tables-only cargo run --release --locked -j 1 -p aoe-harness -- captains-bench $(CAPTAINS_ARGS)
+	@$(GAME_SCORE_RUN) cargo run --release --locked -j 1 -p aoe-contest -- $(CAPTAINS_ARGS)
+
+# Line tables name whose instructions they are. Small units keep that build within 4 GiB.
+.PHONY: captains-cost captains-cost-admitted
+captains-cost: resource-bootstrap
+	@$(RESOURCE_LONG) captains-cost -- $(MAKE) --no-print-directory captains-cost-admitted
+
+captains-cost-admitted: job-bootstrap
+	@$(MAKE) --no-print-directory analysis-tools
+	@$(GAME_SCORE_RUN) env CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_CODEGEN_UNITS=64 cargo run --release --locked -j 1 -p aoe-contest -- --cost
