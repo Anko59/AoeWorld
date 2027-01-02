@@ -1,0 +1,32 @@
+/* What only the Captains' page has; the rest is site.css. */
+#view { display: flex; flex-direction: column; gap: 44px; padding-top: 24px; }
+.first { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 32px; align-items: start; }
+.lead { display: grid; gap: 6px; }
+.lead strong { font: 600 44px/1.1 Cinzel, Georgia, serif; overflow-wrap: anywhere; }
+.lead p, .idea { max-width: 62ch; }
+.numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+.numbers dt { font-size: 14px; color: var(--soft); }
+.numbers dd { font-size: 32px; font-weight: 600; line-height: 1.2; }
+
+.choose { display: flex; flex-wrap: wrap; gap: 8px; }
+.choose button { min-height: 44px; }
+.choose button[aria-pressed=true] { background: #312417; color: #ffe3a1; border-color: #936c39; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 20px; list-style: none; font-size: 14px; }
+.key li { display: inline-flex; align-items: center; gap: 8px; }
+.key i { width: 22px; height: 12px; border-radius: 0 4px 4px 0; background: var(--series-1); }
+.key li + li i { width: 3px; height: 18px; border-radius: 0; background: var(--ink); }
+
+.groups-of-scenes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 32px 48px; }
+.scores-list { display: grid; gap: 16px; align-content: start; list-style: none; margin-top: 10px; }
+.scores-list .words { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.scores-list .words b { font-size: 19px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.scores-list .words small { font-weight: 400; }
+.gauge { position: relative; display: block; height: 14px; margin: 4px 0; background: var(--hair); border-radius: 0 4px 4px 0; }
+.gauge i { display: block; height: 100%; min-width: 2px; background: var(--series-1); border-radius: 0 4px 4px 0; }
+.gauge u { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1px; background: var(--ink); box-shadow: 0 0 0 1px var(--page); }
+.cost { max-width: 760px; }
+
+@media (max-width: 720px) {
+  .first { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .lead strong { font-size: 34px; }
+}

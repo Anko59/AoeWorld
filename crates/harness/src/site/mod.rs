@@ -5,6 +5,7 @@
 //! ([`guard`]).
 mod changes;
 mod collect;
+pub(crate) mod contest;
 pub(crate) mod game;
 mod guard;
 mod look;
@@ -188,6 +189,7 @@ pub(crate) fn write(site: &Site, data: &Path, out: &Path) -> Result<()> {
     if site.night.is_some() {
         night::write(data, out)?;
     }
+    contest::write(&pages::layout::nav(contest::NAME, site), data, out)?;
     fs::create_dir_all(out.join("ai"))?;
     fs::write(
         out.join(tournament::NAME),
@@ -223,6 +225,11 @@ fn collect_command(root: &Path, data: &Path) -> Result<()> {
     collect::branch::checkout(root, data, true)?;
     let reader = collect::reader(root)?;
     let collected = collect::run(root, data, &reader);
+    // Kept with the history, since GitHub forgets an artifact after ninety days.
+    match contest::fetch(&reader, data) {
+        Ok(found) => println!("site collect: new results of the Captains' tournament: {found}"),
+        Err(error) => eprintln!("site collect: the Captains' tournament: {error}"),
+    }
     if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
         let message = format!(
             "site data: run {}",

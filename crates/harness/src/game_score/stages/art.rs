@@ -341,7 +341,14 @@ mod tests {
         assert!(text.contains("persist-credentials: false"));
         // Only the results leave the runner. The catalogue lies in local-assets.
         assert_eq!(text.matches("          path: .cache/captains\n").count(), 1);
-        assert_eq!(text.matches("upload-artifact").count(), 1);
+        assert!(text.contains("          path: .cache/captains-ledger/captains.json\n"));
+        assert_eq!(text.matches("upload-artifact").count(), 2);
+        // Somebody else's Captain plays without the network and writes only results.
+        let make = read("make/profiling.mk");
+        assert!(
+            make.contains("$(RESOURCE_RUN) docker run --network none $(JOB_ENV) $(RESOURCE_CAP)")
+        );
+        assert!(make.contains("CAPTAINS_MOUNTS = $(call BIND_MOUNT,$(ROOT),$(ROOT),readonly)"));
         for forbidden in ["pull_request", "schedule", "write", "cache/save"] {
             assert!(!text.contains(forbidden), "{forbidden}");
         }

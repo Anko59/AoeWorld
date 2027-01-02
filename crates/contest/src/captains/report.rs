@@ -5,7 +5,7 @@ use super::{
     trial::{Grade, Row},
 };
 use aoe_server::civilisations::Civilisations;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fmt::Write, fs, path::Path};
 
 /// Raise it when a field changes its name or meaning.
@@ -19,10 +19,21 @@ pub(super) struct Contest {
     civilisations: bool,
     legs: usize,
     pub seconds: f64,
-    minds: Vec<&'static str>,
+    /// Names the game whose land was played.
+    pub night: String,
+    /// Results add up while these are the same: today's Captain, the scenes and the points.
+    rules: &'static str,
+    minds: Vec<Mind>,
     kinds: Vec<Kind>,
     /// Today's mind against itself: how each type of Captain does.
     types: Vec<Type>,
+}
+
+#[derive(Serialize)]
+struct Mind {
+    name: &'static str,
+    idea: &'static str,
+    source: &'static str,
 }
 
 #[derive(Serialize)]
@@ -39,6 +50,8 @@ struct Kind {
 pub(super) struct Result {
     mind: &'static str,
     legs: usize,
+    /// Pieces of land.
+    land: usize,
     /// Points out of 100, and today's mind in the same legs.
     pub points: f64,
     pub today: f64,
@@ -63,13 +76,13 @@ struct Type {
     points: f64,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Cost {
     pub kind: String,
-    pub mind: &'static str,
+    pub mind: String,
     /// Instructions per living soldier and tick, both sides together.
     pub game: f64,
-    /// Of these the Captains' own.
+    /// Of these, what the minds spent on their answers.
     pub captains: f64,
 }
 
@@ -81,13 +94,16 @@ fn mean(values: impl Iterator<Item = f64>) -> f64 {
 /// A field is one observation, however often chance was drawn on it.
 pub(super) fn chance(wins: usize, losses: usize) -> f64 {
     let n = wins + losses;
-    let mut term = 0.5_f64.powi(n as i32);
-    let mut tail = term;
-    for i in 1..=wins.min(losses) {
-        term *= (n + 1 - i) as f64 / i as f64;
-        tail += term;
+    // The likeliest count of the tail in logarithms, since 0.5 to the power n leaves the range
+    // of numbers, and the others as shares of it.
+    let (mut most, mut share, mut shares) = (n as f64 * 0.5_f64.ln(), 1., 1.);
+    for i in (1..=wins.min(losses)).rev() {
+        let step = i as f64 / (n + 1 - i) as f64;
+        most -= step.ln();
+        share *= step;
+        shares += share;
     }
-    (2. * tail).min(1.)
+    (2. * most.exp() * shares).min(1.)
 }
 
 /// `mind` and today's mind in the same circumstances, by field.
@@ -129,6 +145,7 @@ pub(super) fn result(rows: &[&Row], duel: bool, mind: Who) -> Result {
     Result {
         mind: mind.name(),
         legs: legs.len(),
+        land: fields.len(),
         points: of(|g| g.points),
         today: mean(legs.iter().map(|(_, _, today)| today.points)),
         goal: of(|g| f64::from(u8::from(g.goal))),
@@ -181,7 +198,19 @@ pub(super) fn contest(
         civilisations: civilisations.is_some(),
         legs: rows.len(),
         seconds: 0.,
-        minds: minds.iter().map(|m| m.name()).collect(),
+        night: String::new(),
+        rules: env!("CONTEST_RULES"),
+        minds: minds
+            .iter()
+            .map(|m| {
+                let [idea, source] = m.about();
+                Mind {
+                    name: m.name(),
+                    idea,
+                    source,
+                }
+            })
+            .collect(),
         kinds,
         types: types
             .into_iter()
@@ -256,7 +285,7 @@ pub(super) fn write_cost(out: &Path, costs: &[Cost]) -> std::result::Result<(), 
     for c in costs {
         writeln!(
             table,
-            "| {} | {} | {:.0} | {:.0} |",
+            "| {} | {} | {:.0} | {:.1} |",
             c.kind, c.mind, c.game, c.captains
         )?;
     }

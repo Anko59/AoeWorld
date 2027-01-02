@@ -1,3 +1,6 @@
+mod entry;
+mod ledger;
+
 use super::{
     Player, Who, controls, ground,
     instructions::own_costs,
@@ -118,12 +121,19 @@ fn ten_fields_of_one_mind_are_no_chance_and_eight_to_two_may_be() {
     assert!(chance(10, 0) < 0.05 / 18.);
     assert!(chance(8, 2) > 0.05);
     assert_eq!(chance(0, 0), 1.);
+    assert!((chance(10, 0) - 2. / 1024.).abs() < 1e-12);
+    assert!((chance(8, 2) - 112. / 1024.).abs() < 1e-12);
+    assert_eq!(chance(540, 540), 1.);
+    // The normal approximation with its correction says 0.1221.
+    assert!((chance(2_000, 2_100) - 0.1221).abs() < 2e-4);
+    assert!(chance(1_500, 2_600) < 1e-9);
 }
 
 #[test]
-fn a_captains_own_lines_are_told_from_the_rest_of_the_game() {
-    let text = "positions: line\nfl=(1) /w/crates/simulation/src/game_world/economy/captain/orders.rs\nfn=(1) a\n1 20\ncfl=(2) /w/crates/map/src/navigation.rs\ncalls=1 5\n3 900\nfl=(2)\nfn=(2) b\n1 7\nfi=(1)\n2 3\n";
-    assert_eq!(own_costs(text), (30, 23));
+fn what_a_mind_costs_is_told_from_the_rest_of_the_game() {
+    // The mind cost 30, 20 of them in a function it calls, and was asked from two places.
+    let text = "positions: line\nevents: Ir\nfn=(1) game\n0 100\ncfn=(2) aoe_contest::captains::instructions::captain_thinks_command\ncalls=1 0\n0 25\ncfn=(3) other\ncalls=2 0\n0 900\n\nfn=(2)\n0 10\ncfn=(4) aoe_contest::captains::minds::captain_thinks::own\ncalls=2 0\n0 20\n\nfn=(4)\n0 20\n\nfn=(3)\n0 900\ncfn=(2)\ncalls=1 0\n0 5\n";
+    assert_eq!(own_costs(text), (1030, 30));
 }
 
 /// Level land and plain soldiers: no nightly game and no catalogue is needed.

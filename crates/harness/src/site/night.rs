@@ -49,7 +49,7 @@ fn unpacked(archive: &[u8], name: &str, most: u64) -> Option<Vec<u8>> {
 }
 
 /// Whether an artifact comes from this repository's `dev`: a pull request may upload the same name.
-fn from_dev(artifact: &Value) -> bool {
+pub(super) fn from_dev(artifact: &Value) -> bool {
     let of = |field: &str| artifact.pointer(&format!("/workflow_run/{field}"));
     of("head_branch").and_then(Value::as_str) == Some("dev")
         && of("repository_id").is_some()

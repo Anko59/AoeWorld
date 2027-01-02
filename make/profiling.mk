@@ -166,19 +166,25 @@ thread-stage: resource-bootstrap
 ai-pool:
 	@$(MAKE) --no-print-directory ai-games AI_GAMES_ARGS=--build-pool
 
+# A mind is somebody else's code: the build may use the network. The play has none, and may
+# write nothing but its results.
+CAPTAINS_OUT = $(foreach dir,captains captains-ledger,$(call BIND_MOUNT,$(ROOT)/.cache/$(dir),$(ROOT)/.cache/$(dir)))
+CAPTAINS_MOUNTS = $(call BIND_MOUNT,$(ROOT),$(ROOT),readonly) $(CAPTAINS_OUT)
+CAPTAINS_PLAY = mkdir -p .cache/captains .cache/captains-ledger && $(RESOURCE_RUN) docker run --network none $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) $(CALLGRIND_ENV) $(CAPTAINS_MOUNTS) -w $(ROOT) $(ANALYSIS_IMAGE) $(RESOURCE_OBSERVER) .cache/match-bench/target/release/aoe-contest
 .PHONY: captains-bench captains-bench-admitted
 captains-bench: resource-bootstrap
 	@$(RESOURCE_LONG) captains-bench -- $(MAKE) --no-print-directory captains-bench-admitted
 
 captains-bench-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory analysis-tools
-	@$(GAME_SCORE_RUN) cargo run --release --locked -j 1 -p aoe-contest -- $(CAPTAINS_ARGS)
+	@$(GAME_SCORE_RUN) cargo build --release --locked -j 1 -p aoe-contest
+	@$(CAPTAINS_PLAY) $(CAPTAINS_ARGS)
 
-# Line tables name whose instructions they are. Small units keep that build within 4 GiB.
 .PHONY: captains-cost captains-cost-admitted
 captains-cost: resource-bootstrap
 	@$(RESOURCE_LONG) captains-cost -- $(MAKE) --no-print-directory captains-cost-admitted
 
 captains-cost-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory analysis-tools
-	@$(GAME_SCORE_RUN) env CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_CODEGEN_UNITS=64 cargo run --release --locked -j 1 -p aoe-contest -- --cost
+	@$(GAME_SCORE_RUN) cargo build --release --locked -j 1 -p aoe-contest
+	@$(CAPTAINS_PLAY) --cost $(CAPTAINS_ARGS)

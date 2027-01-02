@@ -16,3 +16,12 @@ rayon = "1.12"
 serde.workspace = true
 serde_json = "1.0"
 tokio = { version = "1.47", features = ["rt-multi-thread"] }
+
+# The build script reads the source of the minds; its tests read it the same way.
+[build-dependencies]
+proc-macro2 = "1.0"
+syn = { version = "2.0", features = ["full", "visit"] }
+
+[dev-dependencies]
+proc-macro2 = "1.0"
+syn = { version = "2.0", features = ["full", "visit"] }
