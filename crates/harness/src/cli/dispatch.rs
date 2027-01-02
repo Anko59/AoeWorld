@@ -151,7 +151,6 @@ pub(super) fn run(
         Command::GameScore(options) => game_score::run(options)?,
         Command::Fidelity(options) => game_score::fidelity::run(options)?,
         Command::UnseenGrade(options) => game_score::fidelity::bench::grade(options)?,
-        Command::CaptainsBench(options) => game_score::fidelity::captains::run(options)?,
         Command::AiGames(options) => ai_games::run(*options)?,
         Command::AiSeat {
             entry: Some(id), ..

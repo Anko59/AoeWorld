@@ -191,8 +191,6 @@ enum Command {
     Fidelity(game_score::fidelity::Options),
     /// Grade a prediction of recorded fights that nobody watched (docs/scale/unseen-bench.md).
     UnseenGrade(game_score::fidelity::bench::GradeOptions),
-    /// Judge army commanders on paired cuts of a public nightly game.
-    CaptainsBench(game_score::fidelity::captains::Options),
     /// Small headless games played by the Rust AI, one JSON line per game with its result record.
     AiGames(Box<ai_games::Options>),
     /// Play one seat over standard input and output: today's AI as a seat program (docs/ai-league.md).

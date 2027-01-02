@@ -9,6 +9,26 @@ impl GameWorld {
         self.forget_captain(officer);
     }
 
+    /// A staged realm knows everything its civilisation teaches in the ages before its own.
+    /// Call it after the age is set and before its soldiers stand on the map.
+    #[cfg(feature = "bench-fixtures")]
+    pub fn stage_learned(&mut self, player: PlayerId) {
+        let Some(age) = self.player_economy(player).map(|e| e.age) else {
+            return;
+        };
+        let techs: Vec<_> = crate::civilisation::Catalogue(self.civilisation_rules(player))
+            .technologies()
+            .filter(|rule| rule.age < age && rule.tech != crate::Tech::Spies)
+            .map(|rule| rule.tech)
+            .collect();
+        for tech in techs {
+            let known = self.player_economy(player).map_or(0, |e| e.researched);
+            if known & tech.bit() == 0 {
+                self.complete_research(player, tech, &mut Vec::new());
+            }
+        }
+    }
+
     /// Nightly fixture: fill missing seats at an AI frontier. Stage lists omit
     /// officials sheltered inside buildings. Use the same arrival as a restore.
     #[cfg(feature = "bench-fixtures")]

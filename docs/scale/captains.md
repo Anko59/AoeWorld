@@ -2,78 +2,81 @@
 
 Run **Captains trial** manually on dev during a quiet hour. One Ubuntu runner checks
 the [league allowance](../../ai/league/guest/lending/capacity.py) before building.
-It uses the latest public AI middle stage and its map from the nightly cache.
-The harness checks the AI marker before loading ground and accepts no save path.
-Use `make captains-bench` with that same cache layout. The job summary and
-`captains` artifact give the grades, sampled instructions, raw legs and field list.
-A missing stage, map, clearance class or instruction profile is an error.
+It takes the latest public AI middle stage and its map from the nightly cache and
+refuses a game that is not marked as an AI game. Locally use `make captains-bench`
+with the same cache layout. `CAPTAINS_ARGS="--starts 1 --kind open"` plays one kind.
+
+The program is `crates/contest`. The scenes are data in
+[`scenes.json`](../../crates/contest/src/captains/scenes.json): a new kind is a new
+entry there, played by the same clock and judged by the same rules as all others.
 
 ## What plays
 
-Today is the shipped Captain, `TodaysCaptain`. Another `CaptainMind` competes
-once it is listed in `CANDIDATES` in the harness: it meets Today and every other
-listed mind in the same scenes, in points and in cost. None is listed yet.
-Still issues no orders and never attacks. Nearest takes the common march order,
-then each second attacks the closest visible opponent per unit, resuming the
-march without a target. Both controls keep the same officer without command.
-This tests the yardstick. Neither is a proposed player.
+Today is the shipped Captain, `TodaysCaptain`. Another `CaptainMind` competes once it
+is listed in `CANDIDATES` in `crates/contest/src/captains/mod.rs`. Idle is the mind
+that gives no order and buys nobody. Its men still strike who comes near.
 
-Draw non-overlapping 48 × 24 rectangles within 128 tiles per axis of public
-soldiers. Shuffle that game's priced land fighters without siege and mirror
-the first eight, plus one Captain. Use the original ground before harvesting,
-without buildings, technology bonuses, training or AI economies. These are
-staged encounters, not reconstructions of the original orders.
+In the game today's march takes over after a mind has strayed from the player's march
+for 60 turns. In the contest it never does for Idle and candidates: a mind that does
+not march does not arrive.
 
-* **Open** sends both armies to the centre from 16 tiles away. Fidelity's
-  widest path between end regions has clearance at least ten half tiles.
-* **Unequal** adds the next four soldiers to the right seat.
-* **Passage** uses a connected cut with widest path clearance at most five.
-* **Ambush** sends the second army from the flank after six seconds of marching.
-* **Transit** runs each seat alone to the opposite end on a fresh copy.
-* **Interruption** orders a random soldier back towards its own start in second
-  three through eight, then reissues the group order four seconds later. Still
-  ignores both orders.
+**Duels** set two minds against each other. They change places and nothing else moves.
+**Single scenes** let each mind play alone from both ends of the land, against a
+computer player's army without a Captain or against nobody. That army strikes the
+nearest enemy it sees each second, then the buildings in its way.
 
-Only Passage uses the narrow set. Each field gets three seeds changing simulation
-chance and initial positions. Exchange minds without moving either army. Repeat
-Today against itself and play all three distinct pairs. One start per kind costs
-144 legs, including 24 with two separate marches. Everything runs at the server default of 10 ticks per second on one worker
-with the whole cut in view. Any held fight or simplified route placement fails.
+## The scenes
 
-## Reading the numbers
+| Group | Kinds |
+|---|---|
+| In the field | Open ground, outnumbered, a narrow passage, a leader on foot with mounted men, an army without a Captain, the Captain falls |
+| On the way | A short march, a long hard road, an ambush, a lure beside the road, a bridge under fire from boats, neutral land, a soldier with another order |
+| Towns | An open town, one with walls and a Castle, an army away when its town is attacked, Captain against Captain at a town, an old report |
+| Raising an army | Much money in every age, little money in every age, recruits during the campaign, the money runs out |
 
-At 60 seconds require friendly occupation without enemies within a radius of
-ceil(sqrt(initial soldier count)) tiles. Transit requires 90% there. Held time is the
-start of the last uninterrupted success. Arrival counts the living inside against
-the original soldiers excluding the officer. t90 is the first tick with 90%
-inside. Means of times exclude failures and give the number observed.
+Land is cut afresh from the map of the nightly game: 48 × 24 tiles, or 96 × 48 for towns,
+long roads and recruiting. Passages and long roads are at most five half tiles wide at
+their narrowest, open ground at least ten. Woods and mines are untouched.
 
-Compare goal first, then enemy and own losses, survival, expenditure and time.
-Lost resources are training prices times fractions of HP missing, including
-800 food and 800 gold per fallen officer. With only two armies, destroyed is the
-other's loss. Spending is upkeep from 1,000 food per side, excluding deployment.
-No credit for unused funds on failure. Judge each kind, including the worst.
+Each realm is one of that game: its soldiers in the mix it had, its age and its
+civilisation, and so its type of Captain. Where the game names no civilisation one is
+drawn. A stored game holds the age but no technologies. A realm therefore knows all its
+civilisation can learn in the ages before its own. `worth` is the price of the soldiers,
+so equal sides have equal prices and not equal numbers.
 
-Self play checks exact repeatability and shows side asymmetry and variation
-between draws. Compare goal differences summed within each field, dropping
-ties for a two-sided exact sign test. At a fixed sample size, Bonferroni over
-six kinds and three different pairs requires p at most 0.05/18. Even unanimous
-results need ten independent decisive fields (60 legs per pair and kind, 1,440
-for the whole design). With 20 decisive fields at least 17 must agree.
-Do not repeatedly peek and stop at significance. Six cuts from one game are a
-calibration only. Replicate on independent public games before selecting a mind.
-Budget fixed build and profiling time plus measured native seconds per leg
-times the planned legs, rounding each GitHub job up to whole minutes.
+Without `local-assets/civilisations.json` every realm plays the general civilisation.
+The results say so, and such a run is no basis for a choice.
 
-## Separate cost table
+## Points
 
-Replay the first field and seed in both directions under Callgrind, counting
-seconds zero and sixteen plus the seconds of the ambush, diversion and reissue
-where applicable. Include orders and simulation but exclude grading.
-Divide totals by living non-officer soldier-ticks across both armies. Game total
-includes controllers and library work. Routes combines search and serving.
-Mind uses own instructions in Captain command files (including execution),
-the controls and `TodaysCaptain`; a candidate elsewhere counts as other code, with game-score's inline
-attribution. This is a joint cost against the named opponent, not a per-seat
-counter. Compare against the same opponent. Samples can miss later battles.
-The raw native thread times include observation. Neither cost enters the goals.
+Each fight gives each mind 0 to 100 points:
+
+* **50** for the goal: stand there with no enemy near, bring nine of ten men there,
+  take the town by occupation or razing, or keep one's own.
+* **20** for how near it came: the share of the men who are there, or of the town's health.
+* **20** for the fight: the enemy's share of the losses, each side's loss counted as a
+  share of its own price. On a march, the share of the army that is whole, once half have arrived.
+* **10** for time and thrift, only with the goal.
+
+The result stands per kind of scene and the weakest kind counts. No total is given.
+Losses are shares, so no price of the original game appears.
+
+## The results
+
+`.cache/captains/contest.json` is what the page reads, `results.md` the same as a table
+and `games.json` every fight. Per kind and mind it gives the points, the points of
+today's mind in the same circumstances, goals, losses, spending and on how many pieces
+of land the mind did better or worse. `types` shows how each type of Captain does when
+today's mind leads both sides. `version` rises when a field changes its meaning.
+
+One piece of land is one observation, however often chance was drawn on it: each is
+played with three draws. `chance` is a two-sided sign test over them. With 22 kinds a
+single comparison needs about 0.002, so ten pieces of land that all agree. All land of one run comes
+from one game. Repeat on other nights before choosing a mind.
+
+## Computing cost
+
+A second table, never mixed into the points. Scenes marked `cost` are played again on
+the first land under Callgrind, in second 16 and the seconds of an order. It gives all
+instructions per living soldier and tick, and those in the Captains' own code and in
+this crate. Both sides count together. Compare only against the same opponent.

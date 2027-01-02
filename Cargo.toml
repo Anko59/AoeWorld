@@ -5,6 +5,7 @@ members = [
   "crates/map",
   "crates/geodata",
   "crates/scenario",
+  "crates/contest",
   "crates/simulation",
   "crates/protocol",
   "crates/rendering",

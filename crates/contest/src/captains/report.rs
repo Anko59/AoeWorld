@@ -1,0 +1,261 @@
+//! The result file the page reads (`contest.json`) and the same as a table.
+use super::{
+    BoxError, Player, Who,
+    scene::Scene,
+    trial::{Grade, Row},
+};
+use aoe_server::civilisations::Civilisations;
+use serde::Serialize;
+use std::{collections::BTreeMap, fmt::Write, fs, path::Path};
+
+/// Raise it when a field changes its name or meaning.
+const VERSION: u32 = 1;
+
+#[derive(Serialize)]
+pub(super) struct Contest {
+    version: u32,
+    pub stage: String,
+    /// False when every realm plays the general civilisation.
+    civilisations: bool,
+    legs: usize,
+    pub seconds: f64,
+    minds: Vec<&'static str>,
+    kinds: Vec<Kind>,
+    /// Today's mind against itself: how each type of Captain does.
+    types: Vec<Type>,
+    pub cost: Vec<Cost>,
+}
+
+#[derive(Serialize)]
+struct Kind {
+    kind: String,
+    group: String,
+    title: String,
+    /// Two minds meet; else each mind plays the same scene alone.
+    duel: bool,
+    results: Vec<Result>,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct Result {
+    mind: &'static str,
+    legs: usize,
+    /// Points out of 100, and today's mind in the same legs.
+    pub points: f64,
+    pub today: f64,
+    goal: f64,
+    destroyed: f64,
+    lost: f64,
+    spent: f64,
+    /// Mean second from which the goal was held, where it was reached.
+    held: Option<f64>,
+    /// Fields on which the mind did better or worse than today's.
+    pub better: usize,
+    pub worse: usize,
+    /// Two-sided sign test over those fields.
+    chance: f64,
+}
+
+#[derive(Serialize)]
+struct Type {
+    name: String,
+    legs: usize,
+    goal: f64,
+    points: f64,
+}
+
+#[derive(Serialize)]
+pub(super) struct Cost {
+    pub kind: String,
+    pub mind: &'static str,
+    /// Instructions per living soldier and tick, both sides together.
+    pub game: f64,
+    /// Of these the Captains' own.
+    pub captains: f64,
+}
+
+fn mean(values: impl Iterator<Item = f64>) -> f64 {
+    let (sum, n) = values.fold((0., 0_u32), |(sum, n), x| (sum + x, n + 1));
+    sum / f64::from(n.max(1))
+}
+
+/// A field is one observation, however often chance was drawn on it.
+pub(super) fn chance(wins: usize, losses: usize) -> f64 {
+    let n = wins + losses;
+    let mut term = 0.5_f64.powi(n as i32);
+    let mut tail = term;
+    for i in 1..=wins.min(losses) {
+        term *= (n + 1 - i) as f64 / i as f64;
+        tail += term;
+    }
+    (2. * tail).min(1.)
+}
+
+/// `mind` and today's mind in the same circumstances, by field.
+fn compared(rows: &[&Row], duel: bool, mind: Who) -> Vec<(usize, Grade, Grade)> {
+    let today = Player::Mind(Who::Today);
+    let it = Player::Mind(mind);
+    if duel {
+        let meets = |r: &&&Row| r.job.minds == [it, today] || r.job.minds == [today, it];
+        return rows
+            .iter()
+            .filter(meets)
+            .flat_map(|r| {
+                let own = usize::from(r.job.minds[0] != it);
+                let pair = (r.job.field, r.grades[own], r.grades[1 - own]);
+                // The same mind on both sides counts once for each.
+                let back = (mind == Who::Today).then_some((r.job.field, r.grades[1], r.grades[0]));
+                [Some(pair), back].into_iter().flatten()
+            })
+            .collect();
+    }
+    let of = |who: Player| rows.iter().filter(move |r| r.job.minds[0] == who);
+    of(it)
+        .zip(of(today))
+        .map(|(a, b)| (a.job.field, a.grades[0], b.grades[0]))
+        .collect()
+}
+
+pub(super) fn result(rows: &[&Row], duel: bool, mind: Who) -> Result {
+    let legs = compared(rows, duel, mind);
+    let mut fields: BTreeMap<usize, f64> = BTreeMap::new();
+    for (field, own, today) in &legs {
+        *fields.entry(*field).or_default() += own.points - today.points;
+    }
+    let better = fields.values().filter(|&&d| d > 1e-6).count();
+    let worse = fields.values().filter(|&&d| d < -1e-6).count();
+    let of = |get: fn(&Grade) -> f64| mean(legs.iter().map(|(_, own, _)| get(own)));
+    let hz = f64::from(aoe_server::Config::DEFAULT_SIM_HZ);
+    let held: Vec<_> = legs.iter().filter_map(|(_, own, _)| own.held).collect();
+    Result {
+        mind: mind.name(),
+        legs: legs.len(),
+        points: of(|g| g.points),
+        today: mean(legs.iter().map(|(_, _, today)| today.points)),
+        goal: of(|g| f64::from(u8::from(g.goal))),
+        destroyed: of(|g| g.destroyed),
+        lost: of(|g| g.lost),
+        spent: of(|g| g.spent),
+        held: (!held.is_empty()).then(|| mean(held.iter().map(|&t| t as f64 / hz))),
+        better,
+        worse,
+        chance: chance(better, worse),
+    }
+}
+
+pub(super) fn contest(
+    scenes: &[Scene],
+    rows: &[Row],
+    minds: &[Who],
+    civilisations: Option<&Civilisations>,
+) -> Contest {
+    let mut kinds = Vec::new();
+    for (i, scene) in scenes.iter().enumerate() {
+        let played: Vec<_> = rows.iter().filter(|r| r.job.scene == i).collect();
+        if !played.is_empty() {
+            kinds.push(Kind {
+                kind: scene.kind.clone(),
+                group: scene.group.clone(),
+                title: scene.title.clone(),
+                duel: scene.duel(),
+                results: minds
+                    .iter()
+                    .map(|&m| result(&played, scene.duel(), m))
+                    .collect(),
+            });
+        }
+    }
+    let names: BTreeMap<u16, &str> =
+        civilisations.map_or_else(BTreeMap::new, |c| c.names().collect());
+    let mut types: BTreeMap<String, Vec<Grade>> = BTreeMap::new();
+    let today = Player::Mind(Who::Today);
+    for row in rows.iter().filter(|r| r.job.minds == [today; 2]) {
+        for (grade, id) in row.grades.iter().zip(row.leaders) {
+            if let Some((kind, _)) = id.and_then(|id| aoe_core::captain(names.get(&id)?)) {
+                types.entry(format!("{kind:?}")).or_default().push(*grade);
+            }
+        }
+    }
+    Contest {
+        version: VERSION,
+        stage: String::new(),
+        civilisations: civilisations.is_some(),
+        legs: rows.len(),
+        seconds: 0.,
+        minds: minds.iter().map(|m| m.name()).collect(),
+        kinds,
+        types: types
+            .into_iter()
+            .map(|(name, legs)| Type {
+                name,
+                legs: legs.len(),
+                goal: mean(legs.iter().map(|g| f64::from(u8::from(g.goal)))),
+                points: mean(legs.iter().map(|g| g.points)),
+            })
+            .collect(),
+        cost: Vec::new(),
+    }
+}
+
+pub(super) fn write(out: &Path, contest: &Contest) -> std::result::Result<(), BoxError> {
+    fs::write(
+        out.join("contest.json"),
+        serde_json::to_vec_pretty(contest)?,
+    )?;
+    let mut table = format!(
+        "# {}\n\n{} fights in {:.0} s. Civilisations: {}.\n\n| Scene | Mind | Points | Today | Goal | Destroyed | Lost | Spent | Held from s | Fields better / worse |\n|---|---|---:|---:|---:|---:|---:|---:|---:|---:|\n",
+        contest.stage,
+        contest.legs,
+        contest.seconds,
+        if contest.civilisations {
+            "their own"
+        } else {
+            "NONE, every realm plays the general one"
+        },
+    );
+    for kind in &contest.kinds {
+        for r in &kind.results {
+            let held = r.held.map_or_else(|| "-".into(), |s| format!("{s:.0}"));
+            writeln!(
+                table,
+                "| {} | {} | {:.1} | {:.1} | {:.0}% | {:.0}% | {:.0}% | {:.0}% | {held} | {} / {} |",
+                kind.title,
+                r.mind,
+                r.points,
+                r.today,
+                100. * r.goal,
+                100. * r.destroyed,
+                100. * r.lost,
+                100. * r.spent,
+                r.better,
+                r.worse
+            )?;
+        }
+    }
+    if !contest.types.is_empty() {
+        table.push_str("\n| Captain | Sides | Goal | Points |\n|---|---:|---:|---:|\n");
+        for t in &contest.types {
+            writeln!(
+                table,
+                "| {} | {} | {:.0}% | {:.1} |",
+                t.name,
+                t.legs,
+                100. * t.goal,
+                t.points
+            )?;
+        }
+    }
+    if !contest.cost.is_empty() {
+        table.push_str("\n| Instructions per soldier and tick | Mind | Game | Captains |\n|---|---|---:|---:|\n");
+        for c in &contest.cost {
+            writeln!(
+                table,
+                "| {} | {} | {:.0} | {:.0} |",
+                c.kind, c.mind, c.game, c.captains
+            )?;
+        }
+    }
+    println!("{table}");
+    fs::write(out.join("results.md"), table)?;
+    Ok(())
+}

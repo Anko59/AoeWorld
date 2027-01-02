@@ -172,4 +172,4 @@ captains-bench: resource-bootstrap
 
 captains-bench-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory analysis-tools
-	@$(GAME_SCORE_RUN) env CARGO_PROFILE_RELEASE_DEBUG=line-tables-only cargo run --release --locked -j 1 -p aoe-harness -- captains-bench $(CAPTAINS_ARGS)
+	@$(GAME_SCORE_RUN) env CARGO_PROFILE_RELEASE_DEBUG=line-tables-only cargo run --release --locked -j 1 -p aoe-contest -- $(CAPTAINS_ARGS)
