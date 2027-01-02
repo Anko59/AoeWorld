@@ -39,7 +39,7 @@ game-score-counted: resource-bootstrap
 
 game-score-counted-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory analysis-tools
-	@$(GAME_SCORE_RUN) cargo run --release --locked --jobs 1 -p aoe-harness -- game-score $(GAME_SCORE_ARGS)
+	@$(GAME_SCORE_RUN) cargo run --release --locked -p aoe-harness --jobs 1 -- game-score $(GAME_SCORE_ARGS)
 
 test-ai-games-world: job-bootstrap
 	@$(DOCKER_RUN) cargo nextest run --locked -p aoe-harness --build-jobs 1 --run-ignored only --success-output immediate --no-tests fail real_cuts_repeat_across_workers
@@ -59,7 +59,7 @@ ai-games-admitted: job-bootstrap
 # CALLGRIND_ENV, one crate at a time (two release crates together pass the 4 GiB limit): the image has Valgrind, and the counted plays need real client requests (#1109 step 4b).
 .PHONY: game-score-ci
 game-score-ci: orchestrator-tools
-	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo build --release --locked --jobs 1 -p aoe-harness
+	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) cargo build --release --locked -p aoe-harness --jobs 1
 	@$(RESOURCE_RUN) docker run $(JOB_ENV) $(RESOURCE_CAP) --rm --init --network host --user $(UID):$(GID) -e $(call MOUNT_QUOTE,CARGO_HOME=$(HARNESS_CARGO_CACHE)) $(CALLGRIND_ENV) -e GITHUB_TOKEN -e AOE_BASE_SHA -e AOE_MAP_EXACT -e AOE_COUNT_STAGES -e GITHUB_EVENT_NAME -e GITHUB_REF_NAME -e GITHUB_REPOSITORY -e GITHUB_RUN_ID -e GITHUB_JOB -e GITHUB_OUTPUT $(GITHUB_OUTPUT_MOUNT) -e GITHUB_STEP_SUMMARY $(GITHUB_SUMMARY_MOUNT) $(ROOT_MOUNTS) -w $(ROOT) $(ORCH_IMAGE) $(RESOURCE_OBSERVER) target/release/aoe-harness game-score-ci $(GAME_SCORE_CI_ARGS)
 
 # Only read local stage outcomes. No network token is needed.
