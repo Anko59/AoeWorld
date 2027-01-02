@@ -5,7 +5,7 @@ use super::{
     trial::{Grade, Row},
 };
 use aoe_server::civilisations::Civilisations;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fmt::Write, fs, path::Path};
 
 /// Raise it when a field changes its name or meaning.
@@ -19,10 +19,21 @@ pub(super) struct Contest {
     civilisations: bool,
     legs: usize,
     pub seconds: f64,
-    minds: Vec<&'static str>,
+    /// Names the game whose land was played.
+    pub night: String,
+    /// Results add up while these are the same: today's Captain, the scenes and the points.
+    rules: &'static str,
+    minds: Vec<Mind>,
     kinds: Vec<Kind>,
     /// Today's mind against itself: how each type of Captain does.
     types: Vec<Type>,
+}
+
+#[derive(Serialize)]
+struct Mind {
+    name: &'static str,
+    idea: &'static str,
+    source: &'static str,
 }
 
 #[derive(Serialize)]
@@ -39,6 +50,8 @@ struct Kind {
 pub(super) struct Result {
     mind: &'static str,
     legs: usize,
+    /// Pieces of land.
+    land: usize,
     /// Points out of 100, and today's mind in the same legs.
     pub points: f64,
     pub today: f64,
@@ -63,10 +76,10 @@ struct Type {
     points: f64,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Cost {
     pub kind: String,
-    pub mind: &'static str,
+    pub mind: String,
     /// Instructions per living soldier and tick, both sides together.
     pub game: f64,
     /// Of these the Captains' own.
@@ -129,6 +142,7 @@ pub(super) fn result(rows: &[&Row], duel: bool, mind: Who) -> Result {
     Result {
         mind: mind.name(),
         legs: legs.len(),
+        land: fields.len(),
         points: of(|g| g.points),
         today: mean(legs.iter().map(|(_, _, today)| today.points)),
         goal: of(|g| f64::from(u8::from(g.goal))),
@@ -181,7 +195,19 @@ pub(super) fn contest(
         civilisations: civilisations.is_some(),
         legs: rows.len(),
         seconds: 0.,
-        minds: minds.iter().map(|m| m.name()).collect(),
+        night: String::new(),
+        rules: env!("CONTEST_RULES"),
+        minds: minds
+            .iter()
+            .map(|m| {
+                let [idea, source] = m.about();
+                Mind {
+                    name: m.name(),
+                    idea,
+                    source,
+                }
+            })
+            .collect(),
         kinds,
         types: types
             .into_iter()

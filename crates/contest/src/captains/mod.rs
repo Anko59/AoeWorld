@@ -1,8 +1,12 @@
 //! An unranked, paired contest for Captains. See docs/scale/captains.md.
 mod controls;
 mod deploy;
+#[cfg(test)]
+mod example;
 mod ground;
 mod instructions;
+mod ledger;
+mod minds;
 mod report;
 mod scene;
 #[cfg(test)]
@@ -11,11 +15,15 @@ mod trial;
 
 use crate::BoxError;
 use aoe_server::civilisations::Civilisations;
-use aoe_simulation::CaptainMind;
-use controls::Idle;
 use ground::Fields;
+use minds::Who;
 use serde::Serialize;
-use std::{collections::BTreeSet, fs, path::Path, sync::Arc, time::Instant};
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+    time::Instant,
+};
 
 const OUT: &str = ".cache/captains";
 /// Draws of chance on each field.
@@ -29,23 +37,23 @@ pub(crate) struct Options {
     /// Play only these kinds of scene.
     #[arg(long)]
     kind: Vec<String>,
+    /// Play only today's mind and these.
+    #[arg(long)]
+    mind: Vec<String>,
     /// Play nothing and count instructions on the land of the last run.
     #[arg(long)]
     cost: bool,
+    /// Play nothing and add the last run to this file, which the page reads.
+    #[arg(long, requires_all = ["engine", "date"])]
+    ledger: Option<PathBuf>,
+    /// The revision of the game that played.
+    #[arg(long)]
+    engine: Option<String>,
+    /// The day of the run, as 2027-01-31.
+    #[arg(long)]
+    date: Option<String>,
     #[arg(long, hide = true)]
     profile: bool,
-}
-
-/// A mind that competes, by name.
-type Candidate = (&'static str, fn() -> Arc<dyn CaptainMind>);
-/// Add a mind here. It meets today's and every other one in the same scenes.
-const CANDIDATES: &[Candidate] = &[];
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-enum Who {
-    Today,
-    Idle,
-    Candidate(usize),
 }
 
 /// What moves a side.
@@ -57,36 +65,13 @@ enum Player {
     Nobody,
 }
 
-impl Who {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Today => "Today",
-            Self::Idle => "Idle",
-            Self::Candidate(i) => CANDIDATES.get(i).map_or("unlisted", |c| c.0),
-        }
-    }
-
-    /// None keeps the mind every realm has.
-    fn build(self) -> Option<Arc<dyn CaptainMind>> {
-        match self {
-            Self::Today => None,
-            Self::Idle => Some(Arc::new(Idle)),
-            Self::Candidate(i) => Some((CANDIDATES[i].1)()),
-        }
-    }
-}
-
-fn minds() -> Vec<Who> {
-    let candidates = (0..CANDIDATES.len()).map(Who::Candidate);
-    [Who::Today, Who::Idle]
-        .into_iter()
-        .chain(candidates)
-        .collect()
-}
-
 pub(crate) fn run(options: Options) -> Result<(), BoxError> {
     let out = Path::new(OUT);
     fs::create_dir_all(out)?;
+    if let (Some(path), Some(engine), Some(date)) = (options.ledger, options.engine, options.date) {
+        return ledger::add(&path, out, engine, date);
+    }
+    let minds = minds::chosen(&options.mind)?;
     let mut all = scene::all()?;
     let stored = out.join("fields.json");
     if options.cost || options.profile {
@@ -95,7 +80,7 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
         all.retain(|scene| fields.contains_key(&scene.ground));
     }
     if options.cost {
-        return report::write_cost(out, &instructions::measure(out, &all)?);
+        return report::write_cost(out, &instructions::measure(out, &all, &minds)?);
     }
     if let Some(unknown) = options
         .kind
@@ -111,7 +96,15 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
     let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
     if options.profile {
         let fields: Fields = serde_json::from_slice(&fs::read(stored)?)?;
-        return instructions::sample(&pool, source, &all, &fields, civilisations.as_ref(), out);
+        return instructions::sample(
+            &pool,
+            source,
+            &all,
+            &fields,
+            civilisations.as_ref(),
+            &minds,
+            out,
+        );
     }
     let began = Instant::now();
     let grounds: BTreeSet<_> = all.iter().filter(|s| chosen(s)).map(|s| s.ground).collect();
@@ -123,8 +116,9 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
         options.starts as usize,
     )?;
     fs::write(stored, serde_json::to_vec(&fields)?)?;
+    // A count of an earlier run does not belong to this one.
+    let _ = fs::remove_file(out.join("cost.json"));
     eprintln!("land drawn at {:.1}s", began.elapsed().as_secs_f64());
-    let minds = minds();
     let mut rows = Vec::new();
     for (i, scene) in all.iter().enumerate().filter(|(_, s)| chosen(s)) {
         for (f, field) in fields[&scene.ground].iter().enumerate() {
@@ -145,6 +139,7 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
     fs::write(out.join("games.json"), serde_json::to_vec(&rows)?)?;
     let mut contest = report::contest(&all, &rows, &minds, civilisations.as_ref());
     contest.stage = format!("nightly game on {}, {} stage", stage.place, stage.stage);
+    contest.night.clone_from(&stage.night);
     contest.seconds = began.elapsed().as_secs_f64();
     report::write(out, &contest)
 }

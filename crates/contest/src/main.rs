@@ -1,6 +1,10 @@
 //! Plays Captain and General minds against each other in staged scenes (docs/scale/captains.md).
+mod captain;
 mod captains;
 mod draw;
+#[cfg(test)]
+mod entry;
+mod fingerprint;
 
 use clap::Parser;
 

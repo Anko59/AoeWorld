@@ -2,7 +2,6 @@
 use super::{
     BoxError, Player, Who,
     ground::Fields,
-    minds,
     report::Cost,
     scene::Scene,
     trial::{self, Job},
@@ -13,12 +12,12 @@ use gungraun::client_requests::callgrind;
 use std::{collections::BTreeMap, ffi::CString, fs, path::Path, process::Command};
 
 /// Each counted scene with each mind against today's or the scene's own opponent: its legs.
-fn windows(scenes: &[Scene]) -> Vec<(usize, Who, Vec<Job>)> {
+fn windows(scenes: &[Scene], minds: &[Who]) -> Vec<(usize, Who, Vec<Job>)> {
     let counted = scenes.iter().enumerate().filter(|(_, s)| s.cost);
     counted
         .flat_map(|(i, scene)| {
-            minds().into_iter().map(move |who| {
-                let jobs = trial::jobs(i, scene, 0, 0, &minds());
+            minds.iter().map(move |&who| {
+                let jobs = trial::jobs(i, scene, 0, 0, minds);
                 let meets = |job: &Job| {
                     let (it, today) = (Player::Mind(who), Player::Mind(Who::Today));
                     if scene.duel() {
@@ -39,10 +38,11 @@ pub(super) fn sample(
     scenes: &[Scene],
     fields: &Fields,
     civilisations: Option<&Civilisations>,
+    minds: &[Who],
     out: &Path,
 ) -> Result<(), BoxError> {
     let mut ticks = Vec::new();
-    for (i, _, jobs) in windows(scenes) {
+    for (i, _, jobs) in windows(scenes, minds) {
         let tag = CString::new(format!("contest-{}!", ticks.len()))?;
         let scene = &scenes[i];
         let lived = pool.install(|| {
@@ -67,7 +67,7 @@ pub(super) fn sample(
     Ok(())
 }
 
-pub(super) fn measure(out: &Path, scenes: &[Scene]) -> Result<Vec<Cost>, BoxError> {
+pub(super) fn measure(out: &Path, scenes: &[Scene], minds: &[Who]) -> Result<Vec<Cost>, BoxError> {
     let scratch = out.join("callgrind");
     let _ = fs::remove_dir_all(&scratch);
     fs::create_dir_all(&scratch)?;
@@ -80,6 +80,7 @@ pub(super) fn measure(out: &Path, scenes: &[Scene]) -> Result<Vec<Cost>, BoxErro
         .arg(format!("--callgrind-out-file={}/cost", scratch.display()))
         .arg(std::env::current_exe()?)
         .arg("--profile")
+        .args(minds.iter().flat_map(|who| ["--mind", who.name()]))
         .status()?;
     if !status.success() {
         return Err(format!("Callgrind exited with {status}").into());
@@ -107,7 +108,7 @@ pub(super) fn measure(out: &Path, scenes: &[Scene]) -> Result<Vec<Cost>, BoxErro
         }
     }
     fs::remove_dir_all(&scratch)?;
-    windows(scenes)
+    windows(scenes, minds)
         .into_iter()
         .zip(ticks.iter().zip(costs))
         .map(|((i, who, _), (&lived, (all, own)))| {
@@ -117,7 +118,7 @@ pub(super) fn measure(out: &Path, scenes: &[Scene]) -> Result<Vec<Cost>, BoxErro
             }
             Ok(Cost {
                 kind: scenes[i].kind.clone(),
-                mind: who.name(),
+                mind: who.name().to_owned(),
                 game: all as f64 / lived as f64,
                 captains: own as f64 / lived as f64,
             })
@@ -145,7 +146,9 @@ pub(super) fn own_costs(text: &str) -> (u64, u64) {
             if !path.is_empty() {
                 files.insert(
                     id,
-                    path.contains("/economy/captain/") || path.contains("/contest/src/"),
+                    path.contains("/economy/captain/")
+                        || path.contains("/contest/src/")
+                        || path.contains("/contest/captains/"),
                 );
             }
             let captain = files.get(id).copied().unwrap_or(false);

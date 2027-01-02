@@ -12,9 +12,10 @@ entry there, played by the same clock and judged by the same rules as all others
 
 ## What plays
 
-Today is the shipped Captain, `TodaysCaptain`. Another `CaptainMind` competes once it
-is listed in `CANDIDATES` in `crates/contest/src/captains/mod.rs`. Idle is the mind
-that gives no order and buys nobody. Its men still strike who comes near.
+Today is the shipped Captain, `TodaysCaptain`. Every file in `crates/contest/captains/`
+is another mind ([how to enter one](captains-entry.md)). Idle is the mind that gives no
+order and buys nobody. Its men still strike who comes near. `--mind <name>` plays only
+today's mind and that one.
 
 In the game today's march takes over after a mind has strayed from the player's march
 for 60 turns. In the contest it never does for Idle and candidates: a mind that does
@@ -70,9 +71,36 @@ of land the mind did better or worse. `types` shows how each type of Captain doe
 today's mind leads both sides. `version` rises when a field changes its meaning.
 
 One piece of land is one observation, however often chance was drawn on it: each is
-played with three draws. `chance` is a two-sided sign test over them. With 22 kinds a
-single comparison needs about 0.002, so ten pieces of land that all agree. All land of one run comes
-from one game. Repeat on other nights before choosing a mind.
+played with three draws. `chance` is a two-sided sign test over them. A difference counts
+below 0.05 shared among all kinds, 0.0023 with 22. That takes 10 pieces of land if all
+agree, 14 if one in ten goes the other way and 27 if one in five does. All land of one run
+comes from one game, so repeat on other nights before choosing a mind.
+
+One mind against today's on 10 pieces of land is about 2,300 fights. On the development
+laptop, one core, 2 pieces took 720 fights and 174 seconds with Idle beside it, so 10 for
+one mind alone take about 9 minutes after the build. GitHub's time is not measured yet.
+
+## The public file
+
+`CAPTAINS_ARGS="--ledger <file> --engine <revision> --date <day>"` plays nothing and adds
+the last run, with its cost if counted, to the file the page reads. It refuses a run
+without the civilisations.
+
+Nights add up for each mind. The land of one night counts once, however often it is played.
+A mind whose file changed starts again. When today's Captain, the scenes, the land or the
+points change, all start again and the file keeps who led until then under `seasons`. The
+build takes fingerprints of those sources, so a changed comment counts too. Other changes
+to the game do not start a new count.
+
+`leader` is the mind that is better in at least one kind and worse in none, with the land
+it needs in every kind, and the largest lead in its weakest kind. Without one, today's mind leads.
+
+## The page
+
+`crates/contest/page/` holds the page: `captains.html` with `{{NAV}}` for the site's
+navigation, `app.js` and `style.css` for `captains/`. It uses `site.css` and `ai/dom.js`
+of the site. On this machine it reads `captains.json` beside it, on the site the one of
+the `ai-results` branch.
 
 ## Computing cost
 

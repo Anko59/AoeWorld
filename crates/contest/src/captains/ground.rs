@@ -56,12 +56,16 @@ pub(super) struct Stage {
     cut: Option<TileRect>,
     tick: u64,
     list: StageList,
+    /// Names this game, and so its land, among those of other nights.
+    #[serde(skip)]
+    pub night: String,
 }
 
 pub(super) fn load() -> Result<(Stage, GameWorld), BoxError> {
     let path = Path::new(".cache/benchmark/stages/middle.json");
     let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let stage: Stage = serde_json::from_slice(&bytes)?;
+    let mut stage: Stage = serde_json::from_slice(&bytes)?;
+    stage.night = crate::fingerprint::of([bytes.as_slice()]);
     if !stage.ai_game {
         return Err("only a public AI game can supply a contest".into());
     }
