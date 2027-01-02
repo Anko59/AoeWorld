@@ -87,7 +87,13 @@ fn minds() -> Vec<Who> {
 pub(crate) fn run(options: Options) -> Result<(), BoxError> {
     let out = Path::new(OUT);
     fs::create_dir_all(out)?;
-    let all = scene::all()?;
+    let mut all = scene::all()?;
+    let stored = out.join("fields.json");
+    if options.cost || options.profile {
+        // A run of some kinds drew only their land.
+        let fields: Fields = serde_json::from_slice(&fs::read(&stored)?)?;
+        all.retain(|scene| fields.contains_key(&scene.ground));
+    }
     if options.cost {
         return report::write_cost(out, &instructions::measure(out, &all)?);
     }
@@ -103,7 +109,6 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
     let source = ground::source(&world)?;
     let civilisations = Civilisations::installed()?;
     let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
-    let stored = out.join("fields.json");
     if options.profile {
         let fields: Fields = serde_json::from_slice(&fs::read(stored)?)?;
         return instructions::sample(&pool, source, &all, &fields, civilisations.as_ref(), out);

@@ -1,5 +1,5 @@
 use super::{
-    Player, Who, ground,
+    Player, Who, controls, ground,
     instructions::own_costs,
     report::{chance, result},
     scene::{self, Goal, Ground, Opponent},
@@ -171,4 +171,17 @@ fn a_scene_of_each_group_plays_the_same_twice_and_doing_nothing_loses() {
             "{kind}: {idle:?} {today:?}"
         );
     }
+}
+
+#[test]
+fn an_army_is_drawn_with_every_kind_of_soldier_and_its_rams_go_for_buildings() {
+    use UnitKind::*;
+    for kind in [Militia, ManAtArms, Archer, Knight, LightCavalry] {
+        assert!(ground::fights_on_land(kind), "{kind:?}");
+        assert!(!controls::is_siege(kind), "{kind:?}");
+    }
+    for kind in [Villager, Captain, BatteringRam] {
+        assert!(!ground::fights_on_land(kind), "{kind:?}");
+    }
+    assert!(controls::is_siege(BatteringRam));
 }

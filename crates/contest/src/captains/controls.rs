@@ -77,7 +77,7 @@ pub(super) fn plain(
                 .copied()
                 .min_by_key(|(id, at)| (near(u.position, *at), *id))
         };
-        let ram = u.kind.class(None).soldier_role() == Some(3);
+        let ram = is_siege(u.kind);
         let foe = nearest(&seen).filter(|_| !ram);
         // Fifteen tiles: what stands between him and where he was sent.
         let site = nearest(&sites).filter(|(_, at)| near(u.position, *at) < (15 * 1024_i64).pow(2));
@@ -100,4 +100,9 @@ pub(super) fn plain(
         }
     }
     Ok(())
+}
+
+/// Siege goes for the buildings, whoever stands beside it.
+pub(super) fn is_siege(kind: UnitKind) -> bool {
+    kind.class(kind.default_class()).soldier_role() == Some(3)
 }

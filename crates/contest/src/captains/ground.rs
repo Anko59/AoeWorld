@@ -89,8 +89,11 @@ pub(super) fn price(rules: Option<&CivilisationRules>, kind: UnitKind) -> Option
     Some(cost.food + cost.wood + cost.stone + cost.gold).filter(|&sum| sum > 0)
 }
 
-fn fights_on_land(kind: UnitKind) -> bool {
-    matches!(kind.class(None).soldier_role(), Some(0..=2 | 4)) && !kind.is_naval()
+pub(super) fn fights_on_land(kind: UnitKind) -> bool {
+    matches!(
+        kind.class(kind.default_class()).soldier_role(),
+        Some(0..=2 | 4)
+    ) && !kind.is_naval()
 }
 
 pub(super) fn places(world: &GameWorld, anchor: TileCoord, n: usize) -> Vec<TileCoord> {

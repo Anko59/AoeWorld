@@ -234,7 +234,7 @@ fn roster(
 ) -> Vec<UnitKind> {
     let rules = world.civilisation_rules(player);
     let fits = |kind: UnitKind| {
-        let horse = matches!(kind.class(None).soldier_role(), Some(2 | 4));
+        let horse = matches!(kind.class(kind.default_class()).soldier_role(), Some(2 | 4));
         Catalogue(rules).unit(kind).is_some()
             && ground::price(rules, kind).is_some()
             && (side.men != Some(Men::Horse) || horse)

@@ -16,9 +16,11 @@ impl GameWorld {
         let Some(age) = self.player_economy(player).map(|e| e.age) else {
             return;
         };
-        let techs: Vec<_> = crate::civilisation::Catalogue(self.civilisation_rules(player))
+        let rules = self.civilisation_rules(player);
+        let techs: Vec<_> = crate::civilisation::Catalogue(rules)
             .technologies()
             .filter(|rule| rule.age < age && rule.tech != crate::Tech::Spies)
+            .filter(|rule| rules.is_none_or(|own| own.tech_available(rule.tech)))
             .map(|rule| rule.tech)
             .collect();
         for tech in techs {
