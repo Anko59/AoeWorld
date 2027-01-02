@@ -179,6 +179,22 @@ night-game-film: browser-deps ship-tools orchestrator-tools
 	@$(MAKE) --no-print-directory nightly-film NIGHT_NOTES=$(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots)
 	@rm -rf $(call MOUNT_QUOTE,$(abspath $(NIGHT_FILM_OUT))/shots)
 
+# Three pictures of each scene of the Captains' and the Generals' tournament, drawn by the real client
+# (docs/scale/captains.md), into CONTEST_PICTURES. Scenes that are as they were keep the pictures they have.
+# On GitHub, whose log is public, the reasons and the notes on the art's rules are dropped.
+# CONTEST_KINDS names a few scenes; all without it. The art must be there already, as for the film.
+.PHONY: contest-pictures contest-pictures-build
+CONTEST_MOMENTS ?= $(ROOT)/.cache/contest-moments
+CONTEST_PICTURES ?= $(ROOT)/.cache/contest-pictures
+CONTEST_MINUTES ?= 90
+contest-pictures-build: build-wasm browser-deps
+	@$(DOCKER_RUN) cargo build --locked --release -p aoe-server -p aoe-contest
+contest-pictures: browser-deps
+	@rm -rf $(call MOUNT_QUOTE,$(abspath $(CONTEST_MOMENTS)))
+	@$(DOCKER_RUN) target/release/aoe-contest --pictures $(call MOUNT_QUOTE,$(abspath $(CONTEST_MOMENTS))/moments) $(if $(wildcard $(CONTEST_PICTURES)/pictures.json),--pictured $(call MOUNT_QUOTE,$(abspath $(CONTEST_PICTURES))/pictures.json)) $(addprefix --kind ,$(CONTEST_KINDS)) $(if $(GITHUB_ACTIONS),2>/dev/null)
+	@$(subst $(RESOURCE_CAP),$(HOSTED_CAP) -e AOE_CIVILISATIONS,$(BROWSER_RUN)) node night/game/scenes.mjs $(call MOUNT_QUOTE,$(abspath $(CONTEST_MOMENTS))) $(call MOUNT_QUOTE,$(abspath $(NIGHT_MAPS))) $(call MOUNT_QUOTE,$(abspath $(CONTEST_PICTURES))) $(CONTEST_MINUTES)
+	@rm -rf $(call MOUNT_QUOTE,$(abspath $(CONTEST_MOMENTS)))
+
 # Says whether gates/benchmark/pool.json still matches the map generator; fails nothing.
 benchmark-pool-check: job-bootstrap
 	@$(DOCKER_RUN) $(JOB_PROGRAM) benchmark-pool-check

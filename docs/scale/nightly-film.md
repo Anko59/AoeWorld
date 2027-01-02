@@ -157,6 +157,7 @@ art arrived whole.
 
 The rules, each held by a test: the trial of the key runs by hand and the film by
 schedule or by hand, both on `dev` only, never for a pull request or a fork; one
-step gets the key, after everything is built; nothing but the finished film is
-uploaded, nothing is cached, and the logs hold only counts, no name. To take the key
+step gets the key, after everything is built; nothing but the finished film and the
+small pictures of the contests' scenes ([captains.md](captains.md)) is uploaded, nothing
+is cached, and the logs hold only counts, no name. To take the key
 back, delete the token on GitHub.

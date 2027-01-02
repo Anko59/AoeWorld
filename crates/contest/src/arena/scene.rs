@@ -189,11 +189,15 @@ impl Scene {
     }
 }
 
-pub(super) fn all(league: League) -> Result<Vec<Scene>, serde_json::Error> {
-    let mut scenes: Vec<Scene> = serde_json::from_str(match league {
+pub(super) fn source(league: League) -> &'static str {
+    match league {
         League::Captains => include_str!("../captains/scenes.json"),
         League::Generals => include_str!("../generals/scenes.json"),
-    })?;
+    }
+}
+
+pub(super) fn all(league: League) -> Result<Vec<Scene>, serde_json::Error> {
+    let mut scenes: Vec<Scene> = serde_json::from_str(source(league))?;
     for scene in &mut scenes {
         scene.league = league;
         if scene.both_sides {

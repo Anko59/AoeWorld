@@ -8,6 +8,8 @@ use super::{
 use serde_json::Value;
 use std::{fs, io::Read, path::Path};
 
+pub(crate) mod pictures;
+
 const MOST: u64 = 4 << 20;
 pub(crate) const NAME: &str = "captains.html";
 /// Each tournament's file: in the newest artifact of its runs, kept in the history on the
@@ -122,7 +124,7 @@ pub(crate) fn write(nav: &str, data: &Path, out: &Path) -> std::io::Result<()> {
             fs::write(out.join(it.shown), bytes)?;
         }
     }
-    Ok(())
+    pictures::write(data, out)
 }
 
 #[cfg(test)]

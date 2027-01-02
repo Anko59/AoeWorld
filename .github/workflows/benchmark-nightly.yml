@@ -247,6 +247,8 @@ jobs:
       - uses: ./.github/actions/place-names
       # Built before the key is there: the one step that has it only downloads.
       - run: make night-game-film-build
+      - run: make contest-pictures-build
+        continue-on-error: true
       - run: make night-disk
       - run: make night-art
         env: { NIGHT_ART_TOKEN: "${{ secrets.NIGHT_ART_TOKEN }}" }
@@ -262,6 +264,40 @@ jobs:
             .cache/nightly-film/still.jpg
             .cache/nightly-film/film.json
           if-no-files-found: error
+          retention-days: 90
+          include-hidden-files: true
+          overwrite: true
+      # The pictures of the contests' scenes (docs/scale/captains.md). Whatever fails here, the film stands.
+      # The site has those of the last nights: only new and changed scenes are made.
+      - name: Take the pictures the site has
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          site=https://anko59.github.io/AoeWorld/captains
+          mkdir -p .cache/contest-pictures
+          cd .cache/contest-pictures
+          curl -fsS --max-time 30 -o had.json "$site/pictures.json"
+          jq -r 'keys[] | select(test("^[a-z-]+$")) | "\(.)-start.jpg", "\(.)-way.jpg", "\(.)-decision.jpg"' had.json > names
+          while read -r name; do curl -fsS --max-time 30 -o "$name" "$site/pictures/$name"; done < names
+          mv had.json pictures.json
+          rm names
+      - name: Make the pictures of new and changed scenes
+        id: pictures
+        continue-on-error: true
+        run: |
+          left=$(( 330 - ($(date +%s) - NIGHT_FILM_BEGAN) / 60 ))
+          echo "$left minutes are left"
+          (( left >= 30 ))
+          timeout --signal=INT "${left}m" make contest-pictures CONTEST_MINUTES=$(( left < 110 ? left - 20 : 90 ))
+      - continue-on-error: true
+        if: hashFiles('.cache/contest-pictures/pictures.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: contest-pictures
+          path: |
+            .cache/contest-pictures/*.jpg
+            .cache/contest-pictures/pictures.json
+          if-no-files-found: ignore
           retention-days: 90
           include-hidden-files: true
           overwrite: true

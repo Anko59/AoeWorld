@@ -7,6 +7,7 @@ mod ground;
 mod instructions;
 mod ledger;
 mod minds;
+mod pictures;
 mod report;
 mod scene;
 mod site;
@@ -65,6 +66,12 @@ pub(crate) struct Options {
     date: Option<String>,
     #[arg(long, hide = true)]
     profile: bool,
+    /// Play no contest and save three moments of each scene here, for its pictures on the page.
+    #[arg(long)]
+    pictures: Option<PathBuf>,
+    /// The list of the pictures there are (`pictures.json`): leave out the scenes that are the same.
+    #[arg(long, requires = "pictures")]
+    pictured: Option<PathBuf>,
     /// Play what the run that started this process asks for.
     #[arg(long, hide = true)]
     play: bool,
@@ -117,6 +124,9 @@ impl workers::Game for Game {
 }
 
 pub(crate) fn run(options: Options) -> Result<(), BoxError> {
+    if let Some(out) = &options.pictures {
+        return pictures::save(out, options.pictured.as_deref(), &options.kind);
+    }
     let league = if options.generals {
         League::Generals
     } else {

@@ -29,6 +29,10 @@ fn nightly_job(name: &str) -> String {
 fn sent(job: &str) -> Vec<&str> {
     let (_, upload) = job.split_once("upload-artifact@").expect("an upload");
     assert!(!upload.contains("upload-artifact@"), "one artifact a job");
+    paths(upload)
+}
+
+fn paths(upload: &str) -> Vec<&str> {
     let (_, paths) = upload.split_once("path: |\n").expect("a list of paths");
     paths
         .lines()
@@ -71,12 +75,13 @@ fn only_the_film_leaves_the_film_job_and_it_gets_no_key() {
     // The lists and the notes say where every realm stands on the map: no job uploads them.
     let path = root().join(".github/workflows/benchmark-nightly.yml");
     let text = fs::read_to_string(path).unwrap();
-    assert_eq!(text.matches("upload-artifact").count(), 3);
+    assert_eq!(text.matches("upload-artifact").count(), 4);
     assert!(!text.contains("pull_request"));
 }
 
 /// The rules of #2588: the key only on `dev` and only once the owner switched it on, in one step
-/// that downloads; of the original art nothing leaves the runner but the film.
+/// that downloads; of the original art nothing leaves the runner but the film and the small
+/// pictures of the contests' scenes.
 #[test]
 fn the_film_of_the_game_gets_the_key_in_one_step_and_sends_only_itself() {
     let job = nightly_job("game-film");
@@ -94,7 +99,24 @@ fn the_film_of_the_game_gets_the_key_in_one_step_and_sends_only_itself() {
     ] {
         assert!(!job.contains(forbidden), "{forbidden}");
     }
-    assert_eq!(sent(&job), FILM);
+    let (film, pictures) = job
+        .split_once("# The pictures of the contests")
+        .expect("the pictures after the film");
+    assert_eq!(sent(film), FILM);
+    let (steps, upload) = pictures.split_once("upload-artifact@").expect("an upload");
+    assert!(!upload.contains("upload-artifact@"));
+    let small = [
+        ".cache/contest-pictures/*.jpg",
+        ".cache/contest-pictures/pictures.json",
+    ];
+    assert_eq!(paths(upload), small);
+    // They never fail the job of the film, and never see the key.
+    assert!(!pictures.contains("secrets"));
+    let count = pictures.matches("\n      - ").count();
+    assert_eq!(pictures.matches("continue-on-error: true").count(), count);
+    assert!(steps.contains("make contest-pictures "));
+    let build = "- run: make contest-pictures-build\n        continue-on-error: true";
+    assert!(film.find(build).unwrap() < film.find("run: make night-art\n").unwrap());
     // Art that cannot be used ends the job: made-up art never takes the last film's place.
     assert!(job.contains("run: make night-game-film NIGHT_NEEDS_ART=1"));
     // The drawn film is there first; this one takes its place only when it is finished.

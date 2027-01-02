@@ -18,6 +18,13 @@
 .key li + li i { width: 3px; height: 18px; border-radius: 0; background: var(--ink); }
 
 .groups-of-scenes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 32px 48px; }
+.groups-of-scenes.wide { grid-template-columns: minmax(0, 1fr); }
+.wide .scores-list { gap: 32px; }
+.moments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 8px 0; }
+.moments figure { margin: 0; }
+.moments a { display: block; }
+.moments img { display: block; width: 100%; height: auto; border-radius: 6px; background: var(--hair); }
+.moments figcaption { margin-top: 4px; font-size: 14px; color: var(--soft); }
 .scores-list { display: grid; gap: 16px; align-content: start; list-style: none; margin-top: 10px; }
 .scores-list .words { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .scores-list .words b { font-size: 19px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -30,4 +37,5 @@
 @media (max-width: 720px) {
   .first { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .lead strong { font-size: 34px; }
+  .moments { grid-template-columns: minmax(0, 1fr); }
 }

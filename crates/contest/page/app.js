@@ -6,6 +6,7 @@ const GENERALS = new URLSearchParams(location.search).has('generals');
 const ONE = GENERALS ? 'General' : 'Captain';
 const SOURCE = `captains/${ONE.toLowerCase()}s.json`;
 const VERSION = 1;
+const MOMENTS = { start: 'Start', way: 'On the way', decision: 'The decision' };
 const BUILT_IN = { Today: `Today’s ${ONE}`, Idle: 'Does nothing' };
 const named = (name) => (Object.hasOwn(BUILT_IN, name) ? BUILT_IN[name] : name.replaceAll('_', ' '));
 const view = document.getElementById('view');
@@ -57,8 +58,22 @@ function land(mind, needed) {
   return h('p', { class: 'note' }, `${decided}: ${plural(least, 'piece')} of land played, at least ${needed} needed.`);
 }
 
+/** The scenes that have pictures, each with the name of the scene they show. None is no fault. */
+let pictured = {};
+
+function pictures(kind) {
+  if (!Object.hasOwn(pictured, kind.kind)) return undefined;
+  const picture = ([name, caption]) => {
+    // A scene that changes gets new pictures under the same names.
+    const src = `captains/pictures/${kind.kind}-${name}.jpg?${encodeURIComponent(pictured[kind.kind])}`;
+    const alt = `${kind.title}: ${caption.toLowerCase()}`;
+    return h('figure', {}, h('a', { href: src }, h('img', { loading: 'lazy', width: 960, height: 540, alt, src })), h('figcaption', {}, caption));
+  };
+  return h('div', { class: 'moments' }, Object.entries(MOMENTS).map(picture));
+}
+
 function scene(kind, sum) {
-  if (!sum) return h('li', {}, h('div', { class: 'words' }, h('span', {}, kind.title), h('small', {}, 'Not played yet')));
+  if (!sum) return h('li', {}, h('div', { class: 'words' }, h('span', {}, kind.title), h('small', {}, 'Not played yet')), pictures(kind));
   return h(
     'li',
     { title: `${kind.title}: ${number(sum.points)} points, today’s ${ONE} ${number(sum.today)}` },
@@ -68,6 +83,7 @@ function scene(kind, sum) {
       h('span', {}, kind.title),
       h('b', {}, number(sum.points), ' ', h('small', {}, `today ${number(sum.today)}`)),
     ),
+    pictures(kind),
     bar(sum.points / 100, sum.today / 100),
     verdict(sum),
   );
@@ -90,7 +106,7 @@ function scenes(data, mind, choose) {
     h('ul', { class: 'key' }, h('li', {}, h('i'), `${named(mind.name)}, points of 100`), h('li', {}, h('i'), BUILT_IN.Today)),
     h(
       'div',
-      { class: 'groups-of-scenes' },
+      { class: data.kinds.some((kind) => Object.hasOwn(pictured, kind.kind)) ? 'groups-of-scenes wide' : 'groups-of-scenes' },
       groups.map((group) =>
         h(
           'div',
@@ -225,6 +241,8 @@ try {
     if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
     const data = await answer.json();
     if (data.version !== VERSION) throw new Error(`version ${data.version}`);
+    const made = await fetch('captains/pictures.json', { cache: 'no-cache' }).catch(() => undefined);
+    if (made?.ok) pictured = await made.json().catch(() => ({}));
     draw(data, location.hash.slice(1));
   }
 } catch (error) {

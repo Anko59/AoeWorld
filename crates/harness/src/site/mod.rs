@@ -102,6 +102,12 @@ pub(crate) fn run(root: &Path, command: Command) -> Result<()> {
                     Ok(found) => println!("site: a film of the nightly game: {found}"),
                     Err(error) => eprintln!("site: the film of the nightly game: {error}"),
                 }
+                let fetched = collect::reader(root)
+                    .and_then(|reader| contest::pictures::fetch(&reader, &data));
+                match fetched {
+                    Ok(found) => println!("site: pictures of the contests' scenes: {found}"),
+                    Err(error) => eprintln!("site: the pictures of the contests' scenes: {error}"),
+                }
             }
             build(root, &data, &root.join(pick(out, "SITE_OUT", Some(OUT))?))
         }
