@@ -180,13 +180,11 @@ captains-bench-admitted: job-bootstrap
 	@$(GAME_SCORE_RUN) cargo build --release --locked -j 1 -p aoe-contest
 	@$(CAPTAINS_PLAY) $(CAPTAINS_ARGS)
 
-# Line directives name whose instructions they are, in far less memory than line tables:
-# with those the simulation does not compile within 4 GiB.
 .PHONY: captains-cost captains-cost-admitted
 captains-cost: resource-bootstrap
 	@$(RESOURCE_LONG) captains-cost -- $(MAKE) --no-print-directory captains-cost-admitted
 
 captains-cost-admitted: job-bootstrap
 	@$(MAKE) --no-print-directory analysis-tools
-	@$(GAME_SCORE_RUN) env CARGO_PROFILE_RELEASE_DEBUG=line-directives-only cargo build --release --locked -j 1 -p aoe-contest
+	@$(GAME_SCORE_RUN) cargo build --release --locked -j 1 -p aoe-contest
 	@$(CAPTAINS_PLAY) --cost $(CAPTAINS_ARGS)
