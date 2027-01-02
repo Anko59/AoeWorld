@@ -68,8 +68,8 @@ impl GameWorld {
         if !self.saved_projectiles_valid(&snapshot) {
             return Err(SnapshotError::Projectiles);
         }
-        if !snapshot.production_is_valid() {
-            return Err(SnapshotError::Production);
+        if let Some(fault) = snapshot.production_fault() {
+            return Err(SnapshotError::Production(fault));
         }
         if !snapshot.farm_progress_is_valid() {
             return Err(SnapshotError::FarmProgress);

@@ -110,10 +110,11 @@ impl Changes {
         Some((rows, row))
     }
 
-    /// The built-in roster ends at the Master of Coin, Engineer or King.
+    /// The built-in roster ends at the Master of Coin, Engineer, King or General.
     /// The first imported unit in the output always follows the live roster.
     fn source_units(&self) -> u16 {
-        UnitKind::Engineer as u16 + u16::from(self.version >= 90) + u16::from(self.version >= 97)
+        let added = [90, 97, 112].map(|since| u16::from(self.version >= since));
+        UnitKind::Engineer as u16 + added.iter().sum::<u16>()
     }
 
     fn unit_code(&self, old: u16) -> u16 {
