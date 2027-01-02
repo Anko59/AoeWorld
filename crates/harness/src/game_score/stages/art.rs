@@ -286,13 +286,15 @@ mod tests {
         for entry in fs::read_dir(folder).unwrap().flatten() {
             let other = fs::read_to_string(entry.path()).unwrap();
             let name = entry.file_name();
-            // The ranked games download the private civilisations; the test below holds their job.
+            // The ranked games and the Captains' trial download the private civilisations; the
+            // tests below hold their jobs.
             if name != "night-art.yml"
                 && name != "benchmark-nightly.yml"
                 && name != "benchmark-leg.yml"
                 && name != "nightly.yml"
                 && name != "ci.yml"
                 && name != "ranked-games.yml"
+                && name != "captains.yml"
             {
                 assert!(!other.contains("NIGHT_ART_TOKEN"), "{name:?}");
                 assert!(!other.contains("environment: night-art"), "{name:?}");
@@ -323,6 +325,24 @@ mod tests {
             "inputs.",
             "path: .cache",
         ] {
+            assert!(!text.contains(forbidden), "{forbidden}");
+        }
+    }
+    /// The Captains' trial plays with the civilisations of the nightly game it takes its land from.
+    #[test]
+    fn the_captains_trial_uses_the_key_in_one_step_on_dev_only() {
+        let text = read(".github/workflows/captains.yml");
+        assert_eq!(text.matches("secrets.").count(), 1);
+        assert!(text.contains(
+            "- if: vars.NIGHT_ART == 'on'\n        run: make night-catalogue\n        env: { NIGHT_ART_TOKEN: \"${{ secrets.NIGHT_ART_TOKEN }}\" }\n"
+        ));
+        assert!(text.contains("\non:\n  workflow_dispatch:\n"));
+        assert!(text.contains("    if: github.ref == 'refs/heads/dev'\n"));
+        assert!(text.contains("persist-credentials: false"));
+        // Only the results leave the runner. The catalogue lies in local-assets.
+        assert_eq!(text.matches("          path: .cache/captains\n").count(), 1);
+        assert_eq!(text.matches("upload-artifact").count(), 1);
+        for forbidden in ["pull_request", "schedule", "write", "cache/save"] {
             assert!(!text.contains(forbidden), "{forbidden}");
         }
     }
