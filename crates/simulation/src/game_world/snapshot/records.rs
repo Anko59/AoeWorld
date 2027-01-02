@@ -449,8 +449,8 @@ pub enum SnapshotError {
     EntityIds,
     #[error("invalid saved office records")]
     Offices,
-    #[error("invalid saved production queue")]
-    Production,
+    #[error("invalid saved production queue: {0}")]
+    Production(String),
     #[error("invalid saved Farm progress")]
     FarmProgress,
     #[error("the world already holds units or buildings")]
