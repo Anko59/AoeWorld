@@ -98,7 +98,7 @@ fn land_with_woods_where_an_army_gathers_is_refused() {
     let scenes = scene::all(League::Generals).unwrap();
     let i = scenes.iter().position(|s| s.kind == "generals").unwrap();
     let scene = &scenes[i];
-    let job = trial::jobs(i, &scene, 0, 0, &[Who::Today])[0];
+    let job = trial::jobs(i, scene, 0, 0, &[Who::Today])[0];
     let anchor = scene.ground.frame().at(scene::Place::Home, 0);
     let fate = |wood: &dyn Fn(i32, i32) -> bool| {
         let size = scene.ground.frame().size;
