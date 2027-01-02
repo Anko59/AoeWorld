@@ -1,4 +1,5 @@
 //! The scenes as data (`scenes.json`): who stands where, what is ordered when, what counts.
+use super::minds::{League, Who};
 use aoe_core::{TileCoord, TileRect};
 use aoe_simulation::{Age, BuildingKind};
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,12 @@ pub(super) enum Ground {
     /// Cuts twice as wide and high: room for towns, and a way with a gap in it.
     Land,
     Road,
+    /// The largest cuts: a town at each end and several armies between them.
+    Front,
+    /// As large, with a sea between the two ends.
+    Strait,
+    /// A town in each of four corners.
+    Square,
 }
 
 /// A side with no mind of its own follows `Orders`; `Nobody` leaves the other end empty.
@@ -31,6 +38,8 @@ pub(super) enum Place {
     Centre,
     Flank,
     Corner,
+    /// The corner of the other end.
+    FarCorner,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -43,8 +52,10 @@ pub(super) enum Goal {
     Arrive,
     /// The enemy's Town Center is razed or occupied, and somebody lives to tell.
     Take,
-    /// The own Town Center still stands and is still one's own.
+    /// The own Town Centers still stand and are still one's own.
     Keep,
+    /// Every Town Center of the enemies is one's own, none razed.
+    Retake,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -83,9 +94,29 @@ fn food() -> [u32; 4] {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Side {
-    /// Soldiers for about this price in resources, drawn from the realm's own army.
+    /// Soldiers for about this price in resources, drawn from the realm's own army. With a
+    /// General, for each of his Captains.
     #[serde(default)]
     pub worth: u32,
+    /// Captains under a General. None for an army with one Captain and no General.
+    #[serde(default)]
+    pub captains: usize,
+    /// A realm beside the two that are judged is led by today's General.
+    #[serde(default)]
+    pub led: bool,
+    /// Second in which one of a General's Captains dies.
+    pub captain_falls: Option<u64>,
+    /// A General's armies start in boats at the enemy's shore.
+    #[serde(default)]
+    pub landing: bool,
+    /// Men the realm can house beyond those it starts with. A full realm trains nobody.
+    pub room: Option<usize>,
+    /// Buildings where the army gathers, when that is not in the town.
+    #[serde(default)]
+    pub camp: Vec<BuildingKind>,
+    /// More towns, each with the same buildings.
+    #[serde(default)]
+    pub towns: Vec<Place>,
     pub men: Option<Men>,
     pub leader: Option<Leader>,
     #[serde(default)]
@@ -141,7 +172,15 @@ pub(super) struct Scene {
     /// The one side given stands at both ends.
     #[serde(default)]
     both_sides: bool,
+    /// The realms after the first are allies.
+    #[serde(default)]
+    pub united: bool,
     pub sides: Vec<Side>,
+    #[serde(skip)]
+    pub league: League,
+    /// The Captain who serves under every General.
+    #[serde(skip)]
+    pub captain: Who,
 }
 
 impl Scene {
@@ -150,9 +189,13 @@ impl Scene {
     }
 }
 
-pub(super) fn all() -> Result<Vec<Scene>, serde_json::Error> {
-    let mut scenes: Vec<Scene> = serde_json::from_str(include_str!("scenes.json"))?;
+pub(super) fn all(league: League) -> Result<Vec<Scene>, serde_json::Error> {
+    let mut scenes: Vec<Scene> = serde_json::from_str(match league {
+        League::Captains => include_str!("../captains/scenes.json"),
+        League::Generals => include_str!("../generals/scenes.json"),
+    })?;
     for scene in &mut scenes {
+        scene.league = league;
         if scene.both_sides {
             scene.sides.extend_from_within(..1);
         }
@@ -171,6 +214,8 @@ impl Ground {
         let size = match self {
             Self::Open | Self::Passage | Self::River => TileCoord::new(48, 24),
             Self::Land | Self::Road => TileCoord::new(96, 48),
+            Self::Front | Self::Strait => TileCoord::new(160, 96),
+            Self::Square => TileCoord::new(160, 160),
         };
         Frame { size }
     }
@@ -184,16 +229,26 @@ impl Frame {
     /// `end` is the end of the cut the realm starts from: 0 left, 1 right.
     pub(super) fn at(self, place: Place, end: usize) -> TileCoord {
         let (w, h) = (self.size.x, self.size.y);
-        let ends = [
-            TileCoord::new(w / 6, h / 2),
-            TileCoord::new(w * 5 / 6, h / 2),
-        ];
+        let square = w == h;
+        let ends = if square {
+            [(w / 5, h / 5), (w * 4 / 5, h * 4 / 5)]
+        } else {
+            [(w / 6, h / 2), (w * 5 / 6, h / 2)]
+        }
+        .map(|(x, y)| TileCoord::new(x, y));
+        let corners = if square {
+            [(w / 5, h * 4 / 5), (w * 4 / 5, h / 5)]
+        } else {
+            [(w / 4, h / 8), (w * 3 / 4, h / 8)]
+        }
+        .map(|(x, y)| TileCoord::new(x, y));
         match place {
             Place::Home => ends[end],
             Place::Far => ends[1 - end],
             Place::Centre => TileCoord::new(w / 2, h / 2),
             Place::Flank => TileCoord::new(w / 2, h / 6),
-            Place::Corner => TileCoord::new([w / 4, w * 3 / 4][end], h / 8),
+            Place::Corner => corners[end],
+            Place::FarCorner => corners[1 - end],
         }
     }
 }

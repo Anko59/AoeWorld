@@ -1,5 +1,6 @@
-use crate::captains::{
+use crate::arena::{
     ledger::{Ledger, Played, Verdict},
+    minds::League,
     scene,
 };
 use serde_json::{Value, json};
@@ -12,7 +13,7 @@ fn value(night: &str, rules: &str, source: &str, points: f64, land: usize) -> Va
         json!({"mind": mind, "legs": 6 * land, "land": land, "points": points, "today": 50.,
                "better": better, "worse": worse})
     };
-    let kinds: Vec<Value> = scene::all()
+    let kinds: Vec<Value> = scene::all(League::Captains)
         .unwrap()
         .iter()
         .map(|s| json!({"kind": s.kind, "results": [result("Today", 50.), result("new", points)]}))
@@ -31,7 +32,13 @@ fn run(night: &str, rules: &str, source: &str, points: f64, land: usize) -> Play
 
 fn add(ledger: &mut Ledger, played: Played) {
     ledger
-        .play(played, Vec::new(), "abc".into(), "2027-01-02".into())
+        .play(
+            played,
+            Vec::new(),
+            "abc".into(),
+            "2027-01-02".into(),
+            League::Captains,
+        )
         .unwrap();
 }
 
@@ -60,6 +67,8 @@ fn nights_add_up_until_a_difference_counts() {
         (Verdict::Better, ledger.minds[0].kinds.len())
     );
     assert_eq!(ledger.leader, "new");
+    assert!(ledger.leads("new", "s") && !ledger.leads("new", "changed"));
+    assert!(!ledger.leads("Today", ""));
     // The file as it is stored goes on where it ended.
     let text = serde_json::to_vec(&ledger).unwrap();
     let mut ledger: Ledger = serde_json::from_slice(&text).unwrap();
@@ -90,7 +99,22 @@ fn a_run_without_civilisations_is_refused() {
     let mut ledger = Ledger::new().unwrap();
     assert!(
         ledger
-            .play(played, Vec::new(), String::new(), String::new())
+            .play(
+                played,
+                Vec::new(),
+                String::new(),
+                String::new(),
+                League::Captains
+            )
             .is_err()
     );
+}
+
+#[test]
+fn each_tournament_keeps_to_its_own_file() {
+    let played = || run("a", "r", "s", 60., 12);
+    let mut ledger = Ledger::new().unwrap();
+    let mut add = |league| ledger.play(played(), Vec::new(), String::new(), String::new(), league);
+    add(League::Generals).unwrap();
+    assert!(add(League::Captains).is_err());
 }

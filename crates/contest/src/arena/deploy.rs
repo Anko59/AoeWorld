@@ -1,27 +1,26 @@
 //! Put the realms of a scene on a fresh cut: civilisation, age, buildings, men and ships.
+use super::town::found;
 use super::{
-    BoxError, Player,
+    BoxError, Player, Who, campaign,
     controls::Idle,
     ground::{self, Field, Realm},
-    scene::{Goal, Leader, Men, Place, Scene, SceneAge, Side},
+    minds::League,
+    scene::{Goal, Ground, Leader, Men, Place, Scene, SceneAge, Side},
     trial::{Army, Job},
 };
 use crate::draw::{Mix, fill};
-use aoe_core::{
-    BridgeSpan, CaptainType, DiplomaticStance, EntityId, PlayerId, TileCoord, TileRect,
-    WorldPosition,
-};
+use aoe_core::{BridgeSpan, CaptainType, DiplomaticStance, PlayerId, TileCoord, WorldPosition};
 use aoe_server::civilisations::Civilisations;
-use aoe_simulation::{
-    Age, BuildingKind, GameWorld, STAGE_VERSION, StageBuilding, StageList, StagePlayer, Stockpile,
-    UnitKind, civilisation::Catalogue,
+use aoe_simulation::{Age, BuildingKind, GameWorld, UnitKind, civilisation::Catalogue};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
 };
-use std::{collections::BTreeMap, sync::Arc};
 
-/// Tiles from a town's middle to its wall.
-const WALL: i32 = 9;
 /// The player who watches, so that every fight is played in full.
 pub(super) const WATCHER: PlayerId = PlayerId(9);
+/// Joined tiles beyond which ground is no clearing among trees.
+const CLEARING: usize = 600;
 const FOOT: &[UnitKind] = &[
     UnitKind::ManAtArms,
     UnitKind::Spearman,
@@ -65,8 +64,21 @@ pub(super) fn armies(
             }
         }
     }
-    if let Some([from, to]) = field.bridge {
+    if scene.united {
+        for a in 1..scene.sides.len() as u16 {
+            for b in (1..scene.sides.len() as u16).filter(|&b| b != a) {
+                world.set_diplomatic_stance(PlayerId(a), PlayerId(b), DiplomaticStance::Ally)?;
+            }
+        }
+    }
+    if let Some([from, to]) = field.bridge.filter(|_| scene.ground == Ground::River) {
         world.place_finished_bridge(BridgeSpan::new(from, to).ok_or("no bridge")?)?;
+    }
+    if scene.sides.iter().any(|side| side.captains > 0) {
+        // An order to defeat somebody needs his acquaintance.
+        for a in 0..scene.sides.len() as u16 {
+            (0..a).for_each(|b| world.introduce(PlayerId(a), PlayerId(b)));
+        }
     }
     (0..scene.sides.len())
         .map(|role| army(world, field, scene, &realms[role], role, job, &mut random))
@@ -108,124 +120,12 @@ fn realm(
 }
 
 /// The end of the cut a role starts from. In a duel the minds change places, else the ends.
-fn end(scene: &Scene, role: usize, job: Job) -> usize {
+pub(super) fn end(scene: &Scene, role: usize, job: Job) -> usize {
     (role % 2) ^ usize::from(!scene.duel() && job.swapped)
 }
 
-fn found(
-    world: &mut GameWorld,
-    scene: &Scene,
-    side: &Side,
-    realm: &Realm,
-    role: usize,
-    job: Job,
-) -> Result<(), BoxError> {
-    let player = PlayerId(role as u16);
-    world.stage_expedition(player, 0);
-    let [food, wood, gold, stone] = side.stock;
-    let frame = scene.ground.frame();
-    let middle = frame.at(side.at, end(scene, role, job));
-    let mut buildings = Vec::new();
-    let mut used: Vec<TileRect> = Vec::new();
-    if side.walls {
-        walls(world, player, middle, &mut buildings);
-    }
-    for &kind in &side.buildings {
-        // Half the town stands behind the middle, away from where the men gather.
-        let size = (kind.rules().side, kind.rules().depth);
-        let spot = (0..=14)
-            .flat_map(|ring| {
-                (-ring..=ring).flat_map(move |y| (-ring..=ring).map(move |x| (ring, x, y)))
-            })
-            .filter(|&(ring, x, y): &(i32, i32, i32)| x.abs().max(y.abs()) == ring)
-            .map(|(_, x, y)| {
-                let min = TileCoord::new(middle.x + x - size.0 / 2, middle.y + y - size.1 / 2);
-                TileRect::new(min, TileCoord::new(min.x + size.0, min.y + size.1))
-            })
-            .find(|rect| {
-                let inside = !side.walls
-                    || rect.min.x > middle.x - WALL
-                        && rect.max.x <= middle.x + WALL
-                        && rect.min.y > middle.y - WALL
-                        && rect.max.y <= middle.y + WALL;
-                // One free tile between two buildings leaves a street.
-                let free = used.iter().all(|u| {
-                    u.max.x < rect.min.x
-                        || rect.max.x < u.min.x
-                        || u.max.y < rect.min.y
-                        || rect.max.y < u.min.y
-                });
-                let ground = (rect.min.y..rect.max.y).all(|y| {
-                    (rect.min.x..rect.max.x).all(|x| world.tile_passable(TileCoord::new(x, y)))
-                });
-                inside && free && ground
-            })
-            .ok_or_else(|| format!("no room for a {kind:?}"))?;
-        used.push(spot);
-        buildings.push(StageBuilding {
-            player,
-            kind,
-            footprint: spot,
-        });
-    }
-    let asked = buildings.len();
-    let laid = world.apply_stage_list(&StageList {
-        version: STAGE_VERSION,
-        tick: 0,
-        resources: None,
-        players: vec![StagePlayer {
-            player,
-            age: realm.age,
-            stockpile: Stockpile {
-                food,
-                wood,
-                gold,
-                stone,
-            },
-        }],
-        buildings,
-        units: Vec::new(),
-        civilisations: None,
-    });
-    if laid.buildings_placed != asked {
-        return Err(format!("only {} of {asked} buildings stand", laid.buildings_placed).into());
-    }
-    world.stage_learned(player);
-    Ok(())
-}
-
-/// A ring of stone with a gate towards each end of the cut. Trees and water close it elsewhere.
-fn walls(world: &GameWorld, player: PlayerId, c: TileCoord, buildings: &mut Vec<StageBuilding>) {
-    let clear = |rect: TileRect| {
-        (rect.min.y..rect.max.y)
-            .all(|y| (rect.min.x..rect.max.x).all(|x| world.tile_passable(TileCoord::new(x, y))))
-    };
-    let gates = [-WALL, WALL].map(|dx| TileRect::from_xywh(c.x + dx, c.y - 2, 1, 4));
-    let gates: Vec<_> = gates.into_iter().filter(|&gate| clear(gate)).collect();
-    for &footprint in &gates {
-        buildings.push(StageBuilding {
-            player,
-            kind: BuildingKind::StoneGate,
-            footprint,
-        });
-    }
-    for (dx, dy) in (-WALL..=WALL).flat_map(|y| (-WALL..=WALL).map(move |x| (x, y))) {
-        let tile = TileRect::from_xywh(c.x + dx, c.y + dy, 1, 1);
-        if dx.abs().max(dy.abs()) == WALL
-            && clear(tile)
-            && !gates.iter().any(|g| g.contains(tile.min))
-        {
-            buildings.push(StageBuilding {
-                player,
-                kind: BuildingKind::StoneWall,
-                footprint: tile,
-            });
-        }
-    }
-}
-
 /// Soldiers of the realm's own army for about `side.worth`, as its civilisation has them.
-fn roster(
+pub(super) fn roster(
     world: &GameWorld,
     player: PlayerId,
     side: &Side,
@@ -264,6 +164,11 @@ fn roster(
         left = left.saturating_sub(price);
         men.push(kind);
     }
+    if side.landing {
+        // One boat carries the army, its rams and its Captain.
+        let seats = usize::from(world.transport_capacity(player));
+        men.truncate(seats.saturating_sub(side.rams + 1));
+    }
     men.extend(std::iter::repeat_n(UnitKind::BatteringRam, side.rams));
     men
 }
@@ -283,31 +188,69 @@ fn army(
     let frame = scene.ground.frame();
     let leads = match job.minds.get(role) {
         Some(Player::Mind(mind)) => Some(*mind),
+        None if side.led => Some(Who::Today),
         _ => None,
     };
     let mut men = roster(world, player, side, realm, scene);
+    let general = leads.is_some() && side.captains > 0;
     if leads.is_some() {
         men.push(UnitKind::Captain);
     }
     // In front of a town, towards the middle of the cut.
     let mut anchor = frame.at(side.army.unwrap_or(side.at), end);
-    if !side.buildings.is_empty() && side.army.is_none() && side.at == Place::Home && !side.walls {
-        anchor.x += [6, -6][end];
+    if !side.buildings.is_empty()
+        && side.army.is_none()
+        && !side.walls
+        && (side.at == Place::Home || side.captains > 0 && side.at == Place::Corner)
+        || !side.camp.is_empty()
+    {
+        let front = if side.captains > 0 { 14 } else { 6 };
+        anchor.x += [front, -front][end];
     }
-    let open = (0..12)
-        .flat_map(|d| [(d, 0), (-d, 0), (0, d), (0, -d), (d, d), (-d, -d)])
-        .map(|(x, y)| TileCoord::new(anchor.x + x, anchor.y + y))
-        .find(|&tile| world.tile_passable(tile))
-        .ok_or("no ground for an army")?;
-    let mut places = ground::places(world, open, men.len());
-    if places.len() < men.len() {
-        return Err(format!("room for {} of {} men", places.len(), men.len()).into());
+    let mut armies = Vec::new();
+    let mut taken = BTreeSet::new();
+    let boats = if side.landing {
+        // The last boat is the General's.
+        campaign::fleet(world, field, player, end, side.captains + 1)?
+    } else {
+        Vec::new()
+    };
+    for &(_, beach) in boats.iter().take(side.captains) {
+        armies.push(vec![beach; men.len()]);
     }
-    random.shuffle(&mut places);
-    let town = world
+    let camps = if side.landing {
+        Vec::new()
+    } else {
+        campaign::camps(anchor, end, side.captains)
+    };
+    let wanted = if side.captains > 0 {
+        men.len().max(CLEARING)
+    } else {
+        men.len()
+    };
+    for spot in camps {
+        let limit = world.config().height_tiles / 2;
+        let free = |tile| world.tile_passable(tile) && !taken.contains(&tile);
+        // The nearest ground that holds them all, not a clearing among trees.
+        let mut places = (0..12)
+            .flat_map(|d| [(d, 0), (-d, 0), (0, d), (0, -d), (d, d), (-d, -d)])
+            .map(|(x, y)| fill(free, TileCoord::new(spot.x + x, spot.y + y), wanted, limit))
+            .find(|places| places.len() == wanted)
+            .ok_or_else(|| format!("no ground for an army of {}", men.len()))?;
+        places.truncate(men.len());
+        taken.extend(places.iter().copied());
+        random.shuffle(&mut places);
+        armies.push(places);
+    }
+    let towns: Vec<_> = world
         .buildings()
-        .find(|b| b.player == player && b.kind == BuildingKind::TownCenter)
-        .map(|b| b.id);
+        .filter(|b| {
+            b.player == player
+                && (b.kind == BuildingKind::TownCenter
+                    || scene.league == League::Generals && b.kind == BuildingKind::Castle)
+        })
+        .map(|b| (b.id, b.footprint))
+        .collect();
     let goal = side.orders.last().map_or(side.at, |order| order.1);
     let mut army = Army {
         player,
@@ -326,36 +269,84 @@ fn army(
             .map(|&(second, to)| (second, frame.at(to, end)))
             .collect(),
         aside: frame.at(Place::Corner, end),
-        town,
+        towns,
+        razed: BTreeSet::new(),
+        taken: BTreeSet::new(),
+        roster: men.clone(),
+        boats: Vec::new(),
+        sent: None,
+        found: BTreeSet::new(),
+        successor: false,
         funds: 0,
         started: 0,
     };
-    for (&kind, &tile) in men.iter().zip(&places) {
-        let id = world.spawn_kind(player, kind, WorldPosition::from_tile_center(tile)?)?;
-        if kind == UnitKind::Captain {
-            army.leader = Some(id);
+    // Each Captain takes the free men around him, so one army is complete before the next.
+    let mut captains = Vec::new();
+    let mut aboard = Vec::new();
+    for places in &armies {
+        let mut own = Vec::new();
+        for (&kind, &tile) in men.iter().zip(places) {
+            own.push(world.spawn_kind(player, kind, WorldPosition::from_tile_center(tile)?)?);
+        }
+        aboard.push(own.clone());
+        if leads.is_some()
+            && let Some(captain) = own.pop()
+        {
+            if own
+                .iter()
+                .any(|&id| world.captain_controller(id) != Some(captain))
+            {
+                return Err("uncommanded soldier at start".into());
+            }
+            captains.push(captain);
         }
     }
+    army.leader = captains.first().copied();
+    if general {
+        let free = |tile| world.tile_passable(tile) && !taken.contains(&tile);
+        let limit = world.config().height_tiles / 2;
+        let all = fill(|t| world.tile_passable(t), anchor, taken.len() + 1, limit);
+        let at = (boats.last().map(|(_, beach)| *beach))
+            .or_else(|| all.into_iter().find(|&tile| free(tile)))
+            .ok_or("no ground for a General")?;
+        let id = world.spawn_kind(
+            player,
+            UnitKind::General,
+            WorldPosition::from_tile_center(at)?,
+        )?;
+        if captains.iter().any(|&c| world.general_of(c) != Some(id)) {
+            return Err("a Captain without his General at start".into());
+        }
+        army.leader = Some(id);
+        aboard.push(vec![id]);
+    }
+    for (men, (boat, _)) in aboard.iter().zip(&boats) {
+        world.issue_load(player, men, *boat)?;
+    }
+    army.boats = boats;
     if side.ships > 0 {
         ships(world, field, scene, side, player)?;
     }
     army.join(world);
     army.started = army.soldiers().count();
     army.funds = super::trial::funds(world, player);
-    if let (Some(mind), Some(leader)) = (leads, army.leader) {
-        let uncommanded = |id: EntityId| world.captain_controller(id) != Some(leader);
-        if army.soldiers().any(uncommanded) {
-            return Err("uncommanded soldier at start".into());
+    if let Some(mind) = leads {
+        if general {
+            world.set_general_mind(player, mind.general());
+            world.set_captain_mind(player, scene.captain.captain());
+        } else {
+            world.set_captain_mind(player, mind.captain());
         }
-        world.set_captain_mind(player, mind.build());
         if side.train {
-            world.issue_captain_training(player, leader, true)?;
+            for captain in captains {
+                world.issue_captain_training(player, captain, true)?;
+            }
         }
     } else {
         // No Captain may be won or trained here, but if one is, he leads nobody.
         world.set_captain_mind(player, Arc::new(Idle));
     }
-    if matches!(side.goal, Goal::Keep) && town.is_none() {
+    if matches!(side.goal, Goal::Keep) && army.towns.is_empty() {
         return Err("no town to keep".into());
     }
     Ok(army)

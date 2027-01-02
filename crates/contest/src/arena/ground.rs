@@ -14,12 +14,15 @@ use aoe_simulation::{
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
+    ops::Range,
     path::Path,
 };
 
 /// Clearance in half tiles: a gap is at most this wide, open ground at least that.
 const NARROW: u8 = 5;
 const WIDE: u8 = 10;
+/// Tiles from shore to shore.
+const SEA: Range<i32> = 14..64;
 /// The ground around both ends, where the armies stand, is not on the way.
 const ENDS: i32 = 10;
 /// Soldiers of a realm that can lend its army to a scene.
@@ -119,18 +122,28 @@ fn gap(world: &GameWorld, bounds: TileRect, ends: [TileCoord; 2]) -> Option<u8> 
     })
 }
 
-/// A bridge straight across the water in the middle, with both banks joined to their ends.
+/// The banks of the water in the middle, joined to their ends: of a river for a bridge straight
+/// across, or of a sea.
 fn bridge(world: &GameWorld, ground: Ground) -> Option<[TileCoord; 2]> {
     let frame = ground.frame();
     let centre = frame.at(Place::Centre, 0);
     let wet = |tile| water(source(world).ok()?, tile);
+    let widest = if ground == Ground::Strait {
+        SEA.end
+    } else {
+        14
+    };
     let bank = |step: i32| {
-        (1..14)
+        (1..widest)
             .map(|n| TileCoord::new(centre.x + n * step, centre.y))
             .find(|&tile| wet(tile) == Some(false))
     };
     let banks = [bank(-1)?, bank(1)?];
-    BridgeSpan::new(banks[0], banks[1])?;
+    if ground == Ground::Strait {
+        SEA.contains(&(banks[1].x - banks[0].x)).then_some(())?;
+    } else {
+        BridgeSpan::new(banks[0], banks[1])?;
+    }
     let joined = [0, 1].into_iter().all(|end| {
         let start = frame.at(Place::Home, end);
         fill(|t| world.tile_passable(t), start, usize::MAX, frame.size.x).contains(&banks[end])
@@ -140,6 +153,39 @@ fn bridge(world: &GameWorld, ground: Ground) -> Option<[TileCoord; 2]> {
 
 pub(super) fn water(source: &MapChunkGenerator, tile: TileCoord) -> Option<bool> {
     Some(source.tile_at(tile)?.water != WaterKind::None)
+}
+
+/// The middle of a sea of a fitting width between two shores west and east of `tile`.
+fn midway(map: &MapChunkGenerator, tile: TileCoord) -> Option<TileCoord> {
+    let shore = |step: i32| {
+        (1..SEA.end)
+            .map(|n| tile.x + n * step)
+            .find(|&x| water(map, TileCoord::new(x, tile.y)) == Some(false))
+    };
+    let (west, east) = (shore(-1)?, shore(1)?);
+    SEA.contains(&(east - west))
+        .then(|| TileCoord::new(west.midpoint(east), tile.y))
+}
+
+/// The places of towns on this ground.
+fn towns(ground: Ground) -> Vec<TileCoord> {
+    let places: &[Place] = match ground {
+        Ground::Square => &[Place::Home, Place::Corner],
+        _ => &[Place::Home],
+    };
+    let at = |&place| [0, 1].map(|end| ground.frame().at(place, end));
+    places.iter().flat_map(at).collect()
+}
+
+/// A look at the map for water under a town, before the land is cut out and read.
+fn dry(map: &MapChunkGenerator, ground: Ground, min: TileCoord) -> bool {
+    towns(ground).iter().all(|town| {
+        let probe = |d: i32| {
+            let (x, y) = (d % 5 * 5 - 10, d / 5 * 5 - 10);
+            TileCoord::new(min.x + town.x + x, min.y + town.y + y)
+        };
+        (0..25).all(|d| water(map, probe(d)) == Some(false))
+    })
 }
 
 /// Whether the cut serves as `ground`, and with which bridge.
@@ -156,24 +202,43 @@ fn inspect(world: &GameWorld, ground: Ground) -> Option<Option<[TileCoord; 2]>> 
         return bridge(world, ground).map(Some);
     }
     let others = [Place::Centre, Place::Flank].map(|place| frame.at(place, 0));
-    if !others.iter().all(|&tile| room(tile, 20)) {
+    if ground != Ground::Strait && !others.iter().all(|&tile| room(tile, 20)) {
         return None;
     }
-    if ground == Ground::Land {
-        // A town with its walls needs its ground nearly whole.
-        let whole = ends.iter().all(|end| {
+    if matches!(
+        ground,
+        Ground::Land | Ground::Front | Ground::Strait | Ground::Square
+    ) {
+        // A town with its walls needs its ground nearly whole, a small one only most of it.
+        let enough = match ground {
+            Ground::Strait | Ground::Square => 330,
+            _ => 400,
+        };
+        let whole = towns(ground).iter().all(|end| {
             let free = |d: i32| {
                 world.tile_passable(TileCoord::new(end.x + d % 21 - 10, end.y + d / 21 - 10))
             };
-            (0..441).filter(|&d| free(d)).count() >= 400
+            (0..441).filter(|&d| free(d)).count() >= enough
         });
         if !whole {
             return None;
         }
     }
+    if ground == Ground::Strait {
+        return bridge(world, ground).map(Some);
+    }
     let gap = gap(world, frame.bounds(), ends)?;
+    if ground == Ground::Square {
+        let corners = [0, 1].map(|end| frame.at(Place::Corner, end));
+        let joined = [[ends[0], corners[0]], [ends[0], corners[1]]]
+            .into_iter()
+            .all(|pair| self::gap(world, frame.bounds(), pair).is_some_and(|gap| gap > NARROW));
+        return (joined && gap > NARROW).then_some(None);
+    }
     match ground {
         Ground::Passage | Ground::Road => gap <= NARROW,
+        // Several armies need no open plain, only a way that is no passage.
+        Ground::Front => gap > NARROW,
         _ => gap >= WIDE,
     }
     .then_some(None)
@@ -221,6 +286,7 @@ pub(super) fn draw(
     civilisations: Option<&Civilisations>,
     grounds: &BTreeSet<Ground>,
     count: usize,
+    holds: impl Fn(&GameWorld, Ground, &Field, usize) -> Result<(), BoxError>,
 ) -> Result<Fields, BoxError> {
     let mut random = Mix::new(stage.tick);
     let ids: Vec<u16> =
@@ -243,6 +309,7 @@ pub(super) fn draw(
     for &ground in grounds {
         let found = fields.entry(ground).or_default();
         let size = ground.frame().size;
+        let mut refused = String::new();
         for attempt in 0..TRIES {
             if found.len() == count {
                 break;
@@ -258,6 +325,14 @@ pub(super) fn draw(
                     random.below(side as usize) as i32,
                     random.below(side as usize) as i32,
                 )
+            };
+            let middle = TileCoord::new(x, y);
+            let centred = match ground {
+                Ground::Strait => midway(map, middle),
+                _ => Some(middle),
+            };
+            let Some(TileCoord { x, y }) = centred else {
+                continue;
             };
             let min = TileCoord::new(x - size.x / 2, y - size.y / 2);
             let rect = TileRect::new(min, TileCoord::new(min.x + size.x, min.y + size.y));
@@ -276,9 +351,10 @@ pub(super) fn draw(
                 continue;
             }
             let wet = |dx: i32| water(map, TileCoord::new(x + dx, y));
-            if wet(0) != Some(ground == Ground::River)
+            if wet(0) != Some(matches!(ground, Ground::River | Ground::Strait))
                 || wet(-size.x / 3) != Some(false)
                 || wet(size.x / 3) != Some(false)
+                || matches!(ground, Ground::Strait | Ground::Square) && !dry(map, ground, min)
             {
                 continue;
             }
@@ -289,8 +365,7 @@ pub(super) fn draw(
             let first = random.below(realms.len());
             // A realm meets another where there is one.
             let second = (first + 1 + random.below(realms.len().saturating_sub(1))) % realms.len();
-            taken.push(rect);
-            found.push(Field {
+            let field = Field {
                 rect,
                 realms: [first, second].map(|i| {
                     let mut realm = realms[i].clone();
@@ -301,10 +376,17 @@ pub(super) fn draw(
                     realm
                 }),
                 bridge,
-            });
+            };
+            if let Err(why) = holds(&cut, ground, &field, found.len()) {
+                refused = format!("{why}");
+                continue;
+            }
+            taken.push(rect);
+            found.push(field);
         }
         if found.len() < count {
-            return Err(format!("found only {} cuts of {ground:?} ground", found.len()).into());
+            let found = found.len();
+            return Err(format!("found only {found} cuts of {ground:?} ground; {refused}").into());
         }
     }
     Ok(fields)

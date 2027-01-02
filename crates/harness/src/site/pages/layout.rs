@@ -24,7 +24,7 @@ pub(crate) const NAV: [(&str, &str); 13] = [
     ("delivery.html", "Delivery"),
     ("contributors.html", "Contributors"),
     (super::super::tournament::NAME, "Computer players"),
-    (super::super::contest::NAME, "Captains"),
+    (super::super::contest::NAME, "Captains and Generals"),
 ];
 
 /// The groups of the navigation: label and how many pages of [`NAV`] each holds.

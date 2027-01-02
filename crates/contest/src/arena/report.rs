@@ -1,6 +1,6 @@
 //! The result file the page reads (`contest.json`) and the same as a table.
 use super::{
-    BoxError, Player, Who,
+    BoxError, League, Player, Who,
     scene::Scene,
     trial::{Grade, Row},
 };
@@ -22,7 +22,7 @@ pub(super) struct Contest {
     /// Names the game whose land was played.
     pub night: String,
     /// Results add up while these are the same: today's Captain, the scenes and the points.
-    rules: &'static str,
+    rules: String,
     minds: Vec<Mind>,
     kinds: Vec<Kind>,
     /// Today's mind against itself: how each type of Captain does.
@@ -165,6 +165,7 @@ pub(super) fn contest(
     minds: &[Who],
     civilisations: Option<&Civilisations>,
 ) -> Contest {
+    let league = scenes.first().map_or_else(Default::default, |s| s.league);
     let mut kinds = Vec::new();
     for (i, scene) in scenes.iter().enumerate() {
         let played: Vec<_> = rows.iter().filter(|r| r.job.scene == i).collect();
@@ -199,11 +200,18 @@ pub(super) fn contest(
         legs: rows.len(),
         seconds: 0.,
         night: String::new(),
-        rules: env!("CONTEST_RULES"),
+        rules: match scenes.first().map(|s| s.captain) {
+            // Generals are compared under one Captain.
+            Some(captain) if captain != Who::Today => {
+                let [_, source] = captain.about(League::Captains);
+                format!("{} {} {source}", league.rules(), captain.name())
+            }
+            _ => league.rules().into(),
+        },
         minds: minds
             .iter()
             .map(|m| {
-                let [idea, source] = m.about();
+                let [idea, source] = m.about(league);
                 Mind {
                     name: m.name(),
                     idea,

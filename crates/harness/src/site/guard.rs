@@ -26,7 +26,7 @@ pub(crate) fn allowed(relative: &str) -> bool {
         || super::contest::FILES
             .iter()
             .any(|(file, _)| *file == relative)
-        || relative == super::contest::RESULTS
+        || super::contest::is_shown(relative)
         || super::changes::FILES
             .iter()
             .any(|(file, _)| *file == relative)

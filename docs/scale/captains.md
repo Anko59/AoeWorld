@@ -80,6 +80,19 @@ One mind against today's on 10 pieces of land is about 2,300 fights. On the deve
 laptop, one core, 2 pieces took 720 fights and 174 seconds with Idle beside it, so 10 for
 one mind alone take about 9 minutes after the build. GitHub's time is not measured yet.
 
+## The Generals
+
+`--generals` plays the scenes of `crates/contest/src/generals/scenes.json` by the same
+clock and points. They are listed in [generals.md](generals.md). Every General leads the same Captains, today's or the one `--captain`
+names. Files in `crates/contest/generals/` enter as the Captains' do, with
+`use crate::general::*;` and a `pub struct Mind` that is a `GeneralMind`. Each Captain
+starts with his own men, and the player sends the General to the
+rival's town, whose place he knows, and orders him to defeat the rival once it is in sight.
+The fight ends when every rival's town is taken. A realm starts with food for the whole campaign:
+76 men eat 1,000 in two minutes and then desert. What a conquered town yields counts
+against what was spent. Each piece of land is played with one draw. The results are in
+`.cache/captains/generals`.
+
 ## The public file
 
 `CAPTAINS_ARGS="--ledger <file> --engine <revision> --date <day>"` plays nothing and adds
@@ -92,6 +105,11 @@ points change, all start again and the file keeps who led until then under `seas
 build takes fingerprints of those sources, so a changed comment counts too. Other changes
 to the game do not start a new count.
 
+Each tournament has a file of its own in the same format, `captains.json` and
+`generals.json`. No kind of scene is in both, so a run of the other one is refused. On
+GitHub the Captain who leads serves under every General, with the very file he won with. When he changes, the Generals start
+again.
+
 `leader` is the mind that is better in at least one kind and worse in none, with the land
 it needs in every kind, and the largest lead in its weakest kind. Without one, today's mind leads.
 
@@ -102,6 +120,7 @@ it needs in every kind, and the largest lead in its weakest kind. Without one, t
 the file of the last one, plays, and uploads it again as the artifact `captains-ledger`.
 The site takes the newest one of dev and keeps it with its history, where a later run finds
 it once GitHub has dropped the artifact. The trial writes nothing to the repository.
+`captains.html?generals` reads `generals.json` instead.
 
 The run's input `minds` names files in `captains/` of
 [Anko59/AoeWorld-ais](https://github.com/Anko59/AoeWorld-ais). They are checked and built,

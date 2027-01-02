@@ -95,8 +95,9 @@ const MARKERS: [&str; 5] = [
 ];
 const LINES: usize = 500;
 
-/// The one sentence that the file starts with, or why it is refused.
-pub(crate) fn check(name: &str, source: &str) -> Result<String, String> {
+/// The one sentence that the file starts with, or why it is refused. `office` is the module of
+/// this crate that the file may name: `captain` or `general`.
+pub(crate) fn check(name: &str, source: &str, office: &str) -> Result<String, String> {
     let named = name.len() <= 30
         && name.starts_with(|c: char| c.is_ascii_lowercase())
         && name
@@ -124,7 +125,7 @@ pub(crate) fn check(name: &str, source: &str) -> Result<String, String> {
     }
     words(source.parse().map_err(|e| format!("not Rust: {e}"))?)?;
     let file = syn::parse_file(source).map_err(|e| format!("not Rust: {e}"))?;
-    let mut guard = Guard(Ok(()));
+    let mut guard = Guard(Ok(()), office);
     guard.visit_file(&file);
     guard.0?;
     let mind = |item: &Item| {
@@ -158,22 +159,22 @@ fn words(tokens: TokenStream) -> Result<(), String> {
 }
 
 /// Walks the syntax tree and keeps the first thing that is refused.
-struct Guard(Result<(), String>);
+struct Guard<'o>(Result<(), String>, &'o str);
 
-impl Guard {
+impl Guard<'_> {
     fn refuse(&mut self, what: impl std::fmt::Display) {
         if self.0.is_ok() {
             self.0 = Err(format!("{what} is refused"));
         }
     }
 
-    /// A path starts at a type, a number, a listed part of `std` or `crate::captain`.
+    /// A path starts at a type, a number, a listed part of `std` or the office's module.
     fn root(&mut self, absolute: bool, names: &[String]) {
         let second = names.get(1).map_or("", String::as_str);
         let first = names.first().map_or("", String::as_str);
         let fine = match first {
             "std" => MODULES.contains(&second),
-            "crate" => second == "captain",
+            "crate" => second == self.1,
             _ => {
                 first.starts_with(|c: char| c.is_ascii_uppercase())
                     || NUMBERS.contains(&first)
@@ -270,7 +271,7 @@ impl Guard {
     }
 }
 
-impl<'a> Visit<'a> for Guard {
+impl<'a> Visit<'a> for Guard<'_> {
     fn visit_path(&mut self, path: &'a Path) {
         let names: Vec<_> = path.segments.iter().map(|s| s.ident.to_string()).collect();
         if path.leading_colon.is_some() || names.len() > 1 {

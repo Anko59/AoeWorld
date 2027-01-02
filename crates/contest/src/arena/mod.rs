@@ -1,33 +1,27 @@
-//! An unranked, paired contest for Captains. See docs/scale/captains.md.
+//! An unranked, paired contest for Captains and Generals. See docs/scale/captains.md.
+mod campaign;
 mod controls;
 mod deploy;
-#[cfg(test)]
-mod example;
+mod goals;
 mod ground;
 mod instructions;
 mod ledger;
 mod minds;
 mod report;
 mod scene;
+mod site;
 #[cfg(test)]
 mod tests;
+mod town;
 mod trial;
 
 use crate::BoxError;
 use aoe_server::civilisations::Civilisations;
 use ground::Fields;
-use minds::Who;
+use minds::{League, Who};
+use rayon::prelude::*;
 use serde::Serialize;
-use std::{
-    collections::BTreeSet,
-    fs,
-    path::{Path, PathBuf},
-    time::Instant,
-};
-
-const OUT: &str = ".cache/captains";
-/// Draws of chance on each field.
-const DRAWS: u64 = 3;
+use std::{collections::BTreeSet, fs, path::PathBuf, time::Instant};
 
 #[derive(clap::Parser)]
 pub(crate) struct Options {
@@ -40,6 +34,18 @@ pub(crate) struct Options {
     /// Play only today's mind and these.
     #[arg(long)]
     mind: Vec<String>,
+    /// The Generals' scenes instead of the Captains'.
+    #[arg(long)]
+    generals: bool,
+    /// The Captain who serves under every General, instead of today's.
+    #[arg(long, requires = "generals")]
+    captain: Option<String>,
+    /// The Captains' results. Refuse the Captain unless this very file of his leads there.
+    #[arg(long, requires = "captain")]
+    leads_in: Option<PathBuf>,
+    /// Fights at the same time. The results are the same with any number.
+    #[arg(long, default_value_t = 4, value_parser = clap::value_parser!(u8).range(1..=64))]
+    threads: u8,
     /// Play nothing and count instructions on the land of the last run.
     #[arg(long)]
     cost: bool,
@@ -66,13 +72,38 @@ enum Player {
 }
 
 pub(crate) fn run(options: Options) -> Result<(), BoxError> {
-    let out = Path::new(OUT);
+    let league = if options.generals {
+        League::Generals
+    } else {
+        League::Captains
+    };
+    let out = league.out();
     fs::create_dir_all(out)?;
     if let (Some(path), Some(engine), Some(date)) = (options.ledger, options.engine, options.date) {
-        return ledger::add(&path, out, engine, date);
+        return ledger::add(&path, league, engine, date);
     }
-    let minds = minds::chosen(&options.mind)?;
-    let mut all = scene::all()?;
+    let minds = minds::chosen(league, &options.mind)?;
+    let mut all = scene::all(league)?;
+    let mut flags = Vec::new();
+    if league == League::Generals {
+        flags.push("--generals");
+    }
+    if let Some(name) = &options.captain {
+        let found = minds::chosen(League::Captains, std::slice::from_ref(name))?;
+        let captain = found.last().copied().unwrap_or_default();
+        if let Some(path) = &options.leads_in {
+            let results: ledger::Ledger = serde_json::from_slice(&fs::read(path)?)?;
+            let [_, source] = captain.about(League::Captains);
+            if !results.leads(name, source) {
+                return Err(format!(
+                    "{name} does not lead with the file he has now: play the Captains again first"
+                )
+                .into());
+            }
+        }
+        all.iter_mut().for_each(|scene| scene.captain = captain);
+        flags.extend(["--captain", name]);
+    }
     let stored = out.join("fields.json");
     if options.cost || options.profile {
         // A run of some kinds drew only their land.
@@ -80,7 +111,7 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
         all.retain(|scene| fields.contains_key(&scene.ground));
     }
     if options.cost {
-        return report::write_cost(out, &instructions::measure(out, &all, &minds)?);
+        return report::write_cost(out, &instructions::measure(out, &all, &minds, &flags)?);
     }
     if let Some(unknown) = options
         .kind
@@ -106,6 +137,9 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
             out,
         );
     }
+    let players = rayon::ThreadPoolBuilder::new()
+        .num_threads(options.threads.into())
+        .build()?;
     let began = Instant::now();
     let grounds: BTreeSet<_> = all.iter().filter(|s| chosen(s)).map(|s| s.ground).collect();
     let fields = ground::draw(
@@ -114,6 +148,12 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
         civilisations.as_ref(),
         &grounds,
         options.starts as usize,
+        |cut, ground, field, index| {
+            players.install(|| {
+                let known = civilisations.as_ref();
+                site::holds(source, cut, &all, ground, field, index, known)
+            })
+        },
     )?;
     fs::write(stored, serde_json::to_vec(&fields)?)?;
     // A count of an earlier run does not belong to this one.
@@ -121,15 +161,31 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
     eprintln!("land drawn at {:.1}s", began.elapsed().as_secs_f64());
     let mut rows = Vec::new();
     for (i, scene) in all.iter().enumerate().filter(|(_, s)| chosen(s)) {
-        for (f, field) in fields[&scene.ground].iter().enumerate() {
-            for job in (0..DRAWS).flat_map(|draw| trial::jobs(i, scene, f, draw, &minds)) {
-                let row = pool.install(|| {
-                    trial::run(source, field, scene, job, civilisations.as_ref(), false)
-                        .map_err(|e| format!("{} {job:?}: {e}", scene.kind))
-                })?;
-                rows.push(row);
-            }
-        }
+        let fields = &fields[&scene.ground];
+        let jobs: Vec<_> = (0..fields.len())
+            .flat_map(|f| (0..league.draws()).map(move |draw| (f, draw)))
+            .flat_map(|(f, draw)| trial::jobs(i, scene, f, draw, &minds))
+            .collect();
+        // Each fight keeps to one worker of its own.
+        let alone = || rayon::ThreadPoolBuilder::new().num_threads(1).build();
+        let played: Result<Vec<_>, BoxError> = players.install(|| {
+            let fights = jobs.into_par_iter().map_init(alone, |own, job| {
+                let own = own.as_ref().map_err(|e| e.to_string())?;
+                own.install(|| {
+                    trial::run(
+                        source,
+                        &fields[job.field],
+                        scene,
+                        job,
+                        civilisations.as_ref(),
+                        false,
+                    )
+                    .map_err(|e| format!("{} {job:?}: {e}", scene.kind).into())
+                })
+            });
+            fights.collect()
+        });
+        rows.extend(played?);
         eprintln!(
             "{} complete at {:.1}s",
             scene.kind,
