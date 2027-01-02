@@ -15,7 +15,7 @@ use aoe_simulation::{BuildingKind, GameWorld, UnitKind};
 use std::collections::BTreeSet;
 
 /// Second in which the boats set the men on the beach.
-const LANDING: u64 = 5;
+pub(super) const LANDING: u64 = 5;
 /// Tiles at which a new General takes over the Captains he has walked to.
 const REACH: i64 = 12;
 /// Villagers who repair a town that was taken back.
@@ -128,16 +128,19 @@ pub(super) fn lead(
             world.issue_unload(army.player, boat, beach)?;
         }
     }
+    // A mind may have lost them all by then.
     if side.captain_falls == Some(second) {
         let captain = captains(world, army).next();
-        world.issue_delete(army.player, captain.as_slice())?;
+        if let Some(captain) = captain {
+            world.issue_delete(army.player, &[captain])?;
+        }
     }
     if army.leader.is_none_or(|id| !serves(world, army, id)) {
         if army.sent.take().is_some() {
             // Else they march on by his last order, and no successor may have them.
             let left: Vec<_> = captains(world, army).collect();
             for captain in left {
-                world.issue_stop(army.player, captain)?;
+                let _ = world.issue_stop(army.player, captain);
             }
         }
         succeed(world, army);

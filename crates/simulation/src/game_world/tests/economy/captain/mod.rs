@@ -7,6 +7,7 @@ mod general;
 mod group_commands;
 mod march_priority;
 mod mind;
+mod nonsense;
 mod orders;
 mod snapshot;
 mod stances;

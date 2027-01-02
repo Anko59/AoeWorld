@@ -239,14 +239,15 @@ pub(super) fn play(
                 && w.unit(man).is_some_and(|u| u.hp > 0)
             {
                 let to = WorldPosition::from_tile_center(army.aside)?;
-                w.issue_player_formation_move(
+                // Where the mind has led him by now, he may find no way. Then he stays.
+                let _ = w.issue_player_formation_move(
                     army.player,
                     &[man],
                     Formation::Line,
                     to,
                     false,
                     false,
-                )?;
+                );
             }
             let order = army
                 .orders
@@ -258,7 +259,7 @@ pub(super) fn play(
                 && at == second
                 && !led
             {
-                controls::send(&mut w, army, to)?;
+                controls::send(&mut w, army, to, second)?;
             }
             // A neutral realm minds its own land.
             if army.mind.is_none() && !side.neutral {
@@ -268,7 +269,13 @@ pub(super) fn play(
                 }
             }
             if led {
-                campaign::lead(&mut w, army, side, second, &rivals)?;
+                match campaign::lead(&mut w, army, side, second, &rivals) {
+                    // The land is at fault, not the mind.
+                    Err(error) if second <= campaign::LANDING => return Err(error),
+                    // An order may not reach a General where his mind has led him. The player
+                    // repeats it each second.
+                    _ => {}
+                }
             }
         }
         for tick in 1..=hz {

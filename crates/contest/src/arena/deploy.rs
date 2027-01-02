@@ -252,6 +252,16 @@ fn army(
         .map(|b| (b.id, b.footprint))
         .collect();
     let goal = side.orders.last().map_or(side.at, |order| order.1);
+    // The corner itself may be woods or water: the nearest place his men can walk to.
+    let mut aside = frame.at(Place::Corner, end);
+    if side.borrowed
+        && let Some(&start) = armies.iter().flatten().next()
+    {
+        let size = world.config().width_tiles.max(world.config().height_tiles);
+        let away = |t: &TileCoord| (t.x - aside.x).pow(2) + (t.y - aside.y).pow(2);
+        let ground = fill(|tile| world.tile_passable(tile), start, usize::MAX, size);
+        aside = ground.into_iter().min_by_key(away).unwrap_or(aside);
+    }
     let mut army = Army {
         player,
         mind: leads,
@@ -268,7 +278,7 @@ fn army(
             .iter()
             .map(|&(second, to)| (second, frame.at(to, end)))
             .collect(),
-        aside: frame.at(Place::Corner, end),
+        aside,
         towns,
         razed: BTreeSet::new(),
         taken: BTreeSet::new(),

@@ -6,7 +6,7 @@ use super::{
     League, Player, Who, controls, goals, ground,
     instructions::own_costs,
     report::{chance, result},
-    scene::{self, Goal, Ground, Opponent},
+    scene::{self, Goal, Ground, Opponent, Place},
     trial::{self, Grade, Job, Row},
 };
 use aoe_core::{Seed, WorldConfig};
@@ -195,4 +195,25 @@ fn an_army_is_drawn_with_every_kind_of_soldier_and_its_rams_go_for_buildings() {
         assert!(!ground::fights_on_land(kind), "{kind:?}");
     }
     assert!(controls::is_siege(BatteringRam));
+}
+
+/// Water or woods in the corner where the player sends one soldier must not stop the contest.
+#[test]
+fn a_borrowed_soldier_is_sent_where_he_can_walk() {
+    let scenes = scene::all(League::Captains).unwrap();
+    let i = scenes
+        .iter()
+        .position(|s| s.kind == "other-orders")
+        .unwrap();
+    let scene = &scenes[i];
+    for job in trial::jobs(i, scene, 0, 0, &[Who::Today, Who::Idle]) {
+        let frame = scene.ground.frame();
+        let config = WorldConfig::new(frame.size.x, frame.size.y, Seed(job.seed)).unwrap();
+        let mut world = GameWorld::new(config).unwrap();
+        let corners = [0, 1].map(|end| frame.at(Place::Corner, end));
+        generals::plant(&mut world, |tile| corners.contains(&tile));
+        assert!(!world.tile_passable(corners[0]));
+        let row = trial::play(world, &generals::level(scene), scene, job, None, false);
+        assert!(row.is_ok(), "{:?}", row.err());
+    }
 }

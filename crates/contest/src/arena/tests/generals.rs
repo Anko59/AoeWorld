@@ -21,7 +21,7 @@ fn a_mind_for_a_general_names_only_his_module() {
 }
 
 /// Cheap foot soldiers, as most realms of the nightly games have: the largest armies.
-fn level(scene: &scene::Scene) -> ground::Field {
+pub(super) fn level(scene: &scene::Scene) -> ground::Field {
     let realm = ground::Realm {
         civilisation: None,
         age: Age::Imperial,
@@ -120,7 +120,7 @@ fn land_with_woods_where_an_army_gathers_is_refused() {
     assert_eq!(fate(&|x, _| x == 50).unwrap_err(), "no way to a goal");
 }
 
-fn plant(world: &mut GameWorld, wood: impl Fn(TileCoord) -> bool) {
+pub(super) fn plant(world: &mut GameWorld, wood: impl Fn(TileCoord) -> bool) {
     let player = PlayerId(7);
     world.stage_expedition(player, 0);
     let (w, h) = (world.config().width_tiles, world.config().height_tiles);
