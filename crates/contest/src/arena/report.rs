@@ -34,8 +34,11 @@ struct Mind {
     name: &'static str,
     idea: &'static str,
     source: &'static str,
-    /// Games it lost because its code panicked.
+    /// Games it lost because its code panicked or it was stopped.
     crashes: usize,
+    /// The kind of scene from which on it lost every game, because an answer never ended or
+    /// filled the memory.
+    stopped: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -106,6 +109,17 @@ pub(super) fn chance(wins: usize, losses: usize) -> f64 {
         shares += share;
     }
     (2. * most.exp() * shares).min(1.)
+}
+
+impl Contest {
+    pub fn stop(&mut self, stopped: &[(Who, String)]) {
+        for (who, kind) in stopped {
+            let it = self.minds.iter_mut().find(|mind| mind.name == who.name());
+            if let Some(mind) = it {
+                mind.stopped = Some(kind.clone());
+            }
+        }
+    }
 }
 
 fn crashes(rows: &[Row], mind: Who) -> usize {
@@ -227,6 +241,7 @@ pub(super) fn contest(
                     idea,
                     source,
                     crashes: crashes(rows, *m),
+                    stopped: None,
                 }
             })
             .collect(),
@@ -293,6 +308,13 @@ pub(super) fn write(out: &Path, contest: &Contest) -> std::result::Result<(), Bo
     }
     for mind in contest.minds.iter().filter(|mind| mind.crashes > 0) {
         let (name, games) = (mind.name, mind.crashes);
+        if let Some(kind) = &mind.stopped {
+            writeln!(
+                table,
+                "\n{name} lost {games} games: an answer never ended or filled the memory in {kind}, so it lost every game from there on."
+            )?;
+            continue;
+        }
         writeln!(
             table,
             "\n{name} lost {games} games because its code panicked."

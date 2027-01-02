@@ -390,3 +390,56 @@ async fn a_league_save_resumes_after_the_catalogue_file_is_gone() {
         .await;
     assert_eq!(held, Some(refs));
 }
+
+/// The pictures of the contests are moments on a piece of land, named beside the save.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_moment_on_a_piece_of_land_opens_on_the_piece_named_beside_it() {
+    use aoe_core::{TileCoord, TileRect};
+    let store = tempfile::tempdir().unwrap();
+    let plan = HeadlessPlan {
+        package_directory: store.path().to_owned(),
+        map_hash: package(store.path()),
+        seats: 0,
+        seed: 0,
+        late_game_percent: None,
+        record_orders: false,
+        human: false,
+        civilisations: None,
+    };
+    let piece = |x, w| TileRect::new(TileCoord::new(x, 8), TileCoord::new(x + w, 32));
+    let cut = piece(8, 48);
+    let mut world = HeadlessMatch::bare_region(store.path(), &plan.map_hash, Some(cut))
+        .await
+        .unwrap();
+    let dry = (0..48 * 24).map(|i| TileCoord::new(i % 48, i / 48));
+    let dry = dry.into_iter().find(|&tile| world.tile_passable(tile));
+    let at = aoe_core::WorldPosition::from_tile_center(dry.unwrap()).unwrap();
+    world.spawn_unit(aoe_core::PlayerId(0), at).unwrap();
+    let mut hash = [0; 32];
+    for (i, byte) in hash.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&plan.map_hash[2 * i..2 * i + 2], 16).unwrap();
+    }
+    let named = None::<CivilisationRefs>;
+    let bytes = postcard::to_allocvec(&(named, world.snapshot(hash).unwrap())).unwrap();
+    let game = HeadlessMatch::from_snapshot(&plan, &bytes, Some(cut), None)
+        .await
+        .unwrap();
+    let folder = store.path().join("moment");
+    let gameplay = game.gameplay();
+    gameplay
+        .save_moment(&folder, Default::default())
+        .await
+        .unwrap();
+
+    let open = || GameplayService::open_moment(&folder, store.path(), 10);
+    let name = |cut: &TileRect| {
+        std::fs::write(folder.join("cut.json"), serde_json::to_vec(cut).unwrap()).unwrap();
+    };
+    name(&piece(1 << 20, 48));
+    assert!(open().await.is_err(), "off the map");
+    std::fs::write(folder.join("cut.json"), "{}").unwrap();
+    assert!(open().await.is_err(), "no piece");
+    name(&cut);
+    let size = |world: &aoe_simulation::GameWorld| world.config().width_tiles;
+    assert_eq!(open().await.unwrap().inspect_scale_world(size).await, 48);
+}

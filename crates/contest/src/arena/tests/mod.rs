@@ -2,6 +2,7 @@ pub(super) mod crash;
 mod entry;
 mod generals;
 mod ledger;
+pub(super) mod watch;
 
 use super::{
     League, Player, Who, controls, deploy, goals, ground,

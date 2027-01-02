@@ -332,10 +332,12 @@ pub(super) fn save(out: &Path, pictured: Option<&Path>, kinds: &[String]) -> Res
             match saved {
                 Ok(()) => {
                     made.insert(scene.kind.clone(), asked[&scene.kind].clone());
-                    eprintln!("{} saved", scene.kind);
+                    println!("{} saved", scene.kind);
                 }
                 Err(error) => {
-                    eprintln!("{} is left out: {error}", scene.kind);
+                    // The log on GitHub is public and gets no reason (make/geodata.mk).
+                    println!("{} is left out", scene.kind);
+                    eprintln!("{error}");
                     for name in NAMES {
                         let _ = fs::remove_dir_all(folder(name));
                     }

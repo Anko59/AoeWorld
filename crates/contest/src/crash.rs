@@ -1,4 +1,6 @@
 //! A mind that panics loses its game, and only that. A panic of the game itself ends the run.
+//! Whoever ends the whole process is dealt with in `workers.rs`.
+use crate::{arena::Who, watch};
 use aoe_simulation::{
     CaptainMind, CaptainPlan, CaptainView, GeneralMind, GeneralPlan, GeneralView, RecruitView,
     UnitKind,
@@ -31,27 +33,76 @@ impl Crash {
     }
 }
 
+/// More lines than any army needs. The game would spend its time and memory on them.
+const LONGEST: usize = 10_000;
+
+/// How many lines an answer has.
+trait Answer: Default {
+    fn lines(&self) -> usize;
+}
+
+impl Answer for CaptainPlan {
+    fn lines(&self) -> usize {
+        self.split.len() + self.postures.len() + self.orders.len()
+    }
+}
+
+impl Answer for GeneralPlan {
+    fn lines(&self) -> usize {
+        self.orders.len()
+    }
+}
+
+impl Answer for Vec<UnitKind> {
+    fn lines(&self) -> usize {
+        self.len()
+    }
+}
+
+impl Answer for bool {
+    fn lines(&self) -> usize {
+        0
+    }
+}
+
 /// Stands between the game and a mind.
 #[derive(Debug)]
 pub(crate) struct Shield<T: ?Sized> {
+    who: Who,
     /// None when it could not even be built.
     mind: Option<Arc<T>>,
     crash: Crash,
 }
 
 impl<T: ?Sized> Shield<T> {
-    pub fn new(build: impl FnOnce() -> Arc<T>, crash: &Crash) -> Arc<Self> {
+    pub fn new(who: Who, build: impl FnOnce(Who) -> Arc<T>, crash: &Crash) -> Arc<Self> {
+        if watch::is_out(who) {
+            crash.0.store(true, Ordering::Relaxed);
+        }
+        let build = || {
+            let _question = watch::Question::to(who);
+            build(who)
+        };
+        let out = crash.happened();
         Arc::new(Self {
-            mind: crash.catch(build),
+            who,
+            mind: (!out).then(|| crash.catch(build)).flatten(),
             crash: crash.clone(),
         })
     }
 
     /// Nobody asks a mind again after its panic.
-    fn ask<A: Default>(&self, question: impl FnOnce(&T) -> A) -> A {
+    fn ask<A: Answer>(&self, question: impl FnOnce(&T) -> A) -> A {
         let mind = self.mind.as_ref().filter(|_| !self.crash.happened());
-        mind.and_then(|mind| self.crash.catch(|| question(mind)))
-            .unwrap_or_default()
+        let think = |mind: &Arc<T>| {
+            self.crash.catch(|| {
+                let _question = watch::Question::to(self.who);
+                let answer = question(mind);
+                assert!(answer.lines() <= LONGEST, "the answer is too long");
+                answer
+            })
+        };
+        mind.and_then(think).unwrap_or_default()
     }
 }
 

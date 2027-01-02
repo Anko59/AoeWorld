@@ -14,13 +14,13 @@ use aoe_map::MapChunkGenerator;
 use aoe_server::civilisations::Civilisations;
 use aoe_simulation::{GameWorld, HumanView, UnitKind};
 use gungraun::client_requests::callgrind;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     time::Instant,
 };
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(super) struct Job {
     pub scene: usize,
     pub field: usize,
@@ -63,7 +63,7 @@ pub(super) struct Army {
     pub started: usize,
 }
 
-#[derive(Default, Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Default, Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Grade {
     pub goal: bool,
     /// Tick since which the goal is reached without a break.
@@ -79,7 +79,7 @@ pub(super) struct Grade {
     pub points: f64,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub(super) struct Row {
     pub job: Job,
     pub grades: [Grade; 2],

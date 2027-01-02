@@ -3,6 +3,7 @@
 //   node night/game/scenes.mjs <folder with moments/ of aoe-contest --pictures> <maps> <out> [minutes]
 // The log is public: it says counts and times, never a path or what the page said.
 import { chromium } from "@playwright/test";
+import { Buffer } from "node:buffer";
 import fs from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -62,7 +63,11 @@ async function shoot(browser, folder, name, pack) {
     await wait();
     const large = await capture(page, false);
     if (!large) throw new Error("the page stopped");
-    const small = [large.toString("base64"), [SIZE.width, SIZE.height], MOST_BYTES];
+    const small = [
+      large.toString("base64"),
+      [SIZE.width, SIZE.height],
+      MOST_BYTES,
+    ];
     return Buffer.from(await page.evaluate(SMALL, small));
   } finally {
     await page?.close();
@@ -103,7 +108,9 @@ try {
       say(`${kind} has its pictures`);
     } catch (error) {
       // The message could name a file of the art.
-      say(`${kind} is left out: ${error.name === "TimeoutError" ? "timed out" : "it failed"}`);
+      say(
+        `${kind} is left out: ${error.name === "TimeoutError" ? "timed out" : "it failed"}`,
+      );
     }
   }
 } finally {

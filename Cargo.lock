@@ -145,6 +145,7 @@ dependencies = [
  "aoe-simulation",
  "clap",
  "gungraun",
+ "nix 0.32.0",
  "postcard",
  "proc-macro2",
  "rayon",
