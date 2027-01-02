@@ -76,7 +76,8 @@ from one game. Repeat on other nights before choosing a mind.
 
 ## Computing cost
 
-A second table, never mixed into the points. Scenes marked `cost` are played again on
+`make captains-cost` after a run writes `cost.json` and a second table, never mixed
+into the points. Scenes marked `cost` are played again on
 the first land under Callgrind, in second 16 and the seconds of an order. It gives all
 instructions per living soldier and tick, and those in the Captains' own code and in
 this crate. Both sides count together. Compare only against the same opponent.

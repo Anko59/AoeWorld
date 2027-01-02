@@ -23,7 +23,6 @@ pub(super) struct Contest {
     kinds: Vec<Kind>,
     /// Today's mind against itself: how each type of Captain does.
     types: Vec<Type>,
-    pub cost: Vec<Cost>,
 }
 
 #[derive(Serialize)]
@@ -193,7 +192,6 @@ pub(super) fn contest(
                 points: mean(legs.iter().map(|g| g.points)),
             })
             .collect(),
-        cost: Vec::new(),
     }
 }
 
@@ -245,17 +243,24 @@ pub(super) fn write(out: &Path, contest: &Contest) -> std::result::Result<(), Bo
             )?;
         }
     }
-    if !contest.cost.is_empty() {
-        table.push_str("\n| Instructions per soldier and tick | Mind | Game | Captains |\n|---|---|---:|---:|\n");
-        for c in &contest.cost {
-            writeln!(
-                table,
-                "| {} | {} | {:.0} | {:.0} |",
-                c.kind, c.mind, c.game, c.captains
-            )?;
-        }
-    }
     println!("{table}");
     fs::write(out.join("results.md"), table)?;
+    Ok(())
+}
+
+pub(super) fn write_cost(out: &Path, costs: &[Cost]) -> std::result::Result<(), BoxError> {
+    fs::write(out.join("cost.json"), serde_json::to_vec_pretty(costs)?)?;
+    let mut table = String::from(
+        "\n| Instructions per soldier and tick | Mind | Game | Captains |\n|---|---|---:|---:|\n",
+    );
+    for c in costs {
+        writeln!(
+            table,
+            "| {} | {} | {:.0} | {:.0} |",
+            c.kind, c.mind, c.game, c.captains
+        )?;
+    }
+    println!("{table}");
+    fs::write(out.join("cost.md"), table)?;
     Ok(())
 }

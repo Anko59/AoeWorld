@@ -228,20 +228,6 @@ impl Costs {
         self.classified(phase_of)
     }
 
-    /// Keep the contest's controller attribution out of the game-score baselines.
-    pub(super) fn contest(&self) -> Option<Profile> {
-        self.classified(|path| {
-            if path.contains("/captains/controls.rs")
-                || path.contains("/economy/captain/")
-                || path.contains("/economy/captain/mind/")
-            {
-                "mind"
-            } else {
-                phase_of(path)
-            }
-        })
-    }
-
     fn classified(&self, classify: fn(&str) -> &'static str) -> Option<Profile> {
         let mut phases: BTreeMap<String, u64> = PHASES
             .iter()

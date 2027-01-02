@@ -26,9 +26,12 @@ pub(crate) struct Options {
     /// Different cuts of land for each kind of ground.
     #[arg(long, default_value_t = 6, value_parser = clap::value_parser!(u32).range(1..=64))]
     starts: u32,
-    /// Play only these kinds of scene, without counting instructions.
+    /// Play only these kinds of scene.
     #[arg(long)]
     kind: Vec<String>,
+    /// Play nothing and count instructions on the land of the last run.
+    #[arg(long)]
+    cost: bool,
     #[arg(long, hide = true)]
     profile: bool,
 }
@@ -85,6 +88,9 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
     let out = Path::new(OUT);
     fs::create_dir_all(out)?;
     let all = scene::all()?;
+    if options.cost {
+        return report::write_cost(out, &instructions::measure(out, &all)?);
+    }
     if let Some(unknown) = options
         .kind
         .iter()
@@ -135,12 +141,5 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
     let mut contest = report::contest(&all, &rows, &minds, civilisations.as_ref());
     contest.stage = format!("nightly game on {}, {} stage", stage.place, stage.stage);
     contest.seconds = began.elapsed().as_secs_f64();
-    // Written before the long count, so that a failure there keeps the play.
-    report::write(out, &contest)?;
-    drop(world);
-    if options.kind.is_empty() {
-        contest.cost = instructions::measure(out, &all)?;
-        report::write(out, &contest)?;
-    }
-    Ok(())
+    report::write(out, &contest)
 }
