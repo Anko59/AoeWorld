@@ -132,7 +132,7 @@ fn ten_fields_of_one_mind_are_no_chance_and_eight_to_two_may_be() {
 #[test]
 fn what_a_mind_costs_is_told_from_the_rest_of_the_game() {
     // The mind cost 30, 20 of them in a function it calls, and was asked from two places.
-    let text = "positions: line\nevents: Ir\nfn=(1) game\n0 100\ncfn=(2) contest::captain_thinks_command\ncalls=1 0\n0 25\ncfn=(3) other\ncalls=2 0\n0 900\n\nfn=(2)\n0 10\ncfn=(4) mind\ncalls=2 0\n0 20\n\nfn=(4)\n0 20\n\nfn=(3)\n0 900\ncfn=(2)\ncalls=1 0\n0 5\n";
+    let text = "positions: line\nevents: Ir\nfn=(1) game\n0 100\ncfn=(2) aoe_contest::captains::instructions::captain_thinks_command\ncalls=1 0\n0 25\ncfn=(3) other\ncalls=2 0\n0 900\n\nfn=(2)\n0 10\ncfn=(4) aoe_contest::captains::minds::captain_thinks::own\ncalls=2 0\n0 20\n\nfn=(4)\n0 20\n\nfn=(3)\n0 900\ncfn=(2)\ncalls=1 0\n0 5\n";
     assert_eq!(own_costs(text), (1030, 30));
 }
 

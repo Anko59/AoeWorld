@@ -35,6 +35,7 @@ fn is_results(bytes: &[u8]) -> bool {
             ["minds", "kinds", "runs"]
                 .iter()
                 .all(|field| value[*field].is_array())
+                && value.get("units").is_none()
                 && std::str::from_utf8(bytes).is_ok_and(|text| super::guard::marker(text).is_none())
         })
 }
@@ -138,6 +139,8 @@ mod tests {
     fn a_stage_list_in_their_place_is_refused() {
         let data = tempfile::tempdir().unwrap();
         for text in [
+            r#"{"units":[],"minds":[],"kinds":[],"runs":[]}"#,
+            r#"{"minds":[{"units":[{"player":1}]}],"kinds":[],"runs":[]}"#,
             r#"{"units":[{"player":1}],"minds":[],"kinds":[],"runs":[]}"#,
             r#"{"minds":[{"name": "footprint"}],"kinds":[],"runs":[]}"#,
             "[]",
