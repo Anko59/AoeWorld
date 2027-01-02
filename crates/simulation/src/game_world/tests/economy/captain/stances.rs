@@ -100,6 +100,84 @@ fn a_mind_gives_a_company_its_formation_and_stance_once() {
 }
 
 #[test]
+fn a_stance_chosen_before_the_captain_came_stands() {
+    let (mut w, _) = setup();
+    w.set_captain_mind(PlayerId(0), Arc::new(Boxed));
+    let men: Vec<_> = (0..4)
+        .map(|n| soldier(&mut w, UnitKind::Militia, 100 + n, 100))
+        .collect();
+    w.issue_stance(PlayerId(0), &men[..1], CombatStance::StandGround)
+        .unwrap();
+    // Also when it is the one he had.
+    w.issue_stance(PlayerId(0), &men[1..2], CombatStance::Aggressive)
+        .unwrap();
+    soldier(&mut w, UnitKind::Captain, 102, 103);
+    advance(&mut w, 30);
+    let stances: Vec<_> = men.iter().map(|&id| w.unit(id).unwrap().stance).collect();
+    let (stand, attack) = (CombatStance::StandGround, CombatStance::Aggressive);
+    let defend = CombatStance::Defensive;
+    assert_eq!(stances, [stand, attack, defend, defend]);
+}
+
+/// Marches everybody in a box, and wants the archers staggered once they are on their way.
+#[derive(Debug)]
+struct Changing;
+
+const CHANGE: u64 = 40;
+
+impl CaptainMind for Changing {
+    fn command(&self, view: &CaptainView) -> CaptainPlan {
+        let postures = view.companies.iter().map(|c| {
+            let changed = c.kind == crate::CompanyKind::Archers && view.tick >= CHANGE;
+            CompanyPosture {
+                company: c.leader,
+                formation: Some(if changed {
+                    Formation::Staggered
+                } else {
+                    Formation::Box
+                }),
+                stance: None,
+            }
+        });
+        CaptainPlan {
+            postures: postures.collect(),
+            march: Some(crate::ArmyMarch {
+                to: at(130, 101),
+                engineer: false,
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn recruit(&self, _: &RecruitView) -> Vec<UnitKind> {
+        Vec::new()
+    }
+}
+
+#[test]
+fn a_march_keeps_the_formation_it_began_with() {
+    let (mut w, _) = setup();
+    let [foot, archers] = [(UnitKind::Militia, 100), (UnitKind::Archer, 101)].map(|(kind, y)| {
+        let men = (0..6).map(|n| soldier(&mut w, kind, 100 + n, y));
+        men.collect::<Vec<_>>()
+    });
+    soldier(&mut w, UnitKind::Captain, 103, 104);
+    w.set_captain_mind(PlayerId(0), Arc::new(Changing));
+    advance(&mut w, 80);
+    for &id in foot.iter().chain(&archers) {
+        assert_eq!(w.formation(id), Some(Formation::Box));
+        assert!(w.unit(id).unwrap().position.x < at(125, 101).x);
+    }
+    advance(&mut w, 600);
+    for (men, form) in [(&foot, Formation::Box), (&archers, Formation::Staggered)] {
+        for &id in men {
+            assert_eq!(w.formation(id), Some(form));
+            assert!(w.unit(id).unwrap().position.x > at(122, 101).x);
+        }
+    }
+}
+
+#[test]
 fn nobody_leaves_a_fight_to_line_up() {
     let (mut w, _) = setup();
     let (men, _) = company(&mut w);

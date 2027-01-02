@@ -166,6 +166,9 @@ pub enum GameWorldError {
 pub(crate) struct StoredUnit {
     pub(crate) formation: Option<EntityId>,
     pub(crate) state: GameUnit,
+    /// The player chose the stance, so a Captain's mind leaves it. Like the minds, neither saved
+    /// nor hashed.
+    pub(crate) stance_ordered: bool,
     pub(crate) order: Option<MovementOrder>,
     pub(crate) obstruction: Option<movement_step::Obstruction>,
     pub(crate) bucket: ChunkCoord,
