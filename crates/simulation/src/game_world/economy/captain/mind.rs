@@ -3,7 +3,7 @@
 //! with orders. The game checks every order against the roster and the player's own orders.
 use super::{CaptainState, CompanyKind};
 use crate::{BuildingKind, GameWorld, Stockpile, UnitKind};
-use aoe_core::{EntityId, PlayerId, WorldPosition};
+use aoe_core::{CombatStance, EntityId, Formation, PlayerId, WorldPosition};
 use std::sync::Arc;
 
 /// One realm's Captains. It must be pure: the same view gives the same answer, at every worker
@@ -42,6 +42,10 @@ pub struct CaptainCompany {
     /// The sergeant, whose ID names the company in an order.
     pub leader: EntityId,
     pub kind: CompanyKind,
+    /// How it lines up when it is next sent somewhere, or stands free.
+    pub formation: Formation,
+    /// `None` while its soldiers have different ones.
+    pub stance: Option<CombatStance>,
     pub soldiers: Vec<CaptainSoldier>,
 }
 
@@ -112,6 +116,17 @@ pub struct ArmyMarch {
     pub engineer: bool,
 }
 
+/// How a company, named by its sergeant, lines up and fights; `None` leaves it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CompanyPosture {
+    pub company: EntityId,
+    /// Nobody leaves a fight for it: the company takes it up afterwards. Companies that march
+    /// together do so in a line unless all of them have the same one.
+    pub formation: Option<Formation>,
+    /// A soldier keeps the stance the player gave him.
+    pub stance: Option<CombatStance>,
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct CaptainPlan {
     /// Shown to the player and handed back in the next view; `None` leaves it.
@@ -120,6 +135,8 @@ pub struct CaptainPlan {
     pub march: Option<ArmyMarch>,
     /// Companies to divide in two, named by sergeant.
     pub split: Vec<EntityId>,
+    /// The first to each company counts. One that changes nothing costs nothing.
+    pub postures: Vec<CompanyPosture>,
     /// The first order to each actor counts.
     pub orders: Vec<CaptainOrder>,
 }

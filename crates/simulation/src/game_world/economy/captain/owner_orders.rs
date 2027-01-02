@@ -340,7 +340,7 @@ impl GameWorld {
             if company.members.iter().any(|m| ready.contains(m)) {
                 company.final_leg = false;
                 if army.destination.is_none() {
-                    regroup.push(company.members.clone());
+                    regroup.push((company.members.clone(), company.formation));
                 }
             }
         }
@@ -352,7 +352,7 @@ impl GameWorld {
         if self.embarked(id) || self.navy_ferry_holds(id) {
             return;
         }
-        for company in regroup {
+        for (company, form) in regroup {
             let group: Vec<_> = company
                 .into_iter()
                 .filter(|&m| {
@@ -370,14 +370,8 @@ impl GameWorld {
                     .find(|m| !ready.contains(m))
                     .and_then(|&m| self.unit(m))
                     .map_or(captain.position, |u| u.position);
-                let _ = self.issue_formation_move(
-                    captain.player,
-                    &group,
-                    aoe_core::Formation::Line,
-                    anchor,
-                    false,
-                    true,
-                );
+                let _ =
+                    self.issue_formation_move(captain.player, &group, form, anchor, false, true);
             }
         }
     }

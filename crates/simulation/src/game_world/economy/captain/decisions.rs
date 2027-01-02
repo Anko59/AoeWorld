@@ -37,16 +37,18 @@ impl GameWorld {
             .companies
             .iter()
             .filter_map(|company| {
-                let soldiers: Vec<_> = company
+                let men: Vec<_> = company
                     .members
                     .iter()
                     .filter_map(|&id| self.army_soldier(id))
-                    .map(soldier)
                     .collect();
-                (!soldiers.is_empty()).then(|| CaptainCompany {
+                let stance = men.first()?.stance;
+                Some(CaptainCompany {
                     leader: company.members[0],
                     kind: company.kind(),
-                    soldiers,
+                    formation: company.formation,
+                    stance: men.iter().all(|u| u.stance == stance).then_some(stance),
+                    soldiers: men.into_iter().map(soldier).collect(),
                 })
             })
             .collect();
@@ -92,7 +94,7 @@ impl GameWorld {
     }
 
     /// A member the Captain can order now.
-    fn army_soldier(&self, id: EntityId) -> Option<GameUnit> {
+    pub(super) fn army_soldier(&self, id: EntityId) -> Option<GameUnit> {
         if self.economy.captains.manual.contains_key(&id) {
             return None;
         }
@@ -126,6 +128,7 @@ impl GameWorld {
         for &leader in &plan.split {
             self.split_company(u.id, leader);
         }
+        self.set_postures(u, &plan.postures);
         let mut apart = BTreeMap::new();
         for order in &plan.orders {
             if self.config.valid_map_position(order.to) {
@@ -159,6 +162,7 @@ impl GameWorld {
                 }
             }
         }
+        self.reform_companies(u, changed, work);
     }
 
     pub(super) fn pass_over_held_companies(&mut self, captain: EntityId, leg: WorldPosition) {
@@ -206,6 +210,7 @@ impl GameWorld {
             return;
         };
         let same = company.order == Some((order.to, order.attack_move));
+        let form = company.formation;
         let members: Vec<_> = company
             .members
             .iter()
@@ -221,14 +226,7 @@ impl GameWorld {
         if !members.is_empty() {
             work.orders += 1;
             refused = self
-                .issue_formation_move(
-                    player,
-                    &members,
-                    Formation::Line,
-                    goal,
-                    false,
-                    order.attack_move,
-                )
+                .issue_formation_move(player, &members, form, goal, false, order.attack_move)
                 .is_err();
             if !refused {
                 changed.extend(&members);
