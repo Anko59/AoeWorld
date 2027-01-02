@@ -48,7 +48,7 @@ pub struct SeatReport {
     pub player: u16,
     pub decisions: u64,
     pub orders: u64,
-    /// Processor time of the program, as the program's own thread clock counts it.
+    /// Processor time of the program's main thread: its own count, or ours where it may not read that.
     pub cpu_micros: u64,
     /// When and why the program forfeited.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -102,6 +102,15 @@ pub(super) fn refuse_pact(
 struct Deadline<'a, T> {
     pipe: &'a mut T,
     end: Instant,
+}
+
+/// Processor time of another program's main thread as Linux accounts it; zero where that is not readable.
+/// A guest's program is confined and cannot read even its own.
+pub(super) fn thread_micros(process: u32) -> u64 {
+    std::fs::read_to_string(format!("/proc/{process}/schedstat"))
+        .ok()
+        .and_then(|text| text.split(' ').next()?.parse::<u64>().ok())
+        .map_or(0, |nanos| nanos / 1_000)
 }
 
 fn wait(pipe: BorrowedFd<'_>, ready: PollFlags, end: Instant) -> io::Result<()> {
@@ -261,7 +270,10 @@ impl Seat {
         match program.exchange(&delivery) {
             Ok(answer) => {
                 program.report.decisions += 1;
-                program.report.cpu_micros = answer.cpu_micros;
+                program.report.cpu_micros = match answer.cpu_micros {
+                    0 => thread_micros(program.child.id()),
+                    counted => counted,
+                };
                 program.report.orders += answer
                     .messages
                     .iter()
