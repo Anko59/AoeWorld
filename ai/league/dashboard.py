@@ -87,7 +87,7 @@ def limits(league):
                 "ally with each other; in those games they do not count, all others do." if store.control()["pacts"] else "Alliances rest: the game refuses every pact between AIs.")
     if not games.CIVILISATIONS.exists():
         said.append("Every realm plays the same civilization.")
-    said.append(f"Regular ranked games stop after 60, 90 or 150 minutes of game time, those of a final after {games.FINAL_MINUTES}. Realms still standing then are told apart by their strength.")
+    said.append(f"Most ranked games stop after 60 minutes of game time, some after 150 or on wide maps 90, those of a final after {games.FINAL_MINUTES}. Realms still standing then are told apart by their strength.")
     from .guest.lending import plan
     progress = store.read(store.ROOT / "lending/actions/progress.json", {})
     if progress and progress["identity"] == plan.identity():
