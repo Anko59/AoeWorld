@@ -165,6 +165,7 @@ pub(super) fn contest(
     minds: &[Who],
     civilisations: Option<&Civilisations>,
 ) -> Contest {
+    let league = scenes.first().map_or_else(Default::default, |s| s.league);
     let mut kinds = Vec::new();
     for (i, scene) in scenes.iter().enumerate() {
         let played: Vec<_> = rows.iter().filter(|r| r.job.scene == i).collect();
@@ -199,11 +200,11 @@ pub(super) fn contest(
         legs: rows.len(),
         seconds: 0.,
         night: String::new(),
-        rules: env!("CONTEST_RULES"),
+        rules: league.rules(),
         minds: minds
             .iter()
             .map(|m| {
-                let [idea, source] = m.about();
+                let [idea, source] = m.about(league);
                 Mind {
                     name: m.name(),
                     idea,

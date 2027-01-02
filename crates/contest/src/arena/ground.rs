@@ -159,7 +159,7 @@ fn inspect(world: &GameWorld, ground: Ground) -> Option<Option<[TileCoord; 2]>> 
     if !others.iter().all(|&tile| room(tile, 20)) {
         return None;
     }
-    if ground == Ground::Land {
+    if matches!(ground, Ground::Land | Ground::Front) {
         // A town with its walls needs its ground nearly whole.
         let whole = ends.iter().all(|end| {
             let free = |d: i32| {
@@ -174,6 +174,8 @@ fn inspect(world: &GameWorld, ground: Ground) -> Option<Option<[TileCoord; 2]>> 
     let gap = gap(world, frame.bounds(), ends)?;
     match ground {
         Ground::Passage | Ground::Road => gap <= NARROW,
+        // Several armies need no open plain, only a way that is no passage.
+        Ground::Front => gap > NARROW,
         _ => gap >= WIDE,
     }
     .then_some(None)

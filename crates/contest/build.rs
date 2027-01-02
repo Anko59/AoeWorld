@@ -1,4 +1,4 @@
-//! Lists the minds in `captains/`: one file each, checked before it is compiled.
+//! Lists the minds in `captains/` and `generals/`: one file each, checked before it is compiled.
 #[path = "src/entry.rs"]
 mod entry;
 #[path = "src/fingerprint.rs"]
@@ -7,15 +7,27 @@ mod fingerprint;
 use std::{error::Error, fmt::Write, fs, path::Path};
 
 /// What decides a fight: when one of these changes, earlier results no longer add up.
-const RULES: [&str; 8] = [
+const RULES: [&str; 7] = [
     "../simulation/src/game_world/economy/captain",
-    "src/captains/scenes.json",
-    "src/captains/scene.rs",
-    "src/captains/ground.rs",
-    "src/captains/deploy.rs",
-    "src/captains/controls.rs",
-    "src/captains/trial.rs",
+    "src/arena/scene.rs",
+    "src/arena/ground.rs",
+    "src/arena/deploy.rs",
+    "src/arena/controls.rs",
+    "src/arena/trial.rs",
     "src/draw.rs",
+];
+
+/// A league: the directory of its minds, what they answer to, and its own rules.
+const LEAGUES: [(&str, &str, &[&str]); 2] = [
+    ("captains", "Captain", &["src/captains/scenes.json"]),
+    (
+        "generals",
+        "General",
+        &[
+            "src/generals/scenes.json",
+            "../simulation/src/game_world/economy/general",
+        ],
+    ),
 ];
 
 /// The `.rs` and `.json` files at `path`, in the order of their names.
@@ -40,47 +52,52 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/entry.rs");
     println!("cargo:rerun-if-changed=src/fingerprint.rs");
-    println!("cargo:rerun-if-changed=captains");
-    let mut rules = Vec::new();
-    for path in RULES {
-        println!("cargo:rerun-if-changed={path}");
-        for file in files(Path::new(path))? {
-            rules.push(fs::read(file)?);
-        }
-    }
-    println!(
-        "cargo:rustc-env=CONTEST_RULES={}",
-        fingerprint::of(rules.iter().map(Vec::as_slice))
-    );
     let root = fs::canonicalize(".")?;
     let (mut modules, mut list) = (String::new(), String::new());
-    for path in files(Path::new("captains"))? {
-        if path.extension().is_none_or(|kind| kind != "rs") {
-            continue;
+    for (league, office, own) in LEAGUES {
+        println!("cargo:rerun-if-changed={league}");
+        let mut rules = Vec::new();
+        for path in RULES.iter().chain(own) {
+            println!("cargo:rerun-if-changed={path}");
+            for file in files(Path::new(path))? {
+                rules.push(fs::read(file)?);
+            }
         }
-        let shown = path.display();
-        if fs::symlink_metadata(&path)?.file_type().is_symlink()
-            || path.parent() != Some(Path::new("captains"))
-        {
-            return Err(format!("{shown}: a mind is one plain file in captains/").into());
+        println!(
+            "cargo:rustc-env=CONTEST_RULES_{}={}",
+            league.to_uppercase(),
+            fingerprint::of(rules.iter().map(Vec::as_slice))
+        );
+        let facade = office.to_lowercase();
+        for path in files(Path::new(league))? {
+            if path.extension().is_none_or(|kind| kind != "rs") {
+                continue;
+            }
+            let shown = path.display();
+            if fs::symlink_metadata(&path)?.file_type().is_symlink()
+                || path.parent() != Some(Path::new(league))
+            {
+                return Err(format!("{shown}: a mind is one plain file in {league}/").into());
+            }
+            let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("");
+            let source = fs::read_to_string(&path)?;
+            let idea =
+                entry::check(name, &source, &facade).map_err(|why| format!("{shown}: {why}"))?;
+            let mark = fingerprint::of([source.as_bytes()]);
+            writeln!(
+                modules,
+                "#[path = {:?}]\nmod {facade}_{name};",
+                root.join(&path)
+            )?;
+            writeln!(
+                list,
+                "    Candidate {{ name: {name:?}, idea: {idea:?}, source: {mark:?}, build: Build::{office}(|| Arc::new(<{facade}_{name}::Mind as Default>::default())) }},"
+            )?;
         }
-        let name = path.file_stem().and_then(|n| n.to_str()).unwrap_or("");
-        let source = fs::read_to_string(&path)?;
-        let idea = entry::check(name, &source).map_err(|why| format!("{shown}: {why}"))?;
-        let mark = fingerprint::of([source.as_bytes()]);
-        writeln!(
-            modules,
-            "#[path = {:?}]\nmod mind_{name};",
-            root.join(&path)
-        )?;
-        writeln!(
-            list,
-            "    Candidate {{ name: {name:?}, idea: {idea:?}, source: {mark:?}, build: || Arc::new(<mind_{name}::Mind as Default>::default()) }},"
-        )?;
     }
     fs::write(
         Path::new(&std::env::var("OUT_DIR")?).join("minds.rs"),
-        format!("{modules}\npub(super) const CANDIDATES: &[Candidate] = &[\n{list}];\n"),
+        format!("{modules}\nconst CANDIDATES: &[Candidate] = &[\n{list}];\n"),
     )?;
     Ok(())
 }

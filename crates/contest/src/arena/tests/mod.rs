@@ -1,8 +1,9 @@
 mod entry;
+mod generals;
 mod ledger;
 
 use super::{
-    Player, Who, controls, ground,
+    League, Player, Who, controls, ground,
     instructions::own_costs,
     report::{chance, result},
     scene::{self, Goal, Ground, Opponent},
@@ -14,7 +15,7 @@ use std::collections::BTreeSet;
 
 #[test]
 fn the_scene_file_reads_and_every_kind_has_one_name() {
-    let scenes = scene::all().unwrap();
+    let scenes = scene::all(League::Captains).unwrap();
     let names: BTreeSet<_> = scenes.iter().map(|s| &s.kind).collect();
     assert_eq!(names.len(), scenes.len());
     for s in &scenes {
@@ -37,7 +38,7 @@ fn the_scene_file_reads_and_every_kind_has_one_name() {
 
 #[test]
 fn every_mind_meets_todays_and_every_other_from_both_sides() {
-    let scenes = scene::all().unwrap();
+    let scenes = scene::all(League::Captains).unwrap();
     let minds = [Who::Today, Who::Idle, Who::Candidate(0), Who::Candidate(1)];
     let duel = scenes.iter().position(|s| s.kind == "open").unwrap();
     let met: Vec<_> = trial::jobs(duel, &scenes[duel], 0, 0, &minds)
@@ -132,14 +133,14 @@ fn ten_fields_of_one_mind_are_no_chance_and_eight_to_two_may_be() {
 #[test]
 fn what_a_mind_costs_is_told_from_the_rest_of_the_game() {
     // The mind cost 30, 20 of them in a function it calls, and was asked from two places.
-    let text = "positions: line\nevents: Ir\nfn=(1) game\n0 100\ncfn=(2) contest::captain_thinks_command\ncalls=1 0\n0 25\ncfn=(3) other\ncalls=2 0\n0 900\n\nfn=(2)\n0 10\ncfn=(4) mind\ncalls=2 0\n0 20\n\nfn=(4)\n0 20\n\nfn=(3)\n0 900\ncfn=(2)\ncalls=1 0\n0 5\n";
+    let text = "positions: line\nevents: Ir\nfn=(1) game\n0 100\ncfn=(2) contest::mind_thinks_command\ncalls=1 0\n0 25\ncfn=(3) other\ncalls=2 0\n0 900\n\nfn=(2)\n0 10\ncfn=(4) mind\ncalls=2 0\n0 20\n\nfn=(4)\n0 20\n\nfn=(3)\n0 900\ncfn=(2)\ncalls=1 0\n0 5\n";
     assert_eq!(own_costs(text), (1030, 30));
 }
 
 /// Level land and plain soldiers: no nightly game and no catalogue is needed.
 #[test]
 fn a_scene_of_each_group_plays_the_same_twice_and_doing_nothing_loses() {
-    let scenes = scene::all().unwrap();
+    let scenes = scene::all(League::Captains).unwrap();
     for (kind, role) in [
         ("open", 1),
         ("march", 0),

@@ -1,4 +1,5 @@
 //! The scenes as data (`scenes.json`): who stands where, what is ordered when, what counts.
+use super::minds::{League, Who};
 use aoe_core::{TileCoord, TileRect};
 use aoe_simulation::{Age, BuildingKind};
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,8 @@ pub(super) enum Ground {
     /// Cuts twice as wide and high: room for towns, and a way with a gap in it.
     Land,
     Road,
+    /// The largest cuts: a town at each end and several armies between them.
+    Front,
 }
 
 /// A side with no mind of its own follows `Orders`; `Nobody` leaves the other end empty.
@@ -83,9 +86,13 @@ fn food() -> [u32; 4] {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Side {
-    /// Soldiers for about this price in resources, drawn from the realm's own army.
+    /// Soldiers for about this price in resources, drawn from the realm's own army. With a
+    /// General, for each of his Captains.
     #[serde(default)]
     pub worth: u32,
+    /// Captains under a General. None for an army with one Captain and no General.
+    #[serde(default)]
+    pub captains: usize,
     pub men: Option<Men>,
     pub leader: Option<Leader>,
     #[serde(default)]
@@ -142,6 +149,11 @@ pub(super) struct Scene {
     #[serde(default)]
     both_sides: bool,
     pub sides: Vec<Side>,
+    #[serde(skip)]
+    pub league: League,
+    /// The Captain who serves under every General.
+    #[serde(skip)]
+    pub captain: Who,
 }
 
 impl Scene {
@@ -150,9 +162,13 @@ impl Scene {
     }
 }
 
-pub(super) fn all() -> Result<Vec<Scene>, serde_json::Error> {
-    let mut scenes: Vec<Scene> = serde_json::from_str(include_str!("scenes.json"))?;
+pub(super) fn all(league: League) -> Result<Vec<Scene>, serde_json::Error> {
+    let mut scenes: Vec<Scene> = serde_json::from_str(match league {
+        League::Captains => include_str!("../captains/scenes.json"),
+        League::Generals => include_str!("../generals/scenes.json"),
+    })?;
     for scene in &mut scenes {
+        scene.league = league;
         if scene.both_sides {
             scene.sides.extend_from_within(..1);
         }
@@ -171,6 +187,7 @@ impl Ground {
         let size = match self {
             Self::Open | Self::Passage | Self::River => TileCoord::new(48, 24),
             Self::Land | Self::Road => TileCoord::new(96, 48),
+            Self::Front => TileCoord::new(160, 96),
         };
         Frame { size }
     }

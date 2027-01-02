@@ -1,6 +1,7 @@
 //! The public file the page reads: every run, and what they add up to for each mind.
 use super::{
     BoxError,
+    minds::League,
     report::{Cost, chance},
     scene,
 };
@@ -152,7 +153,13 @@ struct Scored {
     tally: Tally,
 }
 
-pub(super) fn add(path: &Path, out: &Path, engine: String, date: String) -> Result<(), BoxError> {
+pub(super) fn add(
+    path: &Path,
+    league: League,
+    engine: String,
+    date: String,
+) -> Result<(), BoxError> {
+    let out = league.out();
     let played = serde_json::from_slice(&fs::read(out.join("contest.json"))?)?;
     let counted = out.join("cost.json");
     let cost = if counted.exists() {
@@ -165,7 +172,7 @@ pub(super) fn add(path: &Path, out: &Path, engine: String, date: String) -> Resu
     } else {
         Ledger::new()?
     };
-    ledger.play(played, cost, engine, date)?;
+    ledger.play(played, cost, engine, date, league)?;
     fs::write(path, serde_json::to_vec(&ledger)?)?;
     println!("{}: {} leads", path.display(), ledger.leader);
     Ok(())
@@ -192,6 +199,7 @@ impl Ledger {
         cost: Vec<Cost>,
         engine: String,
         date: String,
+        league: League,
     ) -> Result<(), BoxError> {
         if self.version != VERSION {
             return Err(format!("the file has version {}, not {VERSION}", self.version).into());
@@ -212,7 +220,7 @@ impl Ledger {
             });
             self.runs.clear();
         }
-        self.kinds = scene::all()?
+        self.kinds = scene::all(league)?
             .into_iter()
             .map(|s| Kind {
                 kind: s.kind,

@@ -80,6 +80,18 @@ One mind against today's on 10 pieces of land is about 2,300 fights. On the deve
 laptop, one core, 2 pieces took 720 fights and 174 seconds with Idle beside it, so 10 for
 one mind alone take about 9 minutes after the build. GitHub's time is not measured yet.
 
+## The Generals
+
+`--generals` plays the scenes of `crates/contest/src/generals/scenes.json` by the same
+clock and points. Every General leads the same Captains, today's or the one `--captain`
+names. Files in `crates/contest/generals/` enter as the Captains' do, with
+`use crate::general::*;` and a `pub struct Mind` that is a `GeneralMind`. Each Captain
+starts with his own men, and the player orders the General to defeat his rival. The fight
+ends when every rival's town is taken. A realm starts with food for the whole campaign:
+76 men eat 1,000 in two minutes and then desert. What a conquered town yields counts
+against what was spent. Each piece of land is played with one draw. The results are in
+`.cache/captains/generals`.
+
 ## The public file
 
 `CAPTAINS_ARGS="--ledger <file> --engine <revision> --date <day>"` plays nothing and adds

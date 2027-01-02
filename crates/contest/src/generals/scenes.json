@@ -1,0 +1,4 @@
+[
+  {"kind": "generals", "group": "In the field", "title": "General against General", "ground": "front", "seconds": 600, "cost": true, "both_sides": true,
+   "sides": [{"worth": 1500, "captains": 4, "rams": 1, "orders": [[0, "far"]], "goal": "take", "stock": [20000, 0, 0, 0], "buildings": ["TownCenter", "House", "House", "Barracks"]}]}
+]

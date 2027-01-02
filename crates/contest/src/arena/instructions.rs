@@ -8,7 +8,10 @@ use super::{
 };
 use aoe_map::MapChunkGenerator;
 use aoe_server::civilisations::Civilisations;
-use aoe_simulation::{CaptainMind, CaptainPlan, CaptainView, RecruitView, UnitKind};
+use aoe_simulation::{
+    CaptainMind, CaptainPlan, CaptainView, GeneralMind, GeneralPlan, GeneralView, RecruitView,
+    UnitKind,
+};
 use gungraun::client_requests::callgrind;
 use std::{collections::BTreeMap, ffi::CString, fs, path::Path, process::Command, sync::Arc};
 
@@ -68,7 +71,12 @@ pub(super) fn sample(
     Ok(())
 }
 
-pub(super) fn measure(out: &Path, scenes: &[Scene], minds: &[Who]) -> Result<Vec<Cost>, BoxError> {
+pub(super) fn measure(
+    out: &Path,
+    scenes: &[Scene],
+    minds: &[Who],
+    flags: &[&str],
+) -> Result<Vec<Cost>, BoxError> {
     let scratch = out.join("callgrind");
     let _ = fs::remove_dir_all(&scratch);
     fs::create_dir_all(&scratch)?;
@@ -81,6 +89,7 @@ pub(super) fn measure(out: &Path, scenes: &[Scene], minds: &[Who]) -> Result<Vec
         .arg(format!("--callgrind-out-file={}/cost", scratch.display()))
         .arg(std::env::current_exe()?)
         .arg("--profile")
+        .args(flags)
         .args(minds.iter().flat_map(|who| ["--mind", who.name()]))
         .status()?;
     if !status.success() {
@@ -113,7 +122,7 @@ pub(super) fn measure(out: &Path, scenes: &[Scene], minds: &[Who]) -> Result<Vec
         .into_iter()
         .zip(ticks.iter().zip(costs))
         .map(|((i, who, _), (&lived, (all, own)))| {
-            // Each window holds a second in which every living Captain is asked.
+            // Each window holds a second in which every living leader is asked.
             if lived == 0 || own == 0 {
                 return Err(format!("no count for {} with {}", scenes[i].kind, who.name()).into());
             }
@@ -128,38 +137,49 @@ pub(super) fn measure(out: &Path, scenes: &[Scene], minds: &[Who]) -> Result<Vec
 }
 
 /// The start of the names of the functions through which the game asks a mind.
-const ASKED: &str = "captain_thinks";
+const ASKED: &str = "mind_thinks";
 
 /// Hands the game's questions to a mind, each through a function that Callgrind can name.
 #[derive(Debug)]
-pub(super) struct Counted(pub Arc<dyn CaptainMind>);
+pub(super) struct Counted<T: ?Sized>(pub Arc<T>);
 
 #[inline(never)]
-fn captain_thinks_command(mind: &dyn CaptainMind, view: &CaptainView) -> CaptainPlan {
+fn mind_thinks_command(mind: &dyn CaptainMind, view: &CaptainView) -> CaptainPlan {
     mind.command(view)
 }
 
 #[inline(never)]
-fn captain_thinks_recruit(mind: &dyn CaptainMind, view: &RecruitView) -> Vec<UnitKind> {
+fn mind_thinks_recruit(mind: &dyn CaptainMind, view: &RecruitView) -> Vec<UnitKind> {
     mind.recruit(view)
 }
 
 #[inline(never)]
-fn captain_thinks_watches(mind: &dyn CaptainMind) -> bool {
+fn mind_thinks_watches(mind: &dyn CaptainMind) -> bool {
     mind.watches_march()
 }
 
-impl CaptainMind for Counted {
+#[inline(never)]
+fn mind_thinks_general(mind: &dyn GeneralMind, view: &GeneralView) -> GeneralPlan {
+    mind.command(view)
+}
+
+impl GeneralMind for Counted<dyn GeneralMind> {
+    fn command(&self, view: &GeneralView) -> GeneralPlan {
+        mind_thinks_general(&*self.0, view)
+    }
+}
+
+impl CaptainMind for Counted<dyn CaptainMind> {
     fn command(&self, view: &CaptainView) -> CaptainPlan {
-        captain_thinks_command(&*self.0, view)
+        mind_thinks_command(&*self.0, view)
     }
 
     fn recruit(&self, view: &RecruitView) -> Vec<UnitKind> {
-        captain_thinks_recruit(&*self.0, view)
+        mind_thinks_recruit(&*self.0, view)
     }
 
     fn watches_march(&self) -> bool {
-        captain_thinks_watches(&*self.0)
+        mind_thinks_watches(&*self.0)
     }
 }
 

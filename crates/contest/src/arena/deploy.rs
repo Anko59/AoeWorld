@@ -8,15 +8,17 @@ use super::{
 };
 use crate::draw::{Mix, fill};
 use aoe_core::{
-    BridgeSpan, CaptainType, DiplomaticStance, EntityId, PlayerId, TileCoord, TileRect,
-    WorldPosition,
+    BridgeSpan, CaptainType, DiplomaticStance, PlayerId, TileCoord, TileRect, WorldPosition,
 };
 use aoe_server::civilisations::Civilisations;
 use aoe_simulation::{
     Age, BuildingKind, GameWorld, STAGE_VERSION, StageBuilding, StageList, StagePlayer, Stockpile,
     UnitKind, civilisation::Catalogue,
 };
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 /// Tiles from a town's middle to its wall.
 const WALL: i32 = 9;
@@ -67,6 +69,12 @@ pub(super) fn armies(
     }
     if let Some([from, to]) = field.bridge {
         world.place_finished_bridge(BridgeSpan::new(from, to).ok_or("no bridge")?)?;
+    }
+    if scene.sides.iter().any(|side| side.captains > 0) {
+        // An order to defeat somebody needs his acquaintance.
+        for a in 0..scene.sides.len() as u16 {
+            (0..a).for_each(|b| world.introduce(PlayerId(a), PlayerId(b)));
+        }
     }
     (0..scene.sides.len())
         .map(|role| army(world, field, scene, &realms[role], role, job, &mut random))
@@ -268,6 +276,18 @@ fn roster(
     men
 }
 
+/// Where the armies of a General gather: up to five beside each other, more behind them.
+fn camps(anchor: TileCoord, end: usize, captains: usize) -> Vec<TileCoord> {
+    let count = captains.max(1);
+    (0..count)
+        .map(|i| {
+            let (row, rows) = (i as i32 % 5, count.min(5) as i32);
+            let back = i as i32 / 5 * [-9, 9][end];
+            TileCoord::new(anchor.x + back, anchor.y + (2 * row + 1 - rows) * 9 / 2)
+        })
+        .collect()
+}
+
 fn army(
     world: &mut GameWorld,
     field: &Field,
@@ -286,24 +306,34 @@ fn army(
         _ => None,
     };
     let mut men = roster(world, player, side, realm, scene);
+    let general = leads.is_some() && side.captains > 0;
     if leads.is_some() {
         men.push(UnitKind::Captain);
     }
     // In front of a town, towards the middle of the cut.
     let mut anchor = frame.at(side.army.unwrap_or(side.at), end);
     if !side.buildings.is_empty() && side.army.is_none() && side.at == Place::Home && !side.walls {
-        anchor.x += [6, -6][end];
+        let front = if general { 14 } else { 6 };
+        anchor.x += [front, -front][end];
     }
-    let open = (0..12)
-        .flat_map(|d| [(d, 0), (-d, 0), (0, d), (0, -d), (d, d), (-d, -d)])
-        .map(|(x, y)| TileCoord::new(anchor.x + x, anchor.y + y))
-        .find(|&tile| world.tile_passable(tile))
-        .ok_or("no ground for an army")?;
-    let mut places = ground::places(world, open, men.len());
-    if places.len() < men.len() {
-        return Err(format!("room for {} of {} men", places.len(), men.len()).into());
+    let mut armies = Vec::new();
+    let mut taken = BTreeSet::new();
+    for spot in camps(anchor, end, side.captains) {
+        let open = (0..12)
+            .flat_map(|d| [(d, 0), (-d, 0), (0, d), (0, -d), (d, d), (-d, -d)])
+            .map(|(x, y)| TileCoord::new(spot.x + x, spot.y + y))
+            .find(|tile| world.tile_passable(*tile) && !taken.contains(tile))
+            .ok_or("no ground for an army")?;
+        let limit = world.config().height_tiles / 2;
+        let free = |tile| world.tile_passable(tile) && !taken.contains(&tile);
+        let mut places = fill(free, open, men.len(), limit);
+        if places.len() < men.len() {
+            return Err(format!("room for {} of {} men", places.len(), men.len()).into());
+        }
+        taken.extend(places.iter().copied());
+        random.shuffle(&mut places);
+        armies.push(places);
     }
-    random.shuffle(&mut places);
     let town = world
         .buildings()
         .find(|b| b.player == player && b.kind == BuildingKind::TownCenter)
@@ -330,11 +360,43 @@ fn army(
         funds: 0,
         started: 0,
     };
-    for (&kind, &tile) in men.iter().zip(&places) {
-        let id = world.spawn_kind(player, kind, WorldPosition::from_tile_center(tile)?)?;
-        if kind == UnitKind::Captain {
-            army.leader = Some(id);
+    // Each Captain takes the free men around him, so one army is complete before the next.
+    let mut captains = Vec::new();
+    for places in &armies {
+        let mut own = Vec::new();
+        for (&kind, &tile) in men.iter().zip(places) {
+            own.push(world.spawn_kind(player, kind, WorldPosition::from_tile_center(tile)?)?);
         }
+        if leads.is_some()
+            && let Some(captain) = own.pop()
+        {
+            if own
+                .iter()
+                .any(|&id| world.captain_controller(id) != Some(captain))
+            {
+                return Err("uncommanded soldier at start".into());
+            }
+            captains.push(captain);
+        }
+    }
+    army.leader = captains.first().copied();
+    if general {
+        let free = |tile| world.tile_passable(tile) && !taken.contains(&tile);
+        let limit = world.config().height_tiles / 2;
+        let all = fill(|t| world.tile_passable(t), anchor, usize::MAX, limit);
+        let at = all
+            .into_iter()
+            .find(|&tile| free(tile))
+            .ok_or("no ground for a General")?;
+        let id = world.spawn_kind(
+            player,
+            UnitKind::General,
+            WorldPosition::from_tile_center(at)?,
+        )?;
+        if captains.iter().any(|&c| world.general_of(c) != Some(id)) {
+            return Err("a Captain without his General at start".into());
+        }
+        army.leader = Some(id);
     }
     if side.ships > 0 {
         ships(world, field, scene, side, player)?;
@@ -342,14 +404,17 @@ fn army(
     army.join(world);
     army.started = army.soldiers().count();
     army.funds = super::trial::funds(world, player);
-    if let (Some(mind), Some(leader)) = (leads, army.leader) {
-        let uncommanded = |id: EntityId| world.captain_controller(id) != Some(leader);
-        if army.soldiers().any(uncommanded) {
-            return Err("uncommanded soldier at start".into());
+    if let Some(mind) = leads {
+        if general {
+            world.set_general_mind(player, mind.general());
+            world.set_captain_mind(player, scene.captain.captain());
+        } else {
+            world.set_captain_mind(player, mind.captain());
         }
-        world.set_captain_mind(player, mind.build());
         if side.train {
-            world.issue_captain_training(player, leader, true)?;
+            for captain in captains {
+                world.issue_captain_training(player, captain, true)?;
+            }
         }
     } else {
         // No Captain may be won or trained here, but if one is, he leads nobody.

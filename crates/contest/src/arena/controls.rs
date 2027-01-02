@@ -1,13 +1,22 @@
 //! Who leads an army: a mind, or a computer player's plain orders without any Captain.
-use super::{BoxError, trial::Army};
-use aoe_core::{EntityId, Formation, TileCoord, WorldPosition};
+use super::{BoxError, scene::Goal, trial::Army};
+use aoe_core::{
+    DiplomaticStance, EntityId, Formation, GeneralOrder, PlayerId, TileCoord, WorldPosition,
+};
 use aoe_simulation::{
-    CaptainMind, CaptainPlan, CaptainView, EconomyError, GameWorld, RecruitView, UnitKind,
+    CaptainMind, CaptainPlan, CaptainView, EconomyError, GameWorld, GeneralMind, GeneralPlan,
+    GeneralView, RecruitView, UnitKind,
 };
 
 /// The mind that does nothing. It must lose everywhere.
 #[derive(Debug)]
 pub(super) struct Idle;
+
+impl GeneralMind for Idle {
+    fn command(&self, _: &GeneralView) -> GeneralPlan {
+        GeneralPlan::default()
+    }
+}
 
 impl CaptainMind for Idle {
     fn command(&self, _: &CaptainView) -> CaptainPlan {
@@ -21,6 +30,32 @@ impl CaptainMind for Idle {
     fn watches_march(&self) -> bool {
         false
     }
+}
+
+/// The player sends his General against the first rival who still stands, or to a place.
+pub(super) fn campaign(
+    world: &mut GameWorld,
+    army: &Army,
+    goal: Goal,
+    to: TileCoord,
+    rivals: &[PlayerId],
+) -> Result<(), BoxError> {
+    let Some(general) = army
+        .leader
+        .filter(|&id| world.unit(id).is_some_and(|u| u.hp > 0))
+    else {
+        return Ok(());
+    };
+    let rival = rivals.iter().copied().find(|&rival| {
+        world.diplomatic_stance(army.player, rival) == DiplomaticStance::Enemy
+            && rival != army.player
+            && !world.defeated(rival)
+    });
+    let order = match rival {
+        Some(rival) if goal == Goal::Take => GeneralOrder::Defeat(rival),
+        _ => GeneralOrder::Move(WorldPosition::from_tile_center(to)?),
+    };
+    Ok(world.issue_general_order(army.player, general, order)?)
 }
 
 /// The player sends the army somewhere: one order to the Captain, or one to all men.

@@ -1,20 +1,24 @@
 use crate::{
     captain::{CaptainMind, TodaysCaptain},
-    captains::example,
     entry::check,
 };
 
-const EXAMPLE: &str = include_str!("../example.rs");
+#[path = "../../captains/example.rs"]
+mod example;
+#[path = "../../generals/example.rs"]
+pub(super) mod general;
+
+const EXAMPLE: &str = include_str!("../../captains/example.rs");
 
 #[test]
 fn the_example_of_the_guide_is_a_mind() {
     assert_eq!(
-        check("example", EXAMPLE).unwrap(),
+        check("example", EXAMPLE, "captain").unwrap(),
         "Asks today's Captain and changes nothing."
     );
     assert_eq!(example::Mind.watches_march(), TodaysCaptain.watches_march());
     for name in ["", "Mind", "today", "idle", "a-b", "../x", "1st"] {
-        assert!(check(name, EXAMPLE).is_err(), "{name}");
+        assert!(check(name, EXAMPLE, "captain").is_err(), "{name}");
     }
 }
 
@@ -48,12 +52,12 @@ fn ordinary_code_passes() {
             <i32 as Ord>::max(a, 2) > <i32>::MAX - 1 && matches!(b, Some(1 | 2) if a > 3) || text.is_empty()
         }
     "##;
-    check("a", &format!("{EXAMPLE}{body}")).unwrap();
+    check("a", &format!("{EXAMPLE}{body}"), "captain").unwrap();
 }
 
 #[test]
 fn no_way_out_of_the_file_passes() {
-    let refused = |line: &str| check("a", &format!("{EXAMPLE}{line}\n")).is_err();
+    let refused = |line: &str| check("a", &format!("{EXAMPLE}{line}\n"), "captain").is_err();
     for line in ITEMS {
         assert!(syn::parse_str::<syn::File>(line).is_ok(), "no Rust: {line}");
         assert!(refused(line), "{line}");
@@ -74,14 +78,14 @@ fn no_way_out_of_the_file_passes() {
         assert!(refused(line), "{line}");
     }
     let bare = EXAMPLE.replace("struct Mind", "struct Other");
-    assert!(check("a", &bare).is_err());
-    assert!(check("a", &EXAMPLE["//! ".len()..]).is_err());
+    assert!(check("a", &bare, "captain").is_err());
+    assert!(check("a", &EXAMPLE["//! ".len()..], "captain").is_err());
 }
 
 #[test]
 fn no_name_or_sentence_stops_the_site() {
     for name in ["footprint", "package_hash"] {
-        assert!(check(name, EXAMPLE).is_err(), "{name}");
+        assert!(check(name, EXAMPLE, "captain").is_err(), "{name}");
     }
     for idea in [
         "pages/ab",
@@ -92,10 +96,10 @@ fn no_name_or_sentence_stops_the_site() {
         "\"buildings\": [",
     ] {
         let source = EXAMPLE.replacen("Asks today's Captain and changes nothing.", idea, 1);
-        assert!(check("a", &source).is_err(), "{idea}");
+        assert!(check("a", &source, "captain").is_err(), "{idea}");
     }
     let source = EXAMPLE.replacen("nothing.", "no footprint, units or pages.", 1);
-    check("a", &source).unwrap();
+    check("a", &source, "captain").unwrap();
 }
 
 const ITEMS: &[&str] = &[

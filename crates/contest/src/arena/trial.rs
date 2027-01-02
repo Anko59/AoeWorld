@@ -2,7 +2,7 @@
 use super::{
     BoxError, Player, Who, controls, deploy,
     ground::{self, Field},
-    scene::{Goal, Opponent, Scene},
+    scene::{Goal, Opponent, Scene, Side},
 };
 use crate::draw::Mix;
 use aoe_core::{
@@ -221,6 +221,8 @@ pub(super) fn play(
 ) -> Result<Row, BoxError> {
     let mut armies = deploy::armies(&mut w, field, scene, job, civilisations)?;
     let views = [view(&w)];
+    let towns = armies.iter().filter(|army| army.town.is_some());
+    let rivals: Vec<_> = towns.map(|army| army.player).collect();
     let hz = u64::from(w.config().tick_hz);
     let mut random = Mix::new(job.seed);
     let borrowed = 3 + random.draw() % 6;
@@ -250,7 +252,10 @@ pub(super) fn play(
         for (army, side) in armies.iter_mut().zip(&scene.sides) {
             army.join(&w);
             let man = army.soldiers().nth(chosen).filter(|_| side.borrowed);
-            if let (Some(leader), Some(Who::Idle | Who::Candidate(_))) = (army.leader, army.mind) {
+            if side.captains == 0
+                && let (Some(leader), Some(Who::Idle | Who::Candidate(_))) =
+                    (army.leader, army.mind)
+            {
                 w.stage_unaided_march(leader);
             }
             if side.falls == Some(second)
@@ -282,7 +287,11 @@ pub(super) fn play(
             if let Some((at, to)) = order
                 && at == second
             {
-                controls::send(&mut w, army, to)?;
+                if side.captains > 0 && army.mind.is_some() {
+                    controls::campaign(&mut w, army, side.goal, to, &rivals)?;
+                } else {
+                    controls::send(&mut w, army, to)?;
+                }
             }
             // A neutral realm minds its own land.
             if army.mind.is_none() && !side.neutral {
@@ -312,6 +321,13 @@ pub(super) fn play(
             callgrind::stop_instrumentation();
         }
         row.milliseconds += began.elapsed().as_secs_f64() * 1000.;
+        // A General who has every rival's town has ended the campaign.
+        let won = |(side, grade): (&Side, &Grade)| {
+            side.captains > 0 && side.goal == Goal::Take && grade.goal
+        };
+        if scene.sides.iter().zip(&row.grades).any(won) {
+            break;
+        }
     }
     for army in &mut armies {
         army.join(&w);
@@ -352,6 +368,9 @@ fn watched(w: &GameWorld) -> Result<(), BoxError> {
     Ok(())
 }
 
+/// Seeds for each piece of land, used or not.
+const DRAWS: u64 = 3;
+
 /// Every leg of one scene on one field: minds against today's and each other, from both sides.
 /// Where no mind opposes them, each mind plays alone from both ends.
 pub(super) fn jobs(
@@ -361,7 +380,7 @@ pub(super) fn jobs(
     draw: u64,
     minds: &[Who],
 ) -> Vec<Job> {
-    let seed = field as u64 * super::DRAWS + draw;
+    let seed = field as u64 * DRAWS + draw;
     let other = match which.opponent {
         Some(Opponent::Orders) => Player::Orders,
         _ => Player::Nobody,

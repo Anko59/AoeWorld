@@ -1,5 +1,6 @@
-use crate::captains::{
+use crate::arena::{
     ledger::{Ledger, Played, Verdict},
+    minds::League,
     scene,
 };
 use serde_json::{Value, json};
@@ -12,7 +13,7 @@ fn value(night: &str, rules: &str, source: &str, points: f64, land: usize) -> Va
         json!({"mind": mind, "legs": 6 * land, "land": land, "points": points, "today": 50.,
                "better": better, "worse": worse})
     };
-    let kinds: Vec<Value> = scene::all()
+    let kinds: Vec<Value> = scene::all(League::Captains)
         .unwrap()
         .iter()
         .map(|s| json!({"kind": s.kind, "results": [result("Today", 50.), result("new", points)]}))
@@ -31,7 +32,13 @@ fn run(night: &str, rules: &str, source: &str, points: f64, land: usize) -> Play
 
 fn add(ledger: &mut Ledger, played: Played) {
     ledger
-        .play(played, Vec::new(), "abc".into(), "2027-01-02".into())
+        .play(
+            played,
+            Vec::new(),
+            "abc".into(),
+            "2027-01-02".into(),
+            League::Captains,
+        )
         .unwrap();
 }
 
@@ -90,7 +97,13 @@ fn a_run_without_civilisations_is_refused() {
     let mut ledger = Ledger::new().unwrap();
     assert!(
         ledger
-            .play(played, Vec::new(), String::new(), String::new())
+            .play(
+                played,
+                Vec::new(),
+                String::new(),
+                String::new(),
+                League::Captains
+            )
             .is_err()
     );
 }

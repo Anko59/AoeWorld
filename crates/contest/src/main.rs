@@ -1,15 +1,16 @@
 //! Plays Captain and General minds against each other in staged scenes (docs/scale/captains.md).
+mod arena;
 mod captain;
-mod captains;
 mod draw;
 #[cfg(test)]
 mod entry;
 mod fingerprint;
+mod general;
 
 use clap::Parser;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
 fn main() -> Result<(), BoxError> {
-    captains::run(captains::Options::parse())
+    arena::run(arena::Options::parse())
 }
