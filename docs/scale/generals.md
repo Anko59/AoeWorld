@@ -8,7 +8,7 @@ opponent, from both ends. The rules are in [captains.md](captains.md).
 | --- | --- | --- |
 | General against General | 4 armies, as his own | The town |
 | Large armies | 4 armies of about 60 men | The town |
-| Three realms | And a weaker one under today's General, which marches after 5 minutes | Both towns |
+| Three realms | 6 small armies, as his own, and a weaker realm under today's General, which marches after 5 minutes | Both towns |
 | Four realms | And two such | All three towns |
 | Money is short | 3 armies, who can recruit a little at a camp apart from the town | The town |
 | Armies without leaders | 4 smaller armies that march at once | The town |
