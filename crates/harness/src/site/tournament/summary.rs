@@ -354,7 +354,7 @@ fn best_of_level(records: &Records) -> Vec<(&'static str, String)> {
         let rated = records.ratings.rows.iter().any(|row| row.id == id);
         rated.then(|| (level, id.to_owned()))
     };
-    ["light", "middle", "heavy"]
+    ["quick", "light", "middle", "heavy"]
         .into_iter()
         .filter_map(best)
         .collect()

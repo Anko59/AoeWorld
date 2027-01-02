@@ -158,7 +158,7 @@ pub(crate) struct Ratings {
     pub(crate) updated: String,
     pub(crate) round: Option<u64>,
     pub(crate) rows: Vec<Rating>,
-    /// The strongest AI of each level of thinking time: `light`, `middle`, `heavy`.
+    /// The strongest AI of each level of thinking time: `quick`, `light`, `middle`, `heavy`.
     pub(crate) best_of_level: Value,
 }
 
