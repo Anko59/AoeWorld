@@ -63,6 +63,9 @@ pub(super) enum Who {
     Today,
     Idle,
     Candidate(usize),
+    /// Panics in the middle of a game.
+    #[cfg(test)]
+    Broken,
 }
 
 impl Who {
@@ -71,6 +74,8 @@ impl Who {
             Self::Today => "Today",
             Self::Idle => "Idle",
             Self::Candidate(i) => CANDIDATES.get(i).map_or("unlisted", |c| c.name),
+            #[cfg(test)]
+            Self::Broken => "Broken",
         }
     }
 
@@ -82,12 +87,16 @@ impl Who {
             (Self::Idle, League::Captains) => ["Gives no order and buys nobody", ""],
             (Self::Idle, League::Generals) => ["Gives no order", ""],
             (Self::Candidate(i), _) => CANDIDATES.get(i).map_or([""; 2], |c| [c.idea, c.source]),
+            #[cfg(test)]
+            (Self::Broken, _) => [""; 2],
         }
     }
 
     pub fn captain(self) -> Arc<dyn CaptainMind> {
         let mind: Arc<dyn CaptainMind> = match self {
             Self::Idle => Arc::new(Idle),
+            #[cfg(test)]
+            Self::Broken => Arc::new(super::tests::crash::Broken),
             Self::Today => Arc::new(TodaysCaptain),
             Self::Candidate(i) => match CANDIDATES[i].build {
                 Build::Captain(build) => build(),
@@ -100,6 +109,8 @@ impl Who {
     pub fn general(self) -> Arc<dyn GeneralMind> {
         let mind: Arc<dyn GeneralMind> = match self {
             Self::Idle => Arc::new(Idle),
+            #[cfg(test)]
+            Self::Broken => Arc::new(super::tests::crash::Broken),
             Self::Today => Arc::new(TodaysGeneral),
             Self::Candidate(i) => match CANDIDATES[i].build {
                 Build::General(build) => build(),

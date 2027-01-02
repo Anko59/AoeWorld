@@ -1,3 +1,4 @@
+pub(super) mod crash;
 mod entry;
 mod generals;
 mod ledger;
@@ -95,6 +96,7 @@ fn row(field: usize, minds: [Who; 2], points: [f64; 2]) -> Row {
             points,
             ..Grade::default()
         }),
+        crashed: [false; 2],
         leaders: [None; 2],
         soldier_ticks: 1,
         milliseconds: 1.,

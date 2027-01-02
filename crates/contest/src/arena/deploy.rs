@@ -8,6 +8,7 @@ use super::{
     scene::{Goal, Ground, Leader, Men, Place, Scene, SceneAge, Side},
     trial::{Army, Job},
 };
+use crate::crash::{Crash, Shield};
 use crate::draw::{Mix, fill};
 use aoe_core::{BridgeSpan, CaptainType, DiplomaticStance, PlayerId, TileCoord, WorldPosition};
 use aoe_server::civilisations::Civilisations;
@@ -265,6 +266,7 @@ fn army(
     let mut army = Army {
         player,
         mind: leads,
+        crash: Crash::default(),
         leader: None,
         men: BTreeMap::new(),
         lost_buildings: world
@@ -342,10 +344,12 @@ fn army(
     army.funds = super::trial::funds(world, player);
     if let Some(mind) = leads {
         if general {
-            world.set_general_mind(player, mind.general());
-            world.set_captain_mind(player, scene.captain.captain());
+            world.set_general_mind(player, Shield::new(|| mind.general(), &army.crash));
+            // He serves every General alike, so his panic is no General's defeat: he falls silent.
+            let captain = Shield::new(|| scene.captain.captain(), &Crash::default());
+            world.set_captain_mind(player, captain);
         } else {
-            world.set_captain_mind(player, mind.captain());
+            world.set_captain_mind(player, Shield::new(|| mind.captain(), &army.crash));
         }
         if side.train {
             for captain in captains {

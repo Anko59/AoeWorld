@@ -16,6 +16,7 @@ mod town;
 mod trial;
 
 use crate::BoxError;
+use crate::crash::named;
 use aoe_server::civilisations::Civilisations;
 use ground::Fields;
 use minds::{League, Who};
@@ -172,15 +173,10 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
             let fights = jobs.into_par_iter().map_init(alone, |own, job| {
                 let own = own.as_ref().map_err(|e| e.to_string())?;
                 own.install(|| {
-                    trial::run(
-                        source,
-                        &fields[job.field],
-                        scene,
-                        job,
-                        civilisations.as_ref(),
-                        false,
-                    )
-                    .map_err(|e| format!("{} {job:?}: {e}", scene.kind).into())
+                    let field = &fields[job.field];
+                    let known = civilisations.as_ref();
+                    let game = || trial::run(source, field, scene, job, known, false);
+                    Ok(named(|| format!("{} {job:?}", scene.kind), game)?)
                 })
             });
             fights.collect()

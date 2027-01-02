@@ -5,7 +5,7 @@ use super::{
     ground::{self, Field},
     scene::{Opponent, Scene},
 };
-use crate::draw::Mix;
+use crate::{crash::Crash, draw::Mix};
 use aoe_core::{
     DiplomaticStance, EntityId, Formation, GeneralOrder, PlayerId, Seed, TileCoord, TileRect,
     WorldPosition,
@@ -34,6 +34,7 @@ pub(super) struct Army {
     pub player: PlayerId,
     /// None for a side without a Captain.
     pub mind: Option<Who>,
+    pub crash: Crash,
     pub leader: Option<EntityId>,
     /// Everybody who ever belonged to it: full health and price.
     pub men: BTreeMap<EntityId, (u16, u32)>,
@@ -82,6 +83,8 @@ pub(super) struct Grade {
 pub(super) struct Row {
     pub job: Job,
     pub grades: [Grade; 2],
+    /// Whose mind panicked, which ended the game.
+    pub crashed: [bool; 2],
     pub leaders: [Option<u16>; 2],
     pub soldier_ticks: u64,
     pub milliseconds: f64,
@@ -199,6 +202,7 @@ pub(super) fn play(
     let mut row = Row {
         job,
         grades: Default::default(),
+        crashed: [false; 2],
         leaders,
         soldier_ticks: 0,
         milliseconds: 0.,
@@ -287,7 +291,9 @@ pub(super) fn play(
             }
             w.set_human_views(&views);
             w.advance();
-            if count || tick % (hz / 2).max(1) != 0 {
+            row.crashed = [0, 1].map(|i| armies.get(i).is_some_and(|a| a.crash.happened()));
+            let crashed = row.crashed.contains(&true);
+            if !crashed && (count || tick % (hz / 2).max(1) != 0) {
                 continue;
             }
             if armies.len() > 2 {
@@ -299,12 +305,15 @@ pub(super) fn play(
                 (grade.progress, grade.goal) = (progress, goal);
                 grade.held = goal.then(|| grade.held.unwrap_or(second * hz + tick));
             }
+            if crashed {
+                break;
+            }
         }
         if sample {
             callgrind::stop_instrumentation();
         }
         row.milliseconds += began.elapsed().as_secs_f64() * 1000.;
-        if over(&w, scene, &armies, &row.grades) {
+        if row.crashed.contains(&true) || over(&w, scene, &armies, &row.grades) {
             break;
         }
     }
@@ -328,6 +337,9 @@ pub(super) fn play(
             .leader
             .is_some_and(|id| w.unit(id).is_some_and(|u| u.hp > 0));
         grade.points = points(side.goal, grade, scene.seconds * hz);
+        if row.crashed[role] {
+            (grade.goal, grade.held, grade.points) = (false, None, 0.);
+        }
     }
     watched(&w)?;
     Ok(row)
