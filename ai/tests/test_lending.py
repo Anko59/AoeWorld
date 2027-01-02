@@ -166,7 +166,7 @@ def test_lent_games_cannot_recalibrate_local_costs():
     card = {}
     local, remote = {"cpu_us": [150]}, {"cpu_us": [9000], "remote": True}
     rating.thinking(card, [(remote, 0)], [(remote, 0), (local, 0)])
-    assert card["weight"] == "light"
+    assert card["weight"] == "quick"
     rows = [dict(stage="ffa20", planned=90, seats=[], remote=True, wall_seconds=0)] * 10
     assert pick.learned(rows)[0]["ffa20-90"] == pick.SETTINGS["ffa20-90"]
 

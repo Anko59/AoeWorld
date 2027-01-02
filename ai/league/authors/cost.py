@@ -1,9 +1,58 @@
-"""CPU observations for the ratings page and authors. Nothing here enters selection."""
+"""What an AI's play costs the game server (`load`, which enters selection), and CPU observations for the ratings page and authors,
+which do not."""
 
+import sys
 from collections import Counter, defaultdict
 from math import isfinite
 
 from .. import store
+
+
+# Microseconds of the server for a soldier or any other unit but a Villager, for a building, each a tick, and for an order. Fitted to
+# the measured server time of 540 GitHub games of 1 January 2027, the seats' own thinking left out. A game not used in the fit is
+# foretold within 21 %. Villagers and realms by themselves came out as nothing beside these.
+UNIT, BUILDING, ORDER = 4.29, 1.08, 1126
+HOUR = 60 * 60 * 10  # ticks: games of every length are compared by their first hour, later armies are larger
+SITES = ("Barracks ArcheryRange Stable SiegeWorkshop Dock Monastery Castle TownCenter House Farm Mill LumberCamp MiningCamp Market "
+         "Blacksmith University Wonder Wall Gate Tower Outpost Keep Donjon Krepost Feitoria FishTrap Folwark Palisade Bridge Road").split()
+
+
+def site(kind):
+    """Whether a census counts buildings under this name: GuardTower and StoneWall do, a SiegeTower rolls."""
+    return kind != "SiegeTower" and any(kind.endswith(word) for word in SITES)
+
+
+def load(spec, line):
+    """[[server microseconds, ticks alive] for each seat] over the first hour of a game of 20 from scratch, else nothing."""
+    series = [frame for frame in line["result"]["series"] if frame["tick"] <= HOUR]
+    if spec.get("stage") != "ffa20" or spec["arena"].get("save") or len(series) < 2 or series[-1]["tick"] < HOUR:
+        return []
+    rows = []
+    for i, seat in enumerate(line["programs"]["seats"]):
+        spent, alive = 0, 0
+        for before, frame in zip(series, series[1:]):
+            if not frame["seats"][i].get("alive", True):
+                break
+            span, census = frame["tick"] - before["tick"], frame["seats"][i]["census"]
+            houses = sum(count for kind, count in census.items() if site(kind))
+            spent += span * (BUILDING * houses + UNIT * (sum(census.values()) - houses - census.get("Villager", 0)))
+            alive += span
+        # Only the orders of its whole life are known: the hour had its part of them, or all when the realm fell in it.
+        fell = (f["tick"] for f in line["result"]["series"] if not f["seats"][i].get("alive", True))
+        part = min(1, HOUR / next(fell, line["result"]["ended_at_tick"]))
+        rows.append([round(spent + ORDER * seat.get("orders", 0) * part), alive])
+    return rows
+
+
+def measured(row, path):
+    """A game stored before 2 January 2027 gets its `load` from its recording; one that cannot be read stays without."""
+    if "load" in row or row.get("stage") != "ffa20" or not path.is_file():
+        return row
+    try:
+        return {**row, "load": store.kept(path, ".loads", [UNIT, BUILDING, ORDER, HOUR], lambda line: load(line["spec"], line))}
+    except store.BROKEN as error:
+        print(f"Game {row['id']} has no readable server load ({type(error).__name__})", file=sys.stderr)
+        return row
 
 
 def number(value):

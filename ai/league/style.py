@@ -2,14 +2,11 @@
 distance between two ways of playing. Style never adds to strength: it decides who gets games and
 which AIs are kept as the best of their kind (`keep`)."""
 
-import gzip
-import json
+import itertools
 import math
-import os
 import random
 import statistics
 import sys
-import zlib
 
 from . import rating, store
 
@@ -86,29 +83,14 @@ def measured(row, path, tick_hz):
         if not path.is_file() or (row.get("style_version") == VERSION and all(set(s) == NAMES for s in row["styles"])):
             return row
         return {**row, **refreshed(path, len(row["seats"]), tick_hz)}
-    except (OSError, EOFError, zlib.error, ValueError, LookupError, TypeError, AttributeError, ArithmeticError, RecursionError) as error:
+    except store.BROKEN as error:
         print(f"Game {row['id']} style refresh failed ({type(error).__name__}), keeping stored values", file=sys.stderr)
         return row
 
 
 def refreshed(path, seats, tick_hz):
     """Reuse a remeasured archive until the game is replaced or scoring changes."""
-    source = path.stat()
-    key = [VERSION, seats, tick_hz, source.st_mtime_ns, source.st_size]
-    cache = path.parent / ".styles" / (path.name + ".json")
-    saved = store.read(cache, {})
-    if saved.get("key") == key:
-        return saved["measures"]
-    with gzip.open(path, "rt") as text:
-        result = measures(json.load(text)["result"], seats, tick_hz)
-    try:
-        # The service and a reporting command can refresh the same game at once.
-        fresh = cache.with_suffix(f".{os.getpid()}.tmp")
-        store.write(fresh, {"key": key, "measures": result})
-        fresh.replace(cache)
-    except OSError:
-        pass  # Read-only archives can still be scored.
-    return result
+    return store.kept(path, ".styles", [VERSION, seats, tick_hz], lambda line: measures(line["result"], seats, tick_hz))
 
 
 def measures(result, seats, tick_hz):
@@ -253,41 +235,52 @@ NEAR = 0.10
 SURE = 8  # games before an AI can be called a copy
 
 
-def keep(cards, ratings, size, spread=None, told=lambda one, other: False):
+SURELY = 0.84  # the chance that makes one of two clearly the stronger: their difference is above its uncertainty
+
+
+def beats(chance, lean, rest, known):
+    """Whether one AI ends another that plays like it. `chance`: that the one is the stronger. `lean`, `rest`: whether the one,
+    the other is clearly lighter in something. `known`: whether both had the games that show their strength.
+
+    The lighter one always stays: a weaker one may still be the best of the light ones, and that is for its group to say. The
+    heavier one stays only if it is clearly stronger. If neither is lighter the weaker one goes."""
+    if rest:
+        return False
+    return chance > SURELY or (known and chance > (1 - SURELY if lean else 0.5))
+
+
+def keep(cards, ratings, size, spread=None, told=lambda one, other: False, odds=None, known=lambda name: True):
     """Which AIs live on: the best of each style, the strongest styles first.
 
-    Returns ({id}, {dropped id: the kept id of its style}). A near-copy of an older AI replaces it only when it is
-    clearly better, by more than the joint uncertainty of both ratings, or as strong with clearly less thinking. Of two of
-    different levels of thinking time the lighter one stays, and ends the other unless that one is better: clearly better
-    when it is the newer one. `told` says of two ids whether their play can be told apart (`apart`): then neither is a copy.
-    """
+    Returns ({id}, {dropped id: the kept id of its style}). Two that play alike answer the same question, so one is enough, and
+    it is the better one (`beats`), whichever is older. Only one that stays itself ends another. `told` says of two ids whether
+    their play can be told apart (`apart`): then neither is a copy. `odds`: the chance that the first of two ids is the stronger
+    one; without it the two `ratings` count as independent. `known`: whether an id had its games."""
 
-    def better(one, other):
-        mine, theirs = ratings[one["id"]], ratings[other["id"]]
-        return mine[0] - theirs[0] > (mine[1] ** 2 + theirs[1] ** 2) ** 0.5
+    def chance(one, other):
+        if odds:
+            return odds(one["id"], other["id"])
+        (mine, doubt), (theirs, more) = ratings[one["id"]], ratings[other["id"]]
+        return statistics.NormalDist().cdf((mine - theirs) / math.hypot(doubt, more))
 
-    levels = list(rating.LEVELS)
+    left = sorted(cards, key=lambda c: (-ratings[c["id"]][0], c["created"], c["id"]))
+    better = {card["id"]: set() for card in left}  # {id: those that would end it}
+    for one, other in itertools.combinations(left, 2):
+        if min(one["style_games"], other["style_games"]) >= SURE and between(one, other, spread) < NEAR and not told(one["id"], other["id"]):
+            lean, rest, both = bool(rating.lighter(one, other)), bool(rating.lighter(other, one)), known(one["id"]) and known(other["id"])
+            ahead = chance(one, other)
+            ahead += 1e-9 * (ahead == 0.5)  # of two the same the first stays
+            if beats(ahead, lean, rest, both):
+                better[other["id"]].add(one["id"])
+            elif beats(1 - ahead, rest, lean, both):
+                better[one["id"]].add(other["id"])
     kept, dropped = [], {}
-    order = sorted(cards, key=lambda c: (c["created"], c["id"]))
-    for card in order:
-        alike = [
-            k for k in kept
-            if min(k["style_games"], card["style_games"]) >= SURE and between(k, card, spread) < NEAR and not told(k["id"], card["id"])
-        ]
-        weight = levels.index(card.get("weight", "light"))
-        if lighter := [k for k in alike if levels.index(k.get("weight", "light")) < weight and not better(card, k)]:
-            dropped[card["id"]] = max(lighter, key=lambda k: ratings[k["id"]][0])["id"]
-            continue
-        mine, beaten = ratings[card["id"]], []
-        if near := [k for k in alike if levels.index(k.get("weight", "light")) == weight]:
-            rival = max(near, key=lambda k: ratings[k["id"]][0])
-            if not better(card, rival) and not (mine[0] >= ratings[rival["id"]][0] and rating.lighter(card, rival)):
-                dropped[card["id"]] = rival["id"]
-                continue
-            beaten = [rival]
-        beaten += [k for k in alike if levels.index(k.get("weight", "light")) > weight and mine[0] >= ratings[k["id"]][0]]
-        kept = [k for k in kept if k not in beaten] + [card]
-        dropped |= {k["id"]: card["id"] for k in beaten}
+    while left:
+        here = {c["id"] for c in left}
+        stay = next((c for c in left if not better[c["id"]] & here), left[0])
+        kept.append(stay)
+        dropped |= {c["id"]: stay["id"] for c in left if stay["id"] in better[c["id"]]}
+        left = [c for c in left if c is not stay and c["id"] not in dropped]
     # With what is still unknown on its side: a new AI is not dropped before it had its games.
     kept.sort(key=lambda c: -sum(ratings[c["id"]]))
     return {card["id"] for card in kept[:size]}, dropped

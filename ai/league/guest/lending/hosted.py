@@ -14,7 +14,7 @@ from . import archive, observations, plan, ranked, returns, worker
 
 API, WORKFLOW = archive.API, archive.WORKFLOW
 DAY = 86400
-ORIGIN = "GitHub Actions"
+ORIGIN = store.GITHUB
 
 
 def root():

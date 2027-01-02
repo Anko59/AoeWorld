@@ -1,9 +1,11 @@
 """Where the league keeps everything: one directory outside Git, plain files, safe to read any time."""
 
 import datetime
+import gzip
 import json
 import os
 import re
+import zlib
 from pathlib import Path
 
 ROOT = Path(os.environ.get("AOE_LEAGUE_ROOT", Path.home() / "Work/evidence/ai-tournament"))
@@ -16,6 +18,7 @@ GAMES = ROOT / "games"
 EVENTS = ROOT / "events"
 RESULTS = ROOT / "results"
 RUN = ROOT / "run"
+GITHUB = "GitHub Actions"  # the `lender` of the games that our own workflow played
 
 
 def now():
@@ -41,6 +44,30 @@ def write(path, value):
     fresh = path.with_name(path.name + ".new")
     fresh.write_text(json.dumps(value, indent=1))
     fresh.replace(path)
+
+
+# What reading a damaged recording of a game can end with.
+BROKEN = (OSError, EOFError, zlib.error, ValueError, LookupError, TypeError, AttributeError, ArithmeticError, RecursionError)
+
+
+def kept(path, folder, key, make):
+    """What `make` finds in the recorded game at `path`: worked out once, until the file or the `key` of the way is another one."""
+    source = path.stat()
+    key = [*key, source.st_mtime_ns, source.st_size]
+    cache = path.parent / folder / (path.name + ".json")
+    saved = read(cache, {})
+    if saved.get("key") == key:
+        return saved["measures"]
+    with gzip.open(path, "rt") as text:
+        result = make(json.load(text))
+    try:
+        # The service and a reporting command can refresh the same game at once.
+        fresh = cache.with_suffix(f".{os.getpid()}.tmp")
+        write(fresh, {"key": key, "measures": result})
+        fresh.replace(cache)
+    except OSError:
+        pass  # Read-only archives can still be scored.
+    return result
 
 
 def append(name, row):

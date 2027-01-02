@@ -121,7 +121,8 @@ class League:
         for game in self.games:
             for index, name in enumerate(game["seats"]):
                 seen.setdefault(name, []).append((game, index))
-        for name, rows in seen.items():
+        old = {}  # what the old AI costs: others are measured by it, so it comes first
+        for name, rows in sorted(seen.items(), key=lambda item: item[0] != "reference"):
             card = self.cards.get(name)
             if not card:
                 continue
@@ -133,7 +134,10 @@ class League:
             starts = [(g, i) for g, i in rows if not g.get("from_minute")] or rows[:1]
             styles[name] = [style.comparable(g["styles"][i]) for g, i in starts]
             card["style"], card["style_games"] = {k: v for k, v in style.mean(styles[name]).items() if not k.startswith("fine_")}, self.seen[name]
-            rating.thinking(card, ranked, rows)
+            rating.thinking(card, ranked, rows, old.get("cpu_us_per_decision"))
+            rating.burden(card, ranked, old.get("server_us_per_tick"))
+            if name == "reference":
+                old = card.get("cost", {})
         self.counts, self.spread = counts, style.spread(styles)
         self.styles = {name: [style.comparable(g["styles"][i]) for g, i in rows if style.whole(g)] for name, rows in seen.items()}
         self.select()
@@ -164,28 +168,35 @@ class League:
         """Ends trials, then keeps the best AI of each style and drops the rest."""
         for card in [c for c in self.cards.values() if c["state"] == "trial"]:
             self.judge_trial(card)
+        for card in self.cards.values():  # once: until 2 January 2027 a copy went for being the newer one
+            if card["state"] == "duplicate" and card["why"].endswith(rating.BEFORE):
+                self.set(card, "active", "judged again: of two alike the better one stays, not the older one")
         self.weigh()
         pool = [c for c in self.cards.values() if c["state"] == "active" and c["kind"] != "reference" and c.get("style")]
         for card in pool:
             others = [style.between(card, c, self.spread) for c in self.cards.values() if c.get("style") and c["id"] != card["id"]]
             card["originality"] = round(min(others), 3) if others else None
         # The old AI holds its own style: what plays like it must clearly beat it.
-        # How it plays shows in large games only: before its first one it is nobody's copy.
-        tried = [c for c in pool if self.counts.get(c["id"], {"games": 0})["games"]]
+        # How it plays shows in large games only: before they tell what its play costs the server it is nobody's copy.
+        tried = [c for c in pool if self.counts.get(c["id"], {"games": 0})["games"] and rating.busy(c)]
         field = tried + [c for c in self.cards.values() if c["id"] == "reference" and c.get("style")]
-        copies = style.keep(field, {c["id"]: self.strength(c["id"]) for c in field}, len(field), self.spread, self.told)[1]
+        copies = style.keep(field, {c["id"]: self.strength(c["id"]) for c in field}, len(field), self.spread, self.told,
+                            self.stronger, lambda name: name == "reference" or self.had(name) >= KNOWN / 2)[1]
         for card in pool:
-            twin = copies.get(card["id"])
-            # A copy that does better so far gets the games that can show it.
-            if twin and not (self.had(card["id"]) < KNOWN / 2 and self.strength(card["id"])[0] > self.strength(twin)[0]):
+            if twin := copies.get(card["id"]):
                 self.set(card, "duplicate", rating.copied(self.cards[twin], card))
         self.weigh()  # a copy takes nobody's place among the best
         for card in pool:
             # The rule is fixed, the same for all, and only ever ends one: luck cannot make a winner here.
             large = self.counts.get(card["id"], {"games": 0})["games"]
             if card["state"] == "active" and large and self.odds[card["id"]][0] < pick.UNLIKELY:
-                self.set(card, "dropped", f"{WEAK}: its chance to be among the best {pick.BEST} of those that think no more is under {pick.UNLIKELY:.0%}")
+                self.set(card, "dropped", f"{WEAK}: its chance to be among the best {pick.BEST} of those that think no more, or of those as light on the server, is under {pick.UNLIKELY:.0%}")
             store.save(card)
+
+    def stronger(self, one, other):
+        """The chance that the first is the stronger one, by what the games say of both together."""
+        i, j = self.estimate.at.get(one), self.estimate.at.get(other)
+        return 0.5 if i is None or j is None else sum(draw[i] > draw[j] for draw in self.draws) / len(self.draws)
 
     def told(self, one, other):
         """Whether two AIs play differently, looked at again after every tenth start of either."""

@@ -2,7 +2,7 @@
 
 import math
 
-from . import pick
+from . import pick, store
 
 
 def counted(games):
@@ -97,22 +97,56 @@ def versus(games, anchor="reference", bad=False):
 # other seats: 199 light ones think with a quarter of one processor thread, middle ones with half, and the rest belongs to the
 # game. Heavy ones are for games with few of them; over HEAVY a duel already ends an AI.
 REALMS = 199
-LEVELS = {"light": 600, "middle": 1_200, "heavy": 25_000}
+# Quick since 2 January 2027: by then nearly all strong AIs were light, so that level no longer asked anybody to think less.
+LEVELS = {"quick": 300, "light": 600, "middle": 1_200, "heavy": 25_000}
 HEAVY = LEVELS["heavy"]
-LIGHTER = 2 / 3  # of the time: so much less is a reason to keep a copy that is as strong
+# How an AI plays costs the game too: microseconds of the server a tick for one realm of it, in the first hour of games of 20
+# (`authors.cost.load`). At ten ticks a second 199 light ones take half of a processor thread, middle ones all of it.
+LOADS = {"light": 250, "middle": 500, "heavy": math.inf}
+LIGHTER, QUIETER = 2 / 3, 4 / 5  # of the thinking, of the server's work: so much less is a reason to keep a copy
+SEEN = 8  # starts that show what an AI's play costs the server
 
 
-def thinking(card, large, small):
+def witnessed(game):
+    """Whether its clocks and its counts of orders can be believed: it ran here or on GitHub. A guest writes those of their own
+    games, and a replay compares the result only."""
+    return not game.get("remote") or game.get("lender") == store.GITHUB
+
+
+def remote(game, seat):
+    """What a decision took on another computer, as times what the old AI's took in the same game; `None` where its clock was shut."""
+    old = [cost for cost, name in zip(game["cpu_us"], game["seats"]) if name == "reference" and cost > 0]
+    return game["cpu_us"][seat] * len(old) / sum(old) if old and game["cpu_us"][seat] > 0 and game["stage"] in pick.GAMES_PER_MAP else None
+
+
+def thinking(card, large, small, old=None):
     """Writes on the card what its decisions cost: the middle one of its large games, and of its duels only before the first
-    large one. A duel says too much: there the winner soon has half of a map."""
-    local = [(game, seat) for game, seat in large if not game.get("remote")]
-    costs = sorted(game["cpu_us"][seat] for game, seat in local or small if not game.get("remote"))
+    large one. A duel says too much: there the winner soon has half of a map. Games of GitHub's computers count by what the
+    old AI took in them, `old` being what it takes here."""
+    here = [game["cpu_us"][seat] for game, seat in large if not game.get("remote")]
+    there = [round(old * times) for game, seat in large if old and game.get("remote") and witnessed(game) and (times := remote(game, seat))]
+    costs = sorted(here + there or [game["cpu_us"][seat] for game, seat in small if not game.get("remote")])
     if not costs:
         return
     cost, hz = costs[len(costs) // 2], card.get("decision_hz", 2.0)
-    # Beside its server load, measured by hand.
+    # Beside its server load.
     card["cost"] = {**card.get("cost", {}), "cpu_us_per_decision": cost, "thread_of_199": round(REALMS * hz * cost / 1e6, 3)}
     card["weight"] = next((level for level, most in LEVELS.items() if cost * hz / 2 <= most), "heavy")
+
+
+def burden(card, large, old=None):
+    """Writes on the card what a realm of it takes of the game server, and how many times as much that is as with the old AI (`old`)."""
+    rows = [game["load"][seat] for game, seat in large if witnessed(game) and game.get("load") and game["load"][seat][1]]
+    if len(rows) < SEEN:
+        return
+    each = sum(spent for spent, _ in rows) / sum(ticks for _, ticks in rows)
+    card["cost"] = {**card.get("cost", {}), "server_us_per_tick": round(each), **({"server_load": round(each / old, 2)} if old else {})}
+    card["load"] = next(level for level, most in LOADS.items() if each <= most)
+
+
+def busy(card):
+    """What a realm of this AI takes of the game server in a tick."""
+    return card.get("cost", {}).get("server_us_per_tick", 0)
 
 
 def share(card):
@@ -120,31 +154,51 @@ def share(card):
     return card.get("cost", {}).get("thread_of_199", 0)
 
 
+# The two ways to be light, and the level of an AI that was not measured yet. One whose play was not measured takes no place from
+# those known to be light on the server.
+WAYS = {"weight": (LEVELS, "light"), "load": (LOADS, "heavy")}
+
+
+def level(card, way):
+    return card.get(way, WAYS[way][1])
+
+
 def judged(cards, estimate, draws):
-    """({id: its chances to be among the best five and the best of those that think no more than it}, [the ids of those]
-    for each level that has an AI). So a heavy AI ends no lighter one, and must itself be stronger than they are."""
-    odds, pools, pool = {}, [], []
-    for level in LEVELS:
-        if own := [c["id"] for c in cards if c.get("weight", "light") == level]:
-            pools.append(pool := [*pool, *own])
-            found = pick.chances(estimate, pool, draws)
-            odds |= {name: found[name] for name in own}
+    """({id: its chances to be among the best five and the best}, [the ids] of every group in which that is asked): those that
+    think no more than it, and those whose play takes no more of the server. The better chance counts. So the league looks for
+    the strongest AI, for the strongest that thinks little and for the strongest that is light to play against."""
+    odds, pools = {}, []
+    for way, (levels, _) in WAYS.items():
+        pool = []
+        for name in levels:
+            if own := [c["id"] for c in cards if level(c, way) == name]:
+                pool = [*pool, *own]
+                found = pick.chances(estimate, pool, draws)
+                odds |= {n: tuple(map(max, found[n], odds.get(n, found[n]))) for n in own}
+                if all(set(pool) != set(other) for other in pools):
+                    pools.append(pool)
     return odds, pools
 
 
-def best(league):
+def best(league, way="weight"):
     """{level: the strongest AI of it}; a level that has none is left out."""
     by = {}
     for name in league.living():
-        by.setdefault(league.cards[name].get("weight", "light"), []).append(name)
-    return {level: max(by[level], key=lambda name: league.rated(name)[0]) for level in LEVELS if level in by}
+        by.setdefault(level(league.cards[name], way), []).append(name)
+    return {name: max(by[name], key=lambda n: league.rated(n)[0]) for name in WAYS[way][0] if name in by}
 
 
 def lighter(card, other):
-    """Whether it thinks clearly less than the other, both measured."""
-    return 0 < share(card) <= LIGHTER * share(other)
+    """In what it is clearly lighter than the other, as words; only what was measured of both counts, or for the thinking of two
+    that were never timed what level they are in."""
+    levels = [list(LEVELS).index(level(c, "weight")) for c in (card, other)]
+    less = share(card) <= LIGHTER * share(other) if share(card) and share(other) else levels[0] < levels[1]
+    return ["thinks less"] * less + ["is lighter on the server"] * (0 < busy(card) <= QUIETER * busy(other))
+
+
+BEFORE = "and is not clearly better"  # how the rule until 2 January 2027 ended its verdicts: of two alike the newer one went
 
 
 def copied(original, card):
     """Why a near-copy goes."""
-    return f"plays like {original['name']}{', which thinks less,' * lighter(original, card)} and is not clearly better"
+    return f"plays like {original['name']}, which {' and '.join(lighter(original, card) or ['is as strong or stronger'])}"

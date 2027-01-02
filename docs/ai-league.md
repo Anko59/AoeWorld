@@ -230,10 +230,17 @@ still open. The old AI has one seat in every game, no AI more than five.
   After its one duel an AI plays large games only.
 - **Same starts**: a start decides more of a result than the difference between two AIs. Eight games are played on one map
   and seed, and each AI gets starts there that it had least often, so the model can tell a good start from a good AI.
-- **Weak**: once it has played a large game, an AI goes when its chance to be among the best five of those that think no more falls under 1 %. The five
+- **Three titles**: the league looks for the strongest AI, for the strongest that thinks little and for the strongest whose play is light on
+  the game server. AIs are in four groups by thinking and in three by server load (below), each group with all lighter ones in it. Every
+  group asks who its strongest is, and seats go to the AIs for which that is open.
+- **Weak**: once it has played a large game, an AI goes when its chance to be among the best five falls under 1 % in both: among those that
+  think no more and among those as light on the server. The five
   with the most original styles among them stay as parents for the mutators, without games.
-- **A copy**: an AI goes when its style is near another's, single starts do not tell the two apart (after 20 starts of each), and
-  it is not clearly better. While it is ahead it gets up to 100 starts to show it.
+- **A copy**: where the styles of two AIs are near and single starts do not tell them apart (after 20 starts of each), the better one
+  stays, whichever is older. If one is clearly lighter it stays, and the heavier one only when it is clearly stronger. If neither is, the
+  weaker one goes. Nothing is decided before the server load of both is known and both had 100 starts, or one is clearly stronger. Clearly stronger: a chance of 84 % that it is.
+  Clearly lighter: at most two thirds of the thinking, or four fifths of the server load. Until 2 January 2027 the newer one went; of 33 such
+  pairs 13 of those gone were rated above the one that stayed. They are judged once more.
 
 With realms outlasted instead of fitness, the formula was simulated before its use on 51 made-up tournaments of 36 AIs each, 24 of them handed in one by one, against the
 fixed groups and rules before it. After 20 core-hours the AI it held for the best was on average 0.5 points weaker than the
@@ -260,15 +267,23 @@ Style (`style.py`) is a few numbers from the minute-by-minute census: army mix, 
 expansion, managers. The distance between two styles is 0 for the same play and about 1 for nothing in
 common. How much one AI's numbers change from map to map is measured and taken off, and only AIs with
 eight games are compared. `apart` looks finer, at 17 lines of units and seven kinds of buildings in three parts of the game: it asks
-how often a single start is put to the right one of two AIs, against the same with the names mixed. No AI of 13 was told from itself. The best AI of each style lives on; a near-copy must be better by more than both
-uncertainties.
-Thinking time counts too (`rating.py`), beside strength and never as a part of it. It sorts AIs into light (up to 0.6 ms a decision),
+how often a single start is put to the right one of two AIs, against the same with the names mixed. No AI of 13 was told from itself. The best AI of each style lives on. Two AIs that count as
+alike are equally strong as far as 33 pairs tell, while any two AIs differ by 43 points.
+Thinking time counts too (`rating.py`), beside strength and never as a part of it. It sorts AIs into quick (up to 0.3 ms a decision), light (0.6 ms),
 middle (1.2 ms) and heavy, at two decisions a second and as the middle of an AI's large games. 199 light ones,
 as in a game of 200 realms, think with a quarter of one processor thread and middle ones with half, which leaves the game its ten ticks a
 second; heavy ones are for games with few of them. Each AI is judged against those that think no more than it does: so no heavy
 AI ends a light one, a heavy one must be stronger than all lighter ones, and `ratings.json` names the best of each level (`best_of_level`). Authors choose their own decision frequency.
-A near-copy that is as strong and needs at most two thirds of the time takes the place of its original. Of two alike of different levels the lighter one stays; the heavier one stays too only when it is better. In realms of
+In a game of GitHub's computers a decision counts as so many times what the old AI takes there. What a guest's report says of time and orders never
+counts: a replay checks the result only. In realms of
 thousands of units a decision costs more than in the league's games: that is not measured yet. Waste counters are recorded for reading only.
+
+How an AI plays costs the game server too, mostly for moving and fighting units. `authors/cost.py` estimates it from the census, for the
+first hour of every game of 20 realms played here or on GitHub, older ones from their recordings: 4.29 µs a tick for each unit that is not a Villager, 1.08 µs for each building and 1126 µs for each
+order. These rates were fitted to the measured server time of 540 games; a game left out of the fit is foretold within 21 %, and knowing who
+plays adds almost nothing. An AI is light up to 250 µs per realm and tick, middle up to 500, above that heavy: 199 light realms
+take half of a processor thread at ten ticks a second, middle ones a whole one. On 1 January 2027 the old AI took 151 and the strongest ones 680
+to 710. An AI not measured yet counts as heavy. `ratings.json` names the best of each level (`best_of_load`).
 
 ## The nightly game
 
@@ -314,7 +329,8 @@ The play_cost field uses successful league games of 20 realms from fresh starts.
 samples is averaged at its two ends. Divide CPU totals by seat ticks for a realm and by unit ticks
 for a unit. The split command also shows the available group order counts (march) and separate
 saved-position measurements (study). Missing measurements are null. None of these figures enter
-the draw, copy checks, ratings, thinking classes or survival decisions.
+the draw, copy checks, ratings, classes or survival decisions. Those use the median decision time and the server load of the
+ranking (above), which has rates of its own.
 
 ## Levels on the new-game screen
 

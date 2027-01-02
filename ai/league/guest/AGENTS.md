@@ -29,8 +29,11 @@ Do all of this yourself, one step after the other; it takes an hour or two, most
 
 The only crates are `aoe-sdk`, `aoe-ai` (the old AI) and the standard library. No files, network, clocks, threads, unsafe or
 printing to standard output; `eprintln!` is shown to you after a game. An AI sees only what its realm sees. Decide
-deterministically. At two decisions a second an AI is light up to 0.6 ms a decision in large games, middle up to 1.2 ms, above that heavy; more
-than 25 ms for one decision, however few there are, is out. It is judged against those that think no more than it does, so a heavier AI must be stronger than the lighter ones. An answer
+deterministically. At two decisions a second an AI is quick up to 0.3 ms a decision in large games, light up to 0.6 ms, middle up to 1.2 ms, above that heavy; more
+than 25 ms for one decision, however few there are, is out. It is judged against those that think no more than it does, so a heavier AI must be stronger than the lighter ones.
+How it plays is weighed too: an order costs the server about 1.1 ms, each unit but a Villager 4.3 µs a tick, each building 1.1 µs. Over the first hour
+of a game a realm is light up to 250 µs a tick, middle up to 500, above that heavy. So there are three titles: the strongest AI, the strongest that
+thinks little, and the strongest that is light on the server. An answer
 that takes more than 30 seconds, or a panic, loses the game at once. At most 100 orders per second of game time are accepted.
 Copies of known AIs and pure number changes are thrown away.
 
