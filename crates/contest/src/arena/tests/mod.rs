@@ -213,7 +213,7 @@ fn a_borrowed_soldier_is_sent_where_he_can_walk() {
         let config = WorldConfig::new(frame.size.x, frame.size.y, Seed(job.seed)).unwrap();
         let corners = [0, 1].map(|end| frame.at(Place::Corner, end));
         let land = || {
-            let mut world = GameWorld::new(config.clone()).unwrap();
+            let mut world = GameWorld::new(config).unwrap();
             generals::plant(&mut world, |tile| corners.contains(&tile));
             assert!(!world.tile_passable(corners[0]));
             world
