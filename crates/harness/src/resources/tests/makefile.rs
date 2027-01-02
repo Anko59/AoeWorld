@@ -72,7 +72,7 @@ fn every_make_workload_container_has_shared_caps_and_immediate_admission() {
 }
 
 #[test]
-fn only_three_jobs_of_a_hosted_runner_have_the_larger_container() {
+fn only_four_jobs_of_a_hosted_runner_have_the_larger_container() {
     let makefile = fs::read_to_string(root().join("Makefile")).unwrap();
     assert!(makefile.contains(
         "HOSTED_CAP := $(if $(filter true,$(GITHUB_ACTIONS)),$(file <gates/container-hosted.args),$(RESOURCE_CAP))"
@@ -83,11 +83,13 @@ fn only_three_jobs_of_a_hosted_runner_have_the_larger_container() {
         .flat_map(|(_, text)| text.lines())
         .filter(|line| line.contains("$(HOSTED_CAP)"))
         .collect();
-    // The unit leg, the build of the coverage run, and the film of the nightly game.
+    // The unit leg, the build of the coverage run, the film of the nightly game and the pictures
+    // of the contests, which a server and a browser make in one container as well.
     let allowed = [
         "preflight --part unit",
         "llvm-cov nextest",
         "night/game/shoot.mjs",
+        "night/game/scenes.mjs",
     ];
     assert_eq!(users.len(), allowed.len(), "{users:?}");
     for job in allowed {

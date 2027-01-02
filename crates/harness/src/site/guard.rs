@@ -27,6 +27,7 @@ pub(crate) fn allowed(relative: &str) -> bool {
             .iter()
             .any(|(file, _)| *file == relative)
         || super::contest::is_shown(relative)
+        || super::contest::pictures::is_shown(relative)
         || super::changes::FILES
             .iter()
             .any(|(file, _)| *file == relative)
@@ -92,6 +93,10 @@ pub(crate) fn check(out: &Path) -> Vec<String> {
             } else if relative.starts_with("night/") {
                 if !fs::read(&path).is_ok_and(|b| super::night::is_film(&relative, &b)) {
                     problems.push(format!("{relative}: not a film of the nightly game"));
+                }
+            } else if super::contest::pictures::is_picture_name(&relative) {
+                if !fs::read(&path).is_ok_and(|b| super::contest::pictures::is_picture(&b)) {
+                    problems.push(format!("{relative}: not a picture of a contest's scene"));
                 }
             } else if super::changes::still(&relative).is_some() {
                 if !fs::read(&path).is_ok_and(|b| super::changes::stills::is_still(&b)) {
