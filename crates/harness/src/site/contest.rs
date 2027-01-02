@@ -12,6 +12,8 @@ const ARTIFACT: &str = "captains-ledger";
 const MOST: u64 = 4 << 20;
 pub(crate) const NAME: &str = "captains.html";
 pub(crate) const RESULTS: &str = "captains/captains.json";
+/// Where the history keeps them, on the `site-data` branch.
+const KEPT: &str = "data/captains.json";
 pub(crate) const FILES: [(&str, &str); 2] = [
     (
         "captains/app.js",
@@ -24,7 +26,8 @@ pub(crate) const FILES: [(&str, &str); 2] = [
 ];
 const PAGE: &str = include_str!("../../../contest/page/captains.html");
 
-/// Whether `bytes` are results: the lists the page draws, and nothing that stands on a map.
+/// Whether `bytes` are results: the lists the page draws, and nothing the guard of the site would
+/// refuse, which would hold back every page.
 fn is_results(bytes: &[u8]) -> bool {
     let value: Option<Value> = serde_json::from_slice(bytes).ok();
     bytes.len() as u64 <= MOST
@@ -32,7 +35,7 @@ fn is_results(bytes: &[u8]) -> bool {
             ["minds", "kinds", "runs"]
                 .iter()
                 .all(|field| value[*field].is_array())
-                && value.get("units").is_none()
+                && std::str::from_utf8(bytes).is_ok_and(|text| super::guard::marker(text).is_none())
         })
 }
 
@@ -56,8 +59,8 @@ pub(crate) fn fetch(reader: &Reader, data: &Path) -> Result<bool> {
     ))?;
     let bytes =
         unpacked(&archive).ok_or_else(|| format!("artifact {id} holds no captains' results"))?;
-    fs::create_dir_all(data.join("captains")).map_err(|e| e.to_string())?;
-    fs::write(data.join(RESULTS), bytes).map_err(|e| e.to_string())?;
+    fs::create_dir_all(data.join("data")).map_err(|e| e.to_string())?;
+    fs::write(data.join(KEPT), bytes).map_err(|e| e.to_string())?;
     Ok(true)
 }
 
@@ -76,7 +79,7 @@ pub(crate) fn write(nav: &str, data: &Path, out: &Path) -> std::io::Result<()> {
     for (file, text) in FILES {
         fs::write(out.join(file), text)?;
     }
-    match fs::read(data.join(RESULTS)) {
+    match fs::read(data.join(KEPT)) {
         Ok(bytes) if is_results(&bytes) => fs::write(out.join(RESULTS), bytes),
         _ => Ok(()),
     }
@@ -134,9 +137,13 @@ mod tests {
     #[test]
     fn a_stage_list_in_their_place_is_refused() {
         let data = tempfile::tempdir().unwrap();
-        for text in [r#"{"units":[],"minds":[],"kinds":[],"runs":[]}"#, "[]"] {
+        for text in [
+            r#"{"units":[{"player":1}],"minds":[],"kinds":[],"runs":[]}"#,
+            r#"{"minds":[{"name": "footprint"}],"kinds":[],"runs":[]}"#,
+            "[]",
+        ] {
             assert!(fetch(&reader(text), data.path()).is_err());
         }
-        assert!(!data.path().join(RESULTS).exists());
+        assert!(!data.path().join(KEPT).exists());
     }
 }

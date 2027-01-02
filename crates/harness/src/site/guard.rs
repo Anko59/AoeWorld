@@ -56,6 +56,14 @@ const FORBIDDEN: [&str; 5] = [
     "\"pages/",
 ];
 
+/// The first marker of a map package or a stage list in `text`.
+pub(super) fn marker(text: &str) -> Option<&'static str> {
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    FORBIDDEN
+        .into_iter()
+        .find(|marker| compact.contains(marker))
+}
+
 /// Every problem with the output directory: files outside the allow-list,
 /// and allowed files with forbidden content. Empty means it may be published.
 pub(crate) fn check(out: &Path) -> Vec<String> {
@@ -98,13 +106,10 @@ pub(crate) fn check(out: &Path) -> Vec<String> {
                 } else {
                     text
                 };
-                let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-                for marker in FORBIDDEN {
-                    if compact.contains(marker) {
-                        problems.push(format!(
-                            "{relative}: holds {marker}, the shape of a map package or a stage list"
-                        ));
-                    }
+                if let Some(marker) = marker(&text) {
+                    problems.push(format!(
+                        "{relative}: holds {marker}, the shape of a map package or a stage list"
+                    ));
                 }
             }
         }

@@ -45,12 +45,19 @@ jobs:
           key: benchmark-stages-
           restore-keys: benchmark-stages-
           fail-on-cache-miss: true
-      # The results add up from run to run. A lost file must not start them again in silence.
+      # The results add up from run to run: the last run's file, or the one the site keeps once GitHub
+      # has dropped it. Only a tournament that never played starts from nothing.
       - name: Take the results so far
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=captains-ledger&per_page=100" --jq '[.artifacts[] | select(.workflow_run.head_branch == "dev" and (.expired | not))] | max_by(.created_at) | .workflow_run.id // empty')
-          if [ -n "$last" ]; then gh run download "$last" --name captains-ledger --dir .cache/captains-ledger; fi
+          mkdir -p .cache/captains-ledger
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=captains-ledger&per_page=100" --jq '[.artifacts[] | select(.workflow_run.head_branch == "dev" and .workflow_run.head_repository_id == .workflow_run.repository_id and (.expired | not))] | max_by(.created_at) | .workflow_run.id // empty')
+          if [ -n "$last" ]; then
+            gh run download "$last" --name captains-ledger --dir .cache/captains-ledger
+          else
+            kept=$(gh api "repos/$GITHUB_REPOSITORY/contents/data?ref=site-data" --jq '.[] | select(.name == "captains.json") | .download_url')
+            if [ -n "$kept" ]; then curl --fail --silent --show-error --output .cache/captains-ledger/captains.json "$kept"; fi
+          fi
       # The build refuses a file that names anything but the game's interface (docs/scale/captains-entry.md).
       - name: Take the Captains
         if: inputs.minds != ''
@@ -67,9 +74,7 @@ jobs:
         continue-on-error: true
         run: make captains-cost
       - name: Add the results
-        run: |
-          mkdir -p .cache/captains-ledger
-          make captains-bench CAPTAINS_ARGS="--ledger .cache/captains-ledger/captains.json --engine ${{ github.sha }} --date $(date -u +%F)"
+        run: make captains-bench CAPTAINS_ARGS="--ledger .cache/captains-ledger/captains.json --engine ${{ github.sha }} --date $(date -u +%F)"
       - if: always()
         run: cat .cache/captains/results.md .cache/captains/cost.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

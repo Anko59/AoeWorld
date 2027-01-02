@@ -98,10 +98,6 @@ pub(crate) fn run(root: &Path, command: Command) -> Result<()> {
             if checkout {
                 collect::branch::checkout(root, &data, false)?;
                 // Without the film the pages are still worth publishing.
-                match collect::reader(root).and_then(|reader| contest::fetch(&reader, &data)) {
-                    Ok(found) => println!("site: results of the Captains' tournament: {found}"),
-                    Err(error) => eprintln!("site: the Captains' tournament: {error}"),
-                }
                 match collect::reader(root).and_then(|reader| night::fetch(&reader, &data)) {
                     Ok(found) => println!("site: a film of the nightly game: {found}"),
                     Err(error) => eprintln!("site: the film of the nightly game: {error}"),
@@ -229,6 +225,11 @@ fn collect_command(root: &Path, data: &Path) -> Result<()> {
     collect::branch::checkout(root, data, true)?;
     let reader = collect::reader(root)?;
     let collected = collect::run(root, data, &reader);
+    // Kept with the history, since GitHub forgets an artifact after ninety days.
+    match contest::fetch(&reader, data) {
+        Ok(found) => println!("site collect: new results of the Captains' tournament: {found}"),
+        Err(error) => eprintln!("site collect: the Captains' tournament: {error}"),
+    }
     if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
         let message = format!(
             "site data: run {}",

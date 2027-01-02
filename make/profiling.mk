@@ -166,8 +166,11 @@ thread-stage: resource-bootstrap
 ai-pool:
 	@$(MAKE) --no-print-directory ai-games AI_GAMES_ARGS=--build-pool
 
-# A mind is somebody else's code: the build may use the network, the play never does.
-CAPTAINS_PLAY = $(subst docker run,docker run --network none,$(GAME_SCORE_RUN)) .cache/match-bench/target/release/aoe-contest
+# A mind is somebody else's code: the build may use the network. The play has none, and may
+# write nothing but its results.
+CAPTAINS_OUT = $(foreach dir,captains captains-ledger,$(call BIND_MOUNT,$(ROOT)/.cache/$(dir),$(ROOT)/.cache/$(dir)))
+CAPTAINS_MOUNTS = $(call BIND_MOUNT,$(ROOT),$(ROOT),readonly) $(CAPTAINS_OUT)
+CAPTAINS_PLAY = mkdir -p .cache/captains .cache/captains-ledger && $(subst docker run,docker run --network none,$(subst $(ROOT_MOUNTS),$(CAPTAINS_MOUNTS),$(GAME_SCORE_RUN))) .cache/match-bench/target/release/aoe-contest
 .PHONY: captains-bench captains-bench-admitted
 captains-bench: resource-bootstrap
 	@$(RESOURCE_LONG) captains-bench -- $(MAKE) --no-print-directory captains-bench-admitted
