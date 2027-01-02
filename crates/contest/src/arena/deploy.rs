@@ -344,12 +344,12 @@ fn army(
     army.funds = super::trial::funds(world, player);
     if let Some(mind) = leads {
         if general {
-            world.set_general_mind(player, Shield::new(|| mind.general(), &army.crash));
+            world.set_general_mind(player, Shield::new(mind, Who::general, &army.crash));
             // He serves every General alike, so his panic is no General's defeat: he falls silent.
-            let captain = Shield::new(|| scene.captain.captain(), &Crash::default());
+            let captain = Shield::new(scene.captain, Who::captain, &Crash::default());
             world.set_captain_mind(player, captain);
         } else {
-            world.set_captain_mind(player, Shield::new(|| mind.captain(), &army.crash));
+            world.set_captain_mind(player, Shield::new(mind, Who::captain, &army.crash));
         }
         if side.train {
             for captain in captains {

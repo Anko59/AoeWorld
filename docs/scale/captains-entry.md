@@ -26,8 +26,11 @@ order to a dead or foreign company is ignored. A company's formation is `Line`, 
 `Staggered` or `Flank`, its stance `Aggressive`, `Defensive`, `StandGround` or `NoAttack`.
 Nobody leaves a fight to take up a formation. Companies that march together use theirs only
 when all have the same, else a line. A march keeps the formation it began with until all its
-companies have the same other one; else each takes up its own on arrival. A mind whose code panics, or whose numbers
-overflow, loses that game with 0 points.
+companies have the same other one; else each takes up its own on arrival. A mind whose code
+panics, or whose numbers overflow, loses that game with 0 points. So does one whose answer
+has more than 10,000 lines. A mind whose answer takes 20 seconds of processor time, calls
+itself without end or needs more than 640 MB loses every game of that kind of scene and of
+the kinds after it.
 
 The build reads the syntax of the file and refuses all that is not listed in
 [`entry.rs`](../../crates/contest/src/entry.rs). Allowed are `crate::captain`, the parts of

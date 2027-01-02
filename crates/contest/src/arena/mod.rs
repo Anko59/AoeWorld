@@ -15,14 +15,18 @@ mod tests;
 mod town;
 mod trial;
 
-use crate::BoxError;
-use crate::crash::named;
+use crate::{
+    BoxError,
+    crash::named,
+    watch::{self, PATIENCE},
+    workers::{self, Workers},
+};
 use aoe_server::civilisations::Civilisations;
-use ground::Fields;
-use minds::{League, Who};
-use rayon::prelude::*;
-use serde::Serialize;
-use std::{collections::BTreeSet, fs, path::PathBuf, time::Instant};
+use ground::{Field, Fields};
+use minds::League;
+pub(crate) use minds::Who;
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeSet, fs, path::PathBuf, process::Command, time::Instant};
 
 #[derive(clap::Parser)]
 pub(crate) struct Options {
@@ -61,15 +65,55 @@ pub(crate) struct Options {
     date: Option<String>,
     #[arg(long, hide = true)]
     profile: bool,
+    /// Play what the run that started this process asks for.
+    #[arg(long, hide = true)]
+    play: bool,
 }
 
 /// What moves a side.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Player {
     Mind(Who),
     /// A computer player's army without a Captain.
     Orders,
     Nobody,
+}
+
+/// All that a process needs to play one game.
+#[derive(Clone, Serialize, Deserialize)]
+struct Game {
+    /// For messages.
+    kind: String,
+    job: trial::Job,
+    field: Field,
+    /// Who serves under a General.
+    captain: Who,
+}
+
+impl workers::Game for Game {
+    fn minds(&self) -> BTreeSet<Who> {
+        let mut minds = BTreeSet::from([self.captain]);
+        minds.extend(self.job.minds.iter().filter_map(|player| match player {
+            Player::Mind(who) => Some(*who),
+            _ => None,
+        }));
+        minds.retain(|who| who.entered());
+        minds
+    }
+
+    fn name(&self) -> String {
+        let sides = self.job.minds.map(|player| match player {
+            Player::Mind(who) => who.name(),
+            Player::Orders => "a computer's army",
+            Player::Nobody => "nobody",
+        });
+        let [one, other] = sides;
+        let (field, seed) = (self.job.field, self.job.seed);
+        format!(
+            "{}, land {field}, seed {seed}, {one} against {other}",
+            self.kind
+        )
+    }
 }
 
 pub(crate) fn run(options: Options) -> Result<(), BoxError> {
@@ -83,7 +127,7 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
     if let (Some(path), Some(engine), Some(date)) = (options.ledger, options.engine, options.date) {
         return ledger::add(&path, league, engine, date);
     }
-    let minds = minds::chosen(league, &options.mind)?;
+    let mut minds = minds::chosen(league, &options.mind)?;
     let mut all = scene::all(league)?;
     let mut flags = Vec::new();
     if league == League::Generals {
@@ -105,13 +149,36 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
         all.iter_mut().for_each(|scene| scene.captain = captain);
         flags.extend(["--captain", name]);
     }
+    if options.play {
+        let (_, world) = ground::load()?;
+        let source = ground::source(&world)?;
+        let civilisations = Civilisations::installed()?;
+        let known = civilisations.as_ref();
+        // Each fight keeps to one worker of its own.
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
+        return watch::serve(PATIENCE, |game: Game| {
+            let scene = &all[game.job.scene];
+            let play = || trial::run(source, &game.field, scene, game.job, known, false);
+            pool.install(|| named(|| workers::Game::name(&game), play))
+        });
+    }
     let stored = out.join("fields.json");
+    let marked = out.join("stopped.json");
     if options.cost || options.profile {
         // A run of some kinds drew only their land.
         let fields: Fields = serde_json::from_slice(&fs::read(&stored)?)?;
         all.retain(|scene| fields.contains_key(&scene.ground));
     }
     if options.cost {
+        // Who ended a process would do so again, and nothing would stop it here.
+        let stopped: Vec<Who> = match fs::read(&marked) {
+            Ok(bytes) => serde_json::from_slice(&bytes)?,
+            Err(_) => return Err("the last run did not end: play it again before counting".into()),
+        };
+        minds.retain(|who| !stopped.contains(who));
+        if all.iter().any(|scene| stopped.contains(&scene.captain)) {
+            return Err("the Captain who serves was stopped: nothing to count".into());
+        }
         return report::write_cost(out, &instructions::measure(out, &all, &minds, &flags)?);
     }
     if let Some(unknown) = options
@@ -142,6 +209,12 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
         .num_threads(options.threads.into())
         .build()?;
     let began = Instant::now();
+    // This process makes no entered mind, which could keep it for ever. Who serves changes no
+    // place on the land.
+    let mut served = all.clone();
+    served
+        .iter_mut()
+        .for_each(|scene| scene.captain = Who::Today);
     let grounds: BTreeSet<_> = all.iter().filter(|s| chosen(s)).map(|s| s.ground).collect();
     let fields = ground::draw(
         &stage,
@@ -152,44 +225,53 @@ pub(crate) fn run(options: Options) -> Result<(), BoxError> {
         |cut, ground, field, index| {
             players.install(|| {
                 let known = civilisations.as_ref();
-                site::holds(source, cut, &all, ground, field, index, known)
+                site::holds(source, cut, &served, ground, field, index, known)
             })
         },
     )?;
     fs::write(stored, serde_json::to_vec(&fields)?)?;
-    // A count of an earlier run does not belong to this one.
+    // What an earlier run counted, and whom it stopped, does not belong to this one.
     let _ = fs::remove_file(out.join("cost.json"));
+    let _ = fs::remove_file(&marked);
     eprintln!("land drawn at {:.1}s", began.elapsed().as_secs_f64());
+    let command = || {
+        let mut command = Command::new(std::env::current_exe()?);
+        command.arg("--play").args(&flags);
+        Ok(command)
+    };
+    let mut workers = Workers::new(options.threads.into(), command);
+    let mut stopped = Vec::new();
     let mut rows = Vec::new();
     for (i, scene) in all.iter().enumerate().filter(|(_, s)| chosen(s)) {
         let fields = &fields[&scene.ground];
-        let jobs: Vec<_> = (0..fields.len())
+        let games: Vec<_> = (0..fields.len())
             .flat_map(|f| (0..league.draws()).map(move |draw| (f, draw)))
             .flat_map(|(f, draw)| trial::jobs(i, scene, f, draw, &minds))
+            .map(|job| Game {
+                kind: scene.kind.clone(),
+                job,
+                field: fields[job.field].clone(),
+                captain: scene.captain,
+            })
             .collect();
-        // Each fight keeps to one worker of its own.
-        let alone = || rayon::ThreadPoolBuilder::new().num_threads(1).build();
-        let played: Result<Vec<_>, BoxError> = players.install(|| {
-            let fights = jobs.into_par_iter().map_init(alone, |own, job| {
-                let own = own.as_ref().map_err(|e| e.to_string())?;
-                own.install(|| {
-                    let field = &fields[job.field];
-                    let known = civilisations.as_ref();
-                    let game = || trial::run(source, field, scene, job, known, false);
-                    Ok(named(|| format!("{} {job:?}", scene.kind), game)?)
-                })
-            });
-            fights.collect()
-        });
-        rows.extend(played?);
+        let before = workers.out().clone();
+        rows.extend(workers.kind::<_, trial::Row>(&games)?);
+        for who in workers.out().difference(&before) {
+            stopped.push((*who, scene.title.clone()));
+        }
         eprintln!(
             "{} complete at {:.1}s",
             scene.kind,
             began.elapsed().as_secs_f64()
         );
     }
+    let all_stopped: Vec<_> = stopped.iter().map(|(who, _)| who).collect();
+    fs::write(marked, serde_json::to_vec(&all_stopped)?)?;
     fs::write(out.join("games.json"), serde_json::to_vec(&rows)?)?;
     let mut contest = report::contest(&all, &rows, &minds, civilisations.as_ref());
+    // The Captain who serves is in no table, and a General may have his name.
+    stopped.retain(|(who, _)| minds.contains(who));
+    contest.stop(&stopped);
     contest.stage = format!("nightly game on {}, {} stage", stage.place, stage.stage);
     contest.night.clone_from(&stage.night);
     contest.seconds = began.elapsed().as_secs_f64();

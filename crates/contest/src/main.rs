@@ -7,6 +7,8 @@ mod draw;
 mod entry;
 mod fingerprint;
 mod general;
+mod watch;
+mod workers;
 
 use clap::Parser;
 

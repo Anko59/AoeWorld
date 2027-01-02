@@ -70,6 +70,12 @@ today's mind in the same circumstances, goals, losses, spending and on how many 
 of land the mind did better or worse. `types` shows how each type of Captain does when
 today's mind leads both sides. `version` rises when a field changes its meaning.
 
+Other processes play the games (`crates/contest/src/workers.rs`). A mind that never ends, or
+fills the memory, ends only one of them. It is named in `results.md`, loses that kind of
+scene and all after it, and is not counted by `captains-cost`. A Captain stopped while he
+serves under the Generals gives no more orders, and the log names him. Each such mind ends at
+most eight games of a kind, with any number of threads, before it is out of all of them.
+
 One piece of land is one observation, however often chance was drawn on it: each is
 played with three draws. `chance` is a two-sided sign test over them. A difference counts
 below 0.05 shared among all kinds, 0.0023 with 22. That takes 10 pieces of land if all

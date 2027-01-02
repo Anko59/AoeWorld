@@ -7,7 +7,7 @@ mod fingerprint;
 use std::{error::Error, fmt::Write, fs, path::Path};
 
 /// What decides a fight: when one of these changes, earlier results no longer add up.
-const RULES: [&str; 12] = [
+const RULES: [&str; 14] = [
     "../simulation/src/game_world/economy/captain",
     "src/arena/campaign.rs",
     "src/arena/goals.rs",
@@ -20,6 +20,8 @@ const RULES: [&str; 12] = [
     "src/arena/trial.rs",
     "src/draw.rs",
     "src/crash.rs",
+    "src/watch.rs",
+    "src/workers.rs",
 ];
 
 /// A league: the directory of its minds, what they answer to, and its own rules.
