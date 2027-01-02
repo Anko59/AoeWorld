@@ -8,6 +8,7 @@ use super::{
     scene::{Goal, Ground, Leader, Men, Place, Scene, SceneAge, Side},
     trial::{Army, Job},
 };
+use crate::crash::{Crash, Shield};
 use crate::draw::{Mix, fill};
 use aoe_core::{BridgeSpan, CaptainType, DiplomaticStance, PlayerId, TileCoord, WorldPosition};
 use aoe_server::civilisations::Civilisations;
@@ -252,9 +253,20 @@ fn army(
         .map(|b| (b.id, b.footprint))
         .collect();
     let goal = side.orders.last().map_or(side.at, |order| order.1);
+    // The corner itself may be woods or water: the nearest place his men can walk to.
+    let mut aside = frame.at(Place::Corner, end);
+    if side.borrowed
+        && let Some(&start) = armies.iter().flatten().next()
+    {
+        let size = world.config().width_tiles.max(world.config().height_tiles);
+        let away = |t: &TileCoord| (t.x - aside.x).pow(2) + (t.y - aside.y).pow(2);
+        let ground = fill(|tile| world.tile_passable(tile), start, usize::MAX, size);
+        aside = ground.into_iter().min_by_key(away).unwrap_or(aside);
+    }
     let mut army = Army {
         player,
         mind: leads,
+        crash: Crash::default(),
         leader: None,
         men: BTreeMap::new(),
         lost_buildings: world
@@ -268,7 +280,7 @@ fn army(
             .iter()
             .map(|&(second, to)| (second, frame.at(to, end)))
             .collect(),
-        aside: frame.at(Place::Corner, end),
+        aside,
         towns,
         razed: BTreeSet::new(),
         taken: BTreeSet::new(),
@@ -332,10 +344,12 @@ fn army(
     army.funds = super::trial::funds(world, player);
     if let Some(mind) = leads {
         if general {
-            world.set_general_mind(player, mind.general());
-            world.set_captain_mind(player, scene.captain.captain());
+            world.set_general_mind(player, Shield::new(|| mind.general(), &army.crash));
+            // He serves every General alike, so his panic is no General's defeat: he falls silent.
+            let captain = Shield::new(|| scene.captain.captain(), &Crash::default());
+            world.set_captain_mind(player, captain);
         } else {
-            world.set_captain_mind(player, mind.captain());
+            world.set_captain_mind(player, Shield::new(|| mind.captain(), &army.crash));
         }
         if side.train {
             for captain in captains {

@@ -36,7 +36,7 @@
   {"kind": "open-town", "group": "Towns", "title": "Take an open town", "ground": "land", "seconds": 240,
    "opponent": "orders",
    "sides": [{"worth": 3000, "rams": 3, "orders": [[0, "far"]], "goal": "take"},
-             {"worth": 700, "orders": [], "buildings": ["TownCenter", "House", "House", "Barracks"]}]},
+             {"worth": 1700, "orders": [], "buildings": ["TownCenter", "House", "House", "Barracks"]}]},
   {"kind": "walled-town", "group": "Towns", "title": "Take a town with walls and a Castle", "ground": "land", "seconds": 300,
    "opponent": "orders", "age": "Castle",
    "sides": [{"worth": 5000, "rams": 6, "orders": [[0, "far"]], "goal": "take"},

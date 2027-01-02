@@ -8,7 +8,7 @@ opponent, from both ends. The rules are in [captains.md](captains.md).
 | --- | --- | --- |
 | General against General | 4 armies, as his own | The town |
 | Large armies | 4 armies of about 60 men | The town |
-| Three realms | And a weaker one under today's General, which marches after 5 minutes | Both towns |
+| Three realms | 6 small armies, as his own, and a weaker realm under today's General, which marches after 5 minutes | Both towns |
 | Four realms | And two such | All three towns |
 | Money is short | 3 armies, who can recruit a little at a camp apart from the town | The town |
 | Armies without leaders | 4 smaller armies that march at once | The town |
@@ -25,6 +25,8 @@ opponent, from both ends. The rules are in [captains.md](captains.md).
 - The General falls after a minute: the player stops the Captains, trains a new General at the
   Castle, walks him to them and repeats the order.
 - General and Captain fall after a minute: the same, and the new General replaces the Captain.
+- Take back three towns: a town taken at a low health burns down once the army has left. The
+  player trains three villagers in each, who repair it.
 
 With more than two realms, a town counts for the realm that took it or stood at it when it fell.
 

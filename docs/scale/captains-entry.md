@@ -22,7 +22,8 @@ mind the game ships with. A position counts 1,024 to a tile.
 | `watches_march` | with the view | Whether the view names enemies during the player's march |
 
 The same view must give the same answer, so a mind keeps nothing between two calls. An
-order to a dead or foreign company is ignored.
+order to a dead or foreign company is ignored. A mind whose code panics, or whose numbers
+overflow, loses that game with 0 points.
 
 The build reads the syntax of the file and refuses all that is not listed in
 [`entry.rs`](../../crates/contest/src/entry.rs). Allowed are `crate::captain`, the parts of

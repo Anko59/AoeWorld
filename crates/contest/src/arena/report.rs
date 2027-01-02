@@ -34,6 +34,8 @@ struct Mind {
     name: &'static str,
     idea: &'static str,
     source: &'static str,
+    /// Games it lost because its code panicked.
+    crashes: usize,
 }
 
 #[derive(Serialize)]
@@ -104,6 +106,14 @@ pub(super) fn chance(wins: usize, losses: usize) -> f64 {
         shares += share;
     }
     (2. * most.exp() * shares).min(1.)
+}
+
+fn crashes(rows: &[Row], mind: Who) -> usize {
+    let broke = |row: &&Row| {
+        let mut sides = row.job.minds.iter().zip(row.crashed);
+        sides.any(|(&who, crashed)| crashed && who == Player::Mind(mind))
+    };
+    rows.iter().filter(broke).count()
 }
 
 /// `mind` and today's mind in the same circumstances, by field.
@@ -216,6 +226,7 @@ pub(super) fn contest(
                     name: m.name(),
                     idea,
                     source,
+                    crashes: crashes(rows, *m),
                 }
             })
             .collect(),
@@ -279,6 +290,13 @@ pub(super) fn write(out: &Path, contest: &Contest) -> std::result::Result<(), Bo
                 t.points
             )?;
         }
+    }
+    for mind in contest.minds.iter().filter(|mind| mind.crashes > 0) {
+        let (name, games) = (mind.name, mind.crashes);
+        writeln!(
+            table,
+            "\n{name} lost {games} games because its code panicked."
+        )?;
     }
     println!("{table}");
     fs::write(out.join("results.md"), table)?;

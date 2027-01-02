@@ -121,9 +121,11 @@ pub(super) fn measure(
     windows(scenes, minds)
         .into_iter()
         .zip(ticks.iter().zip(costs))
+        .filter(|(_, (lived, _))| **lived > 0)
         .map(|((i, who, _), (&lived, (all, own)))| {
-            // Each window holds a second in which every living leader is asked.
-            if lived == 0 || own == 0 {
+            // Each window holds a second in which every living leader is asked. Without one, the
+            // mind had crashed by then.
+            if own == 0 {
                 return Err(format!("no count for {} with {}", scenes[i].kind, who.name()).into());
             }
             Ok(Cost {
