@@ -57,8 +57,8 @@ struct Candidate {
     build: Build,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-pub(super) enum Who {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub(crate) enum Who {
     #[default]
     Today,
     Idle,
@@ -66,6 +66,9 @@ pub(super) enum Who {
     /// Panics in the middle of a game.
     #[cfg(test)]
     Broken,
+    /// Ends its process in the middle of a game.
+    #[cfg(test)]
+    Deadly(super::tests::watch::Deadly),
 }
 
 impl Who {
@@ -76,11 +79,13 @@ impl Who {
             Self::Candidate(i) => CANDIDATES.get(i).map_or("unlisted", |c| c.name),
             #[cfg(test)]
             Self::Broken => "Broken",
+            #[cfg(test)]
+            Self::Deadly(_) => "Deadly",
         }
     }
 
     /// The author's sentence, and the fingerprint of the file.
-    pub fn about(self, league: League) -> [&'static str; 2] {
+    pub(super) fn about(self, league: League) -> [&'static str; 2] {
         match (self, league) {
             (Self::Today, League::Captains) => ["The Captain the game ships with", ""],
             (Self::Today, League::Generals) => ["The General the game ships with", ""],
@@ -88,8 +93,12 @@ impl Who {
             (Self::Idle, League::Generals) => ["Gives no order", ""],
             (Self::Candidate(i), _) => CANDIDATES.get(i).map_or([""; 2], |c| [c.idea, c.source]),
             #[cfg(test)]
-            (Self::Broken, _) => [""; 2],
+            (Self::Broken | Self::Deadly(_), _) => [""; 2],
         }
+    }
+
+    pub fn entered(self) -> bool {
+        !matches!(self, Self::Today | Self::Idle)
     }
 
     pub fn captain(self) -> Arc<dyn CaptainMind> {
@@ -97,6 +106,8 @@ impl Who {
             Self::Idle => Arc::new(Idle),
             #[cfg(test)]
             Self::Broken => Arc::new(super::tests::crash::Broken),
+            #[cfg(test)]
+            Self::Deadly(how) => Arc::new(how),
             Self::Today => Arc::new(TodaysCaptain),
             Self::Candidate(i) => match CANDIDATES[i].build {
                 Build::Captain(build) => build(),
@@ -111,6 +122,8 @@ impl Who {
             Self::Idle => Arc::new(Idle),
             #[cfg(test)]
             Self::Broken => Arc::new(super::tests::crash::Broken),
+            #[cfg(test)]
+            Self::Deadly(how) => Arc::new(how),
             Self::Today => Arc::new(TodaysGeneral),
             Self::Candidate(i) => match CANDIDATES[i].build {
                 Build::General(build) => build(),
